@@ -86,6 +86,14 @@ jobs:
         with:
           version: 1.4.309.0
           cache: true
+      - name: SPIRV-Headers (llama.cpp's Vulkan backend wants its CMake package; this SDK lacks it)
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          git clone --quiet --depth 1 --branch vulkan-sdk-1.4.309.0 https://github.com/KhronosGroup/SPIRV-Headers "$RUNNER_TEMP/spirv-headers-src"
+          cmake -S "$RUNNER_TEMP/spirv-headers-src" -B "$RUNNER_TEMP/spirv-headers-build" -DSPIRV_HEADERS_ENABLE_TESTS=OFF >/dev/null
+          cmake --install "$RUNNER_TEMP/spirv-headers-build" --prefix "$RUNNER_TEMP/spirv-headers"
+          echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/spirv-headers" >> "$GITHUB_ENV"
       - name: NASM (Windows, for the bundled OpenSSL)
         if: runner.os == 'Windows'
         uses: ilammy/setup-nasm@v1
