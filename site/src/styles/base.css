@@ -572,6 +572,35 @@ hr {
   background: var(--bg-sunken);
 }
 
+.btn-band-ghost {
+  background: transparent;
+  color: var(--band-text);
+  border-color: var(--band-line);
+}
+
+.btn-band-ghost:hover {
+  background: var(--band-bg-2);
+  border-color: var(--band-accent);
+  color: var(--band-text);
+}
+
+.chip.chip--sage {
+  background: var(--sage-pale);
+  border-color: transparent;
+  color: var(--sage-text);
+}
+
+.prose code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (max-width: 440px) {
+  .header-actions > a.icon-btn {
+    display: none;
+  }
+}
+
 .btn-small {
   --btn-pad-y: 0.45rem;
   --btn-pad-x: 1rem;

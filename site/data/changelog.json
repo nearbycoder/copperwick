@@ -1,6 +1,31 @@
 {
   "releases": [
     {
+      "version": "1.1.0",
+      "date": "2026-12-01",
+      "title": "Free & open source (MIT)",
+      "summary": "Copperwick is now completely free and open source under the MIT License — no trial, no license key, no account, and full cross-platform releases directly on GitHub.",
+      "sections": [
+        {
+          "heading": "Open source",
+          "items": [
+            "Published the full Rust source code under the MIT License at github.com/nearbycoder/copperwick.",
+            "Removed all trial limits, read-only lockouts, and license activation; every feature is unlocked permanently.",
+            "Upgrades from 1.0.0 pre-release builds keep your encrypted ledger untouched and quietly clean up legacy trial and license state.",
+            "Published normal GitHub Releases with stable download URLs, SHA256SUMS.txt, and Ed25519-signed update manifests."
+          ]
+        },
+        {
+          "heading": "Visual polish & usability",
+          "items": [
+            "Audited every screen across light and dark themes from 900×620 to large displays and verified real macOS windows.",
+            "Improved responsive card grids, tabular hero figures, aligned budget columns, focus rings, and dark-mode contrast.",
+            "Added ledger gridlines on bar charts, a dashed copper average reference line on Spending Trends, and a Read-only SQL card with Copy SQL in Ask."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.0.0",
       "date": "2026-12-01",
       "title": "First release",
@@ -10,7 +35,7 @@
           "heading": "New",
           "items": [
             "Import bank and credit-card files in CSV, OFX, QFX and QIF formats, with an import wizard that recognises common layouts, remembers column mappings per bank, flags duplicates and matches transfers between accounts.",
-            "Automatic categorisation by an on-device AI model that learns from your corrections, plus rules for payees and categories.",
+            "Automatic categorisation by an on-device model that learns from your corrections, plus rules for payees and categories.",
             "Monthly category budgets, or optional envelope (zero-based) budgeting.",
             "Recurring bills, savings goals and net worth.",
             "Reports: spending by category, by merchant and over time, cash flow and trends.",

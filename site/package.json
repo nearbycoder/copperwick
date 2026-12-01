@@ -1,8 +1,8 @@
 {
   "name": "copperwick-site",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Marketing site for Copperwick, a private, local-first budgeting app for macOS, Windows and Linux.",
+  "description": "Website for Copperwick, a free and open-source private budgeting app for macOS, Windows and Linux.",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -14,8 +14,6 @@
     "check": "node scripts/check.mjs",
     "lighthouse": "node scripts/lighthouse.mjs",
     "og": "node scripts/og.mjs",
-    "placeholders": "node scripts/placeholders.mjs",
-    "mock-service": "node scripts/mock-service.mjs",
-    "e2e": "node scripts/e2e.mjs"
+    "smoke": "node scripts/smoke.mjs"
   }
 }

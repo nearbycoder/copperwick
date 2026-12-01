@@ -322,6 +322,10 @@ These are real build issues encountered during Copperwick development and CI bri
    - *Symptom:* `wgpu` fails to find a Vulkan adapter on headless Linux.
    - *Fix:* Install `mesa-vulkan-drivers` (which provides the CPU-based `lavapipe` ICD). `scripts/smoke.sh` automatically sets `VK_ICD_FILENAMES` to `lvp_icd.x86_64.json` when present.
 
-6. **Linux CI / low-disk machines: `dist` LTO build runs out of disk space**
+6. **Windows: Visual Studio MSBuild races `vulkan-shaders-gen` (`Not a file: .../cmake_install.cmake`)**
+   - *Symptom:* When building `--features vulkan` with Visual Studio MSBuild, `ExternalProject_Add(vulkan-shaders-gen)` occasionally runs its `install` step in parallel before its `configure` step finishes.
+   - *Fix:* Set `export CMAKE_BUILD_PARALLEL_LEVEL=1` when building with `--features vulkan` (`scripts/package-windows.sh` sets this automatically).
+
+7. **Linux CI / low-disk machines: `dist` LTO build runs out of disk space**
    - *Symptom:* Linker exits with `No space left on device` when keeping both `debug` and `dist` (fat LTO) artifacts alongside `llama.cpp` CMake builds.
    - *Fix:* Ensure at least 12–15 GB of free disk space for a full debug + dist build, or run `cargo clean` before switching profiles.

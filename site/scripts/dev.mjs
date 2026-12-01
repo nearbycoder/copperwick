@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // npm run dev — builds with BASE_PATH=/ (unless set), serves http://localhost:4620, rebuilds when
-// src/ or data/ change and reloads open pages. SERVICE_URL is passed through, e.g.
-//   SERVICE_URL=http://localhost:4610 npm run dev
+// src/ or data/ change and reloads open pages.
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -68,5 +67,5 @@ for (const dir of ['src', 'data']) {
 }
 
 console.log(`\nDev server: http://localhost:${port}${config.basePath}`);
-console.log(config.serviceUrl ? `License service: ${config.serviceUrl}` : 'SERVICE_URL not set: checkout pages show "Checkout isn’t open yet".');
+console.log(`Dev server: http://localhost:${port}/`);
 console.log('Watching src/ and data/ for changes. Ctrl+C to stop.\n');

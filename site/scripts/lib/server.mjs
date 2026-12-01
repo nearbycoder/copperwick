@@ -1,6 +1,6 @@
 // Tiny static file server for `npm run dev` and `npm run preview`. It serves dist/ under the base
 // path the way GitHub Pages does: directory index.html, 404.html for unknown paths, gzip for text,
-// and Access-Control-Allow-Origin: * (GitHub Pages sends it too; Stripe's iframe needs it for fonts).
+// and Access-Control-Allow-Origin: *.
 
 import fs from 'node:fs';
 import http from 'node:http';

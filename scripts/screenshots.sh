@@ -104,12 +104,6 @@ cp "$OUT/reports-spending-light.png" "$SITE_MEDIA/screen-reports-light.png"
 cp "$OUT/reports-spending-dark.png"  "$SITE_MEDIA/screen-reports-dark.png"
 cp "$OUT/unlock-light.png"           "$SITE_MEDIA/screen-unlock-light.png"
 cp "$OUT/unlock-dark.png"            "$SITE_MEDIA/screen-unlock-dark.png"
-cp "$OUT/overview-light.png"         "$SITE_MEDIA/hero-poster.png"
-# Keep legacy aliases for compatibility during site migration
-cp "$OUT/import-review-light.png"    "$SITE_MEDIA/screen-import.png"
-cp "$OUT/budget-monthly-light.png"   "$SITE_MEDIA/screen-budget.png"
-cp "$OUT/ask-light.png"              "$SITE_MEDIA/screen-ask.png"
-cp "$OUT/reports-spending-light.png" "$SITE_MEDIA/screen-reports.png"
 
 if command -v ffmpeg >/dev/null 2>&1; then
   echo "==> Building animated workflow GIF ($OUT/workflow.gif) and hero videos"

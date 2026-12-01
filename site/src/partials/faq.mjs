@@ -1,55 +1,42 @@
 // FAQ entries for the home page (also emitted as FAQPage structured data).
 
+import { esc } from './util.mjs';
+
 export function faqItems(ctx) {
   const u = (p) => ctx.url(p);
+  const rel = ctx.release;
   return [
     {
-      q: 'How does the free trial work?',
-      a: `<p>Download Copperwick and use it for 14 days with every feature switched on. There’s no account to create and no card to enter. When you’re ready, buy a license and paste it in. Everything you set up during the trial stays exactly where it is.</p>`,
-    },
-    {
-      q: 'What happens when the trial ends?',
-      a: `<p>Copperwick becomes read-only until you activate it. You can still open your ledger, view your budgets and reports, and export everything to CSV or JSON. Importing and editing are locked until you add a license. Your data is never deleted or held back.</p>`,
-    },
-    {
-      q: 'Can I get a refund?',
-      a: `<p>Yes. If Copperwick isn’t right for you, email us within 14 days of buying, from the address on your receipt, and we’ll refund you in full. No questions asked. See the <a href="${u('refunds/')}">refund policy</a>.</p>`,
-    },
-    {
-      q: 'Which computers does it run on?',
-      a: `<p>macOS on Apple silicon and Intel (one universal download), Windows 10 and 11 (64-bit, installer or portable zip), and 64-bit Linux (AppImage, or a .deb for Debian and Ubuntu). The <a href="${u('download/')}">download page</a> lists every file and the system requirements.</p>`,
-    },
-    {
-      q: 'Is my financial data really private?',
-      a: `<p>Yes. Your data never leaves your computer: there’s no account, no telemetry and no cloud sync, and Copperwick works fully offline. The database is encrypted on disk, with an optional passphrase. The app makes only two network requests: an optional update check against this website, which you can turn off, and, only if you choose it, the one-time AI model download from Hugging Face. Neither includes any of your data.</p>`,
-    },
-    {
-      q: 'Can I get my data out?',
-      a: `<p>Any time. Export your transactions and the rest of your ledger to CSV or JSON, including after the trial ends. Copperwick also makes automatic local backups.</p>`,
-    },
-    {
-      q: 'Which banks and files work?',
-      a: `<p>Any bank or card provider that lets you download your transactions as CSV, OFX, QFX or QIF, which covers most of them. The import wizard detects common layouts automatically; for anything unusual, you map the columns once and Copperwick remembers that bank. There are no bank logins and no aggregator: you download the file and drop it in.</p>`,
-    },
-    {
-      q: 'How big is the AI model, and where does it come from?',
-      a: `<p>Categorizing and the built-in question parser need no download. For freer questions you can add a language model (Qwen3, Apache-2.0): Copperwick downloads it from Hugging Face only when you choose to, checks it against its checksum, and suggests a size for your computer’s memory, from 0.6 GB to 2.5 GB. After that it runs entirely on your computer, offline. You can also import a model file you already have.</p>`,
-    },
-    {
-      q: 'How do updates work?',
-      a: `<p>Every 1.x update is included in your license. Copperwick can check this website for new versions (a small signed file); you can turn that off and check the <a href="${u('changelog/')}">changelog</a> yourself instead.</p>`,
-    },
-    {
-      q: 'Can I use one license on more than one computer?',
-      a: `<p>Yes. One license covers your own computers, on any mix of macOS, Windows and Linux. You can deactivate a computer or move your license to a new one from inside the app.</p>`,
+      q: 'Is Copperwick really free?',
+      a: `<p>Yes. Copperwick is completely free and open source under the <a href="${esc(rel.licenseUrl)}">MIT License</a>. Every feature is included with no time limits, no paywall, no account, and no subscription. You can download a ready-to-run installer or build it yourself from <a href="${esc(rel.sourceUrl)}">GitHub</a>.</p>`,
     },
     {
       q: 'Why does my computer warn me when I open it?',
-      a: `<p>These pre-release builds aren’t code-signed yet, so macOS Gatekeeper and Windows SmartScreen show a warning the first time you open Copperwick. The <a href="${u('download/#first-launch')}">download page</a> shows how to open it anyway. The warnings go away once code signing is set up.</p>`,
+      a: `<p>Copperwick’s open-source releases aren’t signed with a paid Apple Developer ID or Windows Authenticode certificate yet, so macOS Gatekeeper and Windows SmartScreen show a one-time warning the first time you open a freshly downloaded build. On macOS, open <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>. On Windows, click <strong>More info → Run anyway</strong>. Every file also ships with a SHA-256 checksum on the <a href="${u('download/#first-launch')}">download page</a>.</p>`,
     },
     {
-      q: 'Lost your license key?',
-      a: `<p>Enter the email you bought with on the <a href="${u('recover/')}">recover license</a> page and we’ll email your key again.</p>`,
+      q: 'Is my financial data really private?',
+      a: `<p>Yes. Your ledger, bank statements, categorizer model, and Ask questions never leave your computer. There is no account, no bank login, no cloud sync, and no telemetry. The database is encrypted on disk with SQLCipher (AES-256), with an optional Argon2id passphrase. You can inspect every line of code on <a href="${esc(rel.sourceUrl)}">GitHub</a>.</p>`,
+    },
+    {
+      q: 'Which computers does it run on?',
+      a: `<p>macOS 12+ on Apple silicon and Intel (one universal download), Windows 10 and 11 (64-bit installer or portable zip), and 64-bit Linux (AppImage or <code>.deb</code> for Debian and Ubuntu). The <a href="${u('download/')}">download page</a> lists every file, checksum, and system requirement.</p>`,
+    },
+    {
+      q: 'Which banks and files work?',
+      a: `<p>Any bank or card issuer that lets you download transactions as CSV, OFX, QFX, or QIF. The import wizard detects common international formats and encodings automatically; for unusual CSVs, map the columns once and Copperwick saves that bank’s layout for next time. Duplicates are skipped and transfers between your own accounts are matched automatically.</p>`,
+    },
+    {
+      q: 'How does plain-English Ask work without sending data to the cloud?',
+      a: `<p>Common questions are answered instantaneously by a built-in deterministic parser with zero download. For freer phrasing, you can optionally download a pinned Apache-2.0 Qwen3 model (0.6 GB to 2.5 GB, SHA-256 verified from Hugging Face) that runs locally via <code>llama.cpp</code>. The model never writes SQL and never touches your database — it produces a small grammar-constrained query plan that Copperwick compiles into read-only <code>SELECT</code> statements and shows alongside the answer.</p>`,
+    },
+    {
+      q: 'Can I export my data or move it to another computer?',
+      a: `<p>Any time. Export your transactions to CSV for spreadsheets, or export your entire ledger (accounts, rules, budgets, bills, goals, and net worth) to JSON. Copperwick also makes automatic encrypted daily backups. To move your encrypted database to a new computer, add a passphrase in Settings → Security, copy the data folder over, and unlock it on the new machine.</p>`,
+    },
+    {
+      q: 'How do updates work?',
+      a: `<p>By default, Copperwick checks a small Ed25519-signed manifest on this website at launch to see if a newer release is available. You can turn that off in Settings → About for a completely silent offline app and check the <a href="${u('changelog/')}">changelog</a> or <a href="${esc(rel.releasesUrl)}">GitHub Releases</a> whenever you like.</p>`,
     },
   ];
 }

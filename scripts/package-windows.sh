@@ -9,6 +9,11 @@ VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 # llama.cpp's Vulkan shader generator nests CMake builds deep enough to pass Windows' 260-character
 # path limit under target\x86_64-pc-windows-msvc\dist\build\….
 TARGET_DIR=${CARGO_TARGET_DIR:-target}
+if [[ "${COPPERWICK_FEATURES:-}" == *vulkan* ]]; then
+  # Visual Studio MSBuild can race ExternalProject_Add(vulkan-shaders-gen) configure vs install
+  # steps when built with parallel nodes; serializing CMake prevents the intermittent failure.
+  export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-1}"
+fi
 if [[ "${1:-}" != "--skip-build" ]]; then
   cargo build --profile dist -p copperwick --features "${COPPERWICK_FEATURES:-}"
 fi

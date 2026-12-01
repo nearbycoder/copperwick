@@ -37,14 +37,14 @@ export function formatDate(iso) {
 
 export const PLATFORM_NAMES = { macos: 'macOS', windows: 'Windows', linux: 'Linux' };
 
-/** Build download URLs and per-platform groupings from data/release.json. */
+/** Build stable download URLs and per-platform groupings from data/release.json. */
 export function releaseInfo(release) {
-  const repo = release.repo;
+  const repo = release.repo || 'nearbycoder/copperwick';
   const tag = `v${release.version}`;
-  const downloadBase = `https://github.com/${repo}/releases/download/${tag}/`;
+  const latestBase = `https://github.com/${repo}/releases/latest/download/`;
   const assets = (release.assets ?? []).map((asset) => ({
     ...asset,
-    url: downloadBase + encodeURIComponent(asset.name),
+    url: latestBase + encodeURIComponent(asset.name),
     sizeLabel: formatBytes(asset.size),
     platformName: PLATFORM_NAMES[asset.platform] ?? asset.platform,
   }));
@@ -62,6 +62,11 @@ export function releaseInfo(release) {
     assets,
     byPlatform,
     primary,
+    sourceUrl: `https://github.com/${repo}`,
+    issuesUrl: `https://github.com/${repo}/issues`,
+    licenseUrl: `https://github.com/${repo}/blob/main/LICENSE`,
+    buildingUrl: `https://github.com/${repo}/blob/main/docs/BUILDING.md`,
+    checksumsUrl: `${latestBase}SHA256SUMS.txt`,
     releasesUrl: `https://github.com/${repo}/releases`,
     tagUrl: `https://github.com/${repo}/releases/tag/${tag}`,
   };

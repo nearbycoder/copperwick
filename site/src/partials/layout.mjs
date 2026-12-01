@@ -10,33 +10,22 @@ export const THEME_INIT_SCRIPT =
 const NAV = [
   { label: 'Features', href: '#features' },
   { label: 'Privacy', href: '#privacy' },
-  { label: 'Pricing', href: '#pricing' },
+  { label: 'Open Source', href: '#open-source' },
   { label: 'FAQ', href: '#faq' },
   { label: 'Download', path: 'download/' },
 ];
 
-export function buildCsp(ctx, page) {
+export function buildCsp(ctx) {
   const script = ["'self'", ...ctx.inlineScriptHashes.map((h) => `'${h}'`)];
-  const connect = ["'self'"];
-  const frame = [];
-  const img = ["'self'", 'data:'];
-  if (page.service && ctx.config.serviceOrigin) connect.push(ctx.config.serviceOrigin);
-  if (page.stripe) {
-    script.push('https://js.stripe.com', 'https://*.js.stripe.com');
-    frame.push('https://js.stripe.com', 'https://*.js.stripe.com', 'https://hooks.stripe.com', 'https://link.com',
-      'https://*.link.com');
-    connect.push('https://api.stripe.com', 'https://link.com', 'https://*.link.com');
-    img.push('https://*.stripe.com', 'https://*.link.com');
-  }
   return [
     "default-src 'self'",
     `script-src ${script.join(' ')}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src ${img.join(' ')}`,
+    "img-src 'self' data:",
     "font-src 'self'",
-    `connect-src ${connect.join(' ')}`,
+    "connect-src 'self'",
     "media-src 'self'",
-    `frame-src ${frame.length ? frame.join(' ') : "'none'"}`,
+    "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -58,10 +47,11 @@ function header(ctx, page) {
       <ul>${items}</ul>
     </nav>
     <div class="header-actions">
+      <a class="icon-btn" href="${esc(ctx.release.sourceUrl)}" aria-label="View source on GitHub">${icon('github')}</a>
       <button class="icon-btn theme-toggle" type="button" aria-pressed="false" data-theme-toggle>
         ${icon('sun', { className: 'icon-sun' })}${icon('moon', { className: 'icon-moon' })}<span class="sr-only">Dark theme</span>
       </button>
-      <a class="btn btn-primary btn-small" href="${ctx.url('buy/')}"${page.path === 'buy/' ? ' aria-current="page"' : ''}>Buy $39</a>
+      <a class="btn btn-primary btn-small" href="${ctx.url('download/')}"${page.path === 'download/' ? ' aria-current="page"' : ''} data-header-download>${icon('download')}<span>Download</span></a>
       <button class="icon-btn nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
         ${icon('menu', { className: 'icon-open' })}${icon('close', { className: 'icon-close' })}<span class="sr-only">Menu</span>
       </button>
@@ -72,25 +62,31 @@ function header(ctx, page) {
 
 function footer(ctx) {
   const link = (path, label) => `<li><a href="${ctx.url(path)}">${label}</a></li>`;
+  const rel = ctx.release;
   return `<footer class="site-footer">
   <div class="wrap footer-grid">
     <div class="footer-brand">
       <a class="brand" href="${ctx.url('')}">${logoMark()}<span>Copperwick</span></a>
-      <p>A private, pay-once budgeting app for Mac, Windows and Linux. Your finances stay on your computer.</p>
-      <p class="fine">This website sets no cookies and runs no analytics or trackers.</p>
+      <p>A free, open-source private budgeting app for Mac, Windows and Linux. Your finances stay on your computer.</p>
+      <p class="fine">MIT License. This website sets no cookies and runs no analytics or trackers.</p>
     </div>
     <nav aria-label="Product">
       <h2>Product</h2>
-      <ul>${link('download/', 'Download')}${link('buy/', 'Buy')}${link('changelog/', 'Changelog')}${link('recover/', 'Recover license')}</ul>
+      <ul>${link('download/', 'Download')}${link('changelog/', 'Changelog')}${link('privacy/', 'Privacy')}</ul>
     </nav>
-    <nav aria-label="Policies">
-      <h2>Policies</h2>
-      <ul>${link('privacy/', 'Privacy')}${link('terms/', 'Terms')}${link('refunds/', 'Refunds')}</ul>
+    <nav aria-label="Open source">
+      <h2>Open source</h2>
+      <ul>
+        <li><a href="${esc(rel.sourceUrl)}">GitHub repository</a></li>
+        <li><a href="${esc(rel.buildingUrl)}">Build from source</a></li>
+        <li><a href="${esc(rel.issuesUrl)}">Report a bug</a></li>
+        <li><a href="${esc(rel.licenseUrl)}">MIT License</a></li>
+      </ul>
     </nav>
   </div>
   <div class="wrap footer-base">
-    <p>© ${new Date().getUTCFullYear()} Copperwick</p>
-    <p>Version ${esc(ctx.release.version)}${ctx.release.prerelease ? ' (pre-release)' : ''} · <a href="${ctx.url('changelog/')}">What’s new</a></p>
+    <p>© ${new Date().getUTCFullYear()} nearbycoder and contributors · MIT License</p>
+    <p>Version ${esc(rel.version)} · <a href="${ctx.url('changelog/')}">What’s new</a> · <a href="${esc(rel.checksumsUrl)}">SHA256SUMS.txt</a></p>
   </div>
 </footer>`;
 }
@@ -101,7 +97,7 @@ export function layout(ctx, page) {
   const canonical = ctx.abs(page.path);
   const description = page.description;
   const ogImage = ctx.abs(`og/${page.ogImage ?? 'og-home.png'}`);
-  const ogAlt = page.ogAlt ?? 'Copperwick: private, pay-once budgeting for Mac, Windows and Linux.';
+  const ogAlt = page.ogAlt ?? 'Copperwick: free, open-source private budgeting for Mac, Windows and Linux.';
   const preloads = [
     `<link rel="preload" href="${ctx.asset('fonts/fraunces-soft.woff2')}" as="font" type="font/woff2" crossorigin>`,
     `<link rel="preload" href="${ctx.asset('fonts/inter.woff2')}" as="font" type="font/woff2" crossorigin>`,
@@ -116,10 +112,10 @@ export function layout(ctx, page) {
   const devReload = config.dev ? `<script type="module" src="${ctx.url('__dev/reload.js')}"></script>\n` : '';
 
   return `<!doctype html>
-<html lang="en" data-base="${esc(config.basePath)}"${page.serviceAttr ? ` data-service="${esc(config.serviceUrl)}"` : ''}>
+<html lang="en" data-base="${esc(config.basePath)}">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${esc(buildCsp(ctx, page))}">
+<meta http-equiv="Content-Security-Policy" content="${esc(buildCsp(ctx))}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
@@ -154,7 +150,7 @@ ${scripts}
 ${devReload}</head>
 <body${page.bodyClass ? ` class="${page.bodyClass}"` : ''}>
 <a class="skip-link" href="#main">Skip to content</a>
-${page.banner ?? ''}${header(ctx, page)}
+${header(ctx, page)}
 <main id="main" tabindex="-1">
 ${page.body}
 </main>
@@ -163,9 +159,4 @@ ${footer(ctx)}
 </body>
 </html>
 `;
-}
-
-/** Banner shown at the top of legal pages until the owner has reviewed them. */
-export function draftBanner() {
-  return `<div class="banner banner--draft" role="note">${icon('info')}<span><strong>Draft — pending owner review.</strong> This policy is a working draft and may change before launch.</span></div>\n`;
 }

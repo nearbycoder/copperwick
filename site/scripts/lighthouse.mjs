@@ -15,7 +15,7 @@ const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith
   const [k, v] = a.slice(2).split('=');
   return [k, v ?? 'true'];
 }));
-const PAGES = { home: '', download: 'download/', buy: 'buy/', privacy: 'privacy/' };
+const PAGES = { home: '', download: 'download/', changelog: 'changelog/', privacy: 'privacy/' };
 const pages = (args.pages ?? Object.keys(PAGES).join(',')).split(',');
 const presets = (args.presets ?? 'mobile,desktop').split(',');
 const runs = Number(args.runs ?? 1);

@@ -1,5 +1,4 @@
 {
-  "_note": "System requirements shown on the download page. Owner: confirm these against the real 1.0 builds before release.",
   "macos": [
     "macOS 12 Monterey or later",
     "Apple silicon or Intel (one universal download)"
@@ -8,12 +7,12 @@
     "Windows 10 or Windows 11, 64-bit (x64)"
   ],
   "linux": [
-    "x86_64 desktop Linux with X11 or Wayland",
-    "AppImage: most distributions from the last few years; some need FUSE 2",
+    "x86_64 desktop Linux with X11 or Wayland (glibc 2.35+)",
+    "AppImage: most distributions; some need FUSE 2 (or --appimage-extract-and-run)",
     ".deb: Debian 12, Ubuntu 22.04 or later"
   ],
   "all": [
-    "4 GB of memory; 8 GB or more recommended for the AI features",
-    "About 3 GB of free disk space, including the one-time AI model download"
+    "4 GB of RAM (8 GB+ recommended for the optional Qwen3 1.7B AI model; 16 GB+ for 4B)",
+    "~100 MB for the app and ledger, plus 0.6–2.5 GB if you download an optional local AI model"
   ]
 }

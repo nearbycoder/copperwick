@@ -4,7 +4,7 @@
 #   site/scripts/publish.sh ../copperwick-site
 #
 # It only writes files: review the result, then commit and push in the target checkout yourself.
-# Environment: BASE_PATH, SITE_ORIGIN and SERVICE_URL are passed to the build (see README.md).
+# Environment: BASE_PATH and SITE_ORIGIN are passed to the build (see README.md).
 # Pass --allow-placeholders to publish while src/media still holds the placeholder captures.
 set -euo pipefail
 

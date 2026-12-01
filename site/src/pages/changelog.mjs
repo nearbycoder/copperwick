@@ -4,7 +4,7 @@ export const meta = {
   path: 'changelog/',
   title: 'Changelog — what’s new in Copperwick',
   ogTitle: 'Copperwick changelog',
-  description: 'Every Copperwick release, newest first. All 1.x updates are included with your license.',
+  description: 'Every Copperwick release, newest first. Free and open source under the MIT License.',
   css: ['pages'],
 };
 
@@ -18,6 +18,7 @@ export function render(ctx) {
         .map((s) => `<h3>${esc(s.heading)}</h3>
         <ul>${(s.items ?? []).map((item) => `<li>${esc(item)}</li>`).join('')}</ul>`)
         .join('\n        ');
+      const tagRepo = r.version === '1.0.0' ? 'nearbycoder/copperwick-site' : repo;
       return `<article class="release" id="${esc(id)}" aria-labelledby="${esc(id)}-title">
       <div class="release-margin">
         <p class="release-date"><time datetime="${esc(r.date)}">${esc(formatDate(r.date))}</time></p>
@@ -26,7 +27,7 @@ export function render(ctx) {
         <h2 id="${esc(id)}-title"><span class="release-version">${esc(r.version)}</span>${r.title ? ` <span class="release-title">${esc(r.title)}</span>` : ''}</h2>
         ${r.summary ? `<p class="release-summary">${esc(r.summary)}</p>` : ''}
         ${sections}
-        <p class="fine"><a href="https://github.com/${esc(repo)}/releases/tag/${esc(id)}">Downloads for ${esc(r.version)} on GitHub</a></p>
+        <p class="fine"><a href="https://github.com/${esc(tagRepo)}/releases/tag/${esc(id)}">Downloads for ${esc(r.version)} on GitHub</a></p>
       </div>
     </article>`;
     })
@@ -36,7 +37,7 @@ export function render(ctx) {
   <div class="wrap">
     <p class="kicker">Changelog</p>
     <h1>What’s new</h1>
-    <p class="lede">Every Copperwick release, newest first. All 1.x updates are included with your license.</p>
+    <p class="lede">Every Copperwick release, newest first. Free and open source under the MIT License.</p>
   </div>
 </section>
 <section class="changelog">

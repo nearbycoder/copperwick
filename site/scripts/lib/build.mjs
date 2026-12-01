@@ -11,13 +11,8 @@ import { processMedia } from './media.mjs';
 const PAGES = [
   { file: 'home.mjs', out: 'index.html' },
   { file: 'download.mjs', out: 'download/index.html' },
-  { file: 'buy.mjs', out: 'buy/index.html' },
-  { file: 'success.mjs', out: 'buy/success/index.html' },
-  { file: 'recover.mjs', out: 'recover/index.html' },
   { file: 'changelog.mjs', out: 'changelog/index.html' },
   { file: 'privacy.mjs', out: 'privacy/index.html' },
-  { file: 'terms.mjs', out: 'terms/index.html' },
-  { file: 'refunds.mjs', out: 'refunds/index.html' },
   { file: 'not-found.mjs', out: '404.html' },
 ];
 
@@ -25,7 +20,6 @@ const CSS_BUNDLES = {
   base: ['fonts.css', 'tokens.css', 'base.css'],
   home: ['home.css'],
   pages: ['pages.css'],
-  checkout: ['checkout.css'],
 };
 
 function readJson(file) {
@@ -212,25 +206,29 @@ export async function build(config, { log = console.log, quiet = false } = {}) {
     applicationCategory: 'FinanceApplication',
     operatingSystem: 'macOS, Windows, Linux',
     softwareVersion: rel.version,
+    isAccessibleForFree: true,
+    license: `${rel.sourceUrl}/blob/main/LICENSE`,
+    codeRepository: rel.sourceUrl,
     description:
-      'A private, local-first budgeting app for macOS, Windows and Linux. Import bank files, budget, and ask questions in plain English with on-device AI.',
+      'A free, open-source, private budgeting app for macOS, Windows and Linux. Import bank files, budget, and ask questions in plain English with on-device AI.',
     url: abs(''),
     downloadUrl: abs('download/'),
     releaseNotes: abs('changelog/'),
     image: abs('og/og-home.png'),
     offers: {
       '@type': 'Offer',
-      price: '39.00',
+      price: '0',
       priceCurrency: 'USD',
-      url: abs('buy/'),
       availability: 'https://schema.org/InStock',
     },
   });
 
   const releaseClient = {
     version: rel.version,
-    prerelease: rel.prerelease,
+    unsigned: true,
     downloadPage: url('download/'),
+    checksumsUrl: rel.checksumsUrl,
+    sourceUrl: rel.sourceUrl,
     assets: rel.assets.map(({ platform, label, kind, name, url: href, size, sizeLabel }) => ({ platform, label, kind, name, url: href, size, sizeLabel })),
   };
 
@@ -277,7 +275,7 @@ ${sitemap.map((s) => `  <url><loc>${esc(s.loc)}</loc><lastmod>${lastmod}</lastmo
   fs.writeFileSync(path.join(outDir, 'site.webmanifest'), `${JSON.stringify({
     name: 'Copperwick',
     short_name: 'Copperwick',
-    description: 'Private, pay-once budgeting for Mac, Windows and Linux.',
+    description: 'Free, open-source private budgeting for Mac, Windows and Linux.',
     start_url: basePath,
     scope: basePath,
     display: 'browser',
@@ -301,11 +299,10 @@ ${sitemap.map((s) => `  <url><loc>${esc(s.loc)}</loc><lastmod>${lastmod}</lastmo
   const incomplete = rel.assets.filter((a) => !a.size || !a.sha256);
   if (incomplete.length) warnings.push(`data/release.json: ${incomplete.length} of ${rel.assets.length} installers have no size/sha256 yet`);
   if (placeholders.length) warnings.push(`src/media: still placeholders: ${placeholders.join(', ')}`);
-  if (!config.serviceUrl) warnings.push('SERVICE_URL is empty: checkout pages show "Checkout isn’t open yet"');
 
   const ms = Math.round(performance.now() - started);
   if (!quiet) {
-    say(`Built ${PAGES.length} pages to ${path.relative(process.cwd(), outDir) || '.'} in ${ms} ms (base ${basePath}${config.serviceUrl ? `, service ${config.serviceUrl}` : ''})`);
+    say(`Built ${PAGES.length} pages to ${path.relative(process.cwd(), outDir) || '.'} in ${ms} ms (base ${basePath})`);
     for (const r of report) say(`  ${r.page.padEnd(26)} ${(r.bytes / 1024).toFixed(1).padStart(6)} KB  (${(r.gzip / 1024).toFixed(1)} KB gzip)`);
     for (const w of warnings) say(`  ! ${w}`);
   }

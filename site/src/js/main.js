@@ -115,7 +115,6 @@ function detectOs() {
   const platform = `${uaData?.platform ?? ''} ${navigator.platform ?? ''}`;
   if (uaData?.mobile || /Android|iPhone|iPad|iPod/i.test(ua)) return 'mobile';
   if (/Mac/i.test(platform) || /Macintosh|Mac OS X/i.test(ua)) {
-    // iPadOS reports itself as a Mac; a touch screen gives it away.
     return navigator.maxTouchPoints > 1 ? 'mobile' : 'macos';
   }
   if (/Win/i.test(platform) || /Windows/i.test(ua)) return 'windows';
@@ -130,7 +129,7 @@ function primaryAsset(os) {
 
 function assetMeta(asset) {
   const ext = asset.kind === 'appimage' ? 'AppImage' : asset.kind;
-  return [`Version ${release.version}`, asset.sizeLabel, `.${ext}`, 'free for 14 days'].filter(Boolean).join(' · ');
+  return [`Version ${release.version}`, asset.sizeLabel, `.${ext}`, 'free & open source (MIT)'].filter(Boolean).join(' · ');
 }
 
 function initDownloads() {
@@ -153,24 +152,24 @@ function initDownloads() {
     if (asset) meta.textContent = `${assetMeta(asset)}.`;
     else if (os === 'mobile') meta.textContent = 'Copperwick is a desktop app. Open this page on your computer to download it.';
   }
-  for (const link of document.querySelectorAll('[data-other-platforms]')) {
-    if (!asset) link.hidden = true;
-  }
 
-  // Download page: point out the visitor's platform (the badge is positioned, so nothing shifts).
+  // Highlight visitor's platform on download page and hero quick strip.
   const card = asset ? document.querySelector(`[data-os-card="${os}"]`) : null;
   if (card) {
     card.classList.add('is-recommended');
     card.querySelector('[data-os-badge]')?.removeAttribute('hidden');
+  }
+  if (asset) {
+    document.querySelector(`.quick-file[data-asset-download="${os}"]`)?.classList.add('is-current');
   }
 }
 
 function downloadTip(platform) {
   const page = release.downloadPage ?? '/';
   const tips = {
-    macos: 'Pre-release builds aren’t code-signed yet. The first time, right-click Copperwick in Applications and choose Open. On macOS 15 and later, use System Settings → Privacy &amp; Security → Open Anyway.',
-    windows: 'Pre-release builds aren’t code-signed yet. If SmartScreen says it protected your PC, choose More info, then Run anyway.',
-    linux: 'Make the AppImage executable (chmod +x) and run it, or install the .deb with apt.',
+    macos: 'Unsigned build: drag Copperwick to Applications, open once, then go to System Settings → Privacy &amp; Security → Open Anyway.',
+    windows: 'Unsigned build: if SmartScreen says “Windows protected your PC”, click More info, then Run anyway.',
+    linux: 'Make the AppImage executable (chmod +x) and run it, or install the .deb package with apt.',
   };
   if (!tips[platform]) return;
   let tip = document.querySelector('[data-download-tip]');
@@ -189,11 +188,11 @@ function downloadTip(platform) {
   tip.querySelector('[data-close-tip]').addEventListener('click', () => {
     tip.hidden = true;
   });
-  announce('Your download is starting. Pre-release builds need one extra step the first time you open them.');
+  announce('Your download is starting. Unsigned builds take one extra step on first launch.');
 }
 
 function initDownloadTips() {
-  if (!release.prerelease) return;
+  if (!release.unsigned) return;
   document.addEventListener('click', (event) => {
     const link = event.target.closest?.('a[data-asset-platform], a[data-asset-download]');
     if (!link) return;
@@ -260,16 +259,51 @@ function initOdometers() {
   }, { threshold: 0.6 });
 }
 
-// ---------- Ask demo (typed question, then the answer and its shown work) ----------
+// ---------- Ask demo (interactive sample question switcher + typed reveal) ----------
 
 function initAsk() {
   const demo = document.querySelector('[data-ask]');
   if (!demo) return;
+  const tabs = [...document.querySelectorAll('[data-ask-tab]')];
+  const panels = [...demo.querySelectorAll('[data-ask-panel]')];
+  let typingTimer;
+
+  const activatePanel = (id, immediate = false) => {
+    clearTimeout(typingTimer);
+    for (const tab of tabs) {
+      const active = tab.dataset.askTab === id;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+    }
+    for (const panel of panels) {
+      const active = panel.dataset.askPanel === id;
+      panel.hidden = !active;
+      panel.classList.toggle('is-active', active);
+      if (active) {
+        const stamp = panel.querySelector('[data-reveal="manual"]');
+        if (immediate || reduceMotion.matches) {
+          demo.classList.add('is-answered');
+          if (stamp) stamp.classList.add('is-in');
+        } else {
+          demo.classList.add('is-answered');
+          if (stamp) {
+            stamp.classList.remove('is-in');
+            requestAnimationFrame(() => stamp.classList.add('is-in'));
+          }
+        }
+      }
+    }
+  };
+
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => activatePanel(tab.dataset.askTab, false));
+  }
+
   const typed = demo.querySelector('[data-typed]');
-  const stamp = demo.querySelector('[data-reveal="manual"]');
+  const firstStamp = panels[0]?.querySelector('[data-reveal="manual"]');
   const finish = () => {
     demo.classList.add('is-answered');
-    if (stamp) setTimeout(() => stamp.classList.add('is-in'), reduceMotion.matches ? 0 : 1100);
+    if (firstStamp) setTimeout(() => firstStamp.classList.add('is-in'), reduceMotion.matches ? 0 : 900);
   };
   if (reduceMotion.matches || !typed) {
     finish();
@@ -284,16 +318,16 @@ function initAsk() {
       i += 1;
       typed.textContent = text.slice(0, i);
       if (i < text.length) {
-        setTimeout(step, 26 + Math.random() * 34);
+        typingTimer = setTimeout(step, 24 + Math.random() * 28);
       } else {
-        setTimeout(() => {
+        typingTimer = setTimeout(() => {
           typed.classList.remove('is-typing');
           finish();
-        }, 380);
+        }, 320);
       }
     };
-    setTimeout(step, 300);
-  }, { threshold: 0.5 });
+    typingTimer = setTimeout(step, 260);
+  }, { threshold: 0.45 });
 }
 
 // ---------- Hero demo video ----------
@@ -307,7 +341,7 @@ function initHeroVideo() {
   let userPaused = false;
   const setState = (playing) => {
     button.dataset.state = playing ? 'playing' : 'paused';
-    label.textContent = playing ? 'Pause the demo' : 'Play the demo';
+    label.textContent = playing ? 'Pause walkthrough' : 'Play walkthrough';
   };
   const play = () => {
     video.preload = 'auto';
@@ -331,7 +365,6 @@ function initHeroVideo() {
     }
   });
 
-  // Pause while scrolled out of view; resume when back (unless the visitor paused it).
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting && !video.paused) video.pause();
@@ -339,11 +372,10 @@ function initHeroVideo() {
     }, { threshold: 0.15 }).observe(wrap);
   }
 
-  // Autoplay only on larger screens, without reduced motion or data saver, and well after the page
-  // has loaded, so the poster stays the largest paint and the video never competes with it.
-  const autoplay = !reduceMotion.matches && matchMedia('(min-width: 900px)').matches && !navigator.connection?.saveData;
+  // Keep dark-mode hero showing the real dark-mode Overview still by default; let visitors press Play anytime.
+  const autoplay = !reduceMotion.matches && currentTheme() !== 'dark' && matchMedia('(min-width: 900px)').matches && !navigator.connection?.saveData;
   if (!autoplay) return;
-  const start = () => setTimeout(() => idle(() => onVisible([wrap], () => !userPaused && play(), { threshold: 0.5 })), 2500);
+  const start = () => setTimeout(() => idle(() => onVisible([wrap], () => !userPaused && play(), { threshold: 0.5 })), 2600);
   if (document.readyState === 'complete') start();
   else addEventListener('load', start, { once: true });
 }
