@@ -1,0 +1,36 @@
+{
+  "file": "us_checking_preamble_footer.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 4,
+    "skip_footer_rows": 3,
+    "delimiter": ",",
+    "sign": "Standard",
+    "date_format": "MonthDayYear"
+  },
+  "min_confidence": 0.8,
+  "account": {
+    "number_masked": "••••6789",
+    "kind": "checking",
+    "balance_minor": 546601
+  },
+  "notes_contain": [
+    "Skipped 4 lines",
+    "Ignored 3 summary lines"
+  ],
+  "count": 7,
+  "sum_minor": 225551,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -4250,
+    "payee": "CHECK #1042, LINDEN DENTAL"
+  },
+  "last": {
+    "date": "2026-10-30",
+    "amount_minor": -500,
+    "payee": "MONTHLY SERVICE FEE"
+  }
+}

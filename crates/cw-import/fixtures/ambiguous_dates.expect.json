@@ -1,0 +1,29 @@
+{
+  "file": "ambiguous_dates.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "Standard",
+    "date_format": "DayMonthYear",
+    "delimiter": ","
+  },
+  "max_confidence": 0.6,
+  "notes_contain": [
+    "could be day/month or month/day"
+  ],
+  "count": 7,
+  "sum_minor": -2800,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -100,
+    "payee": "SHOP 1"
+  },
+  "last": {
+    "date": "2026-10-07",
+    "amount_minor": -700,
+    "payee": "SHOP 7"
+  }
+}

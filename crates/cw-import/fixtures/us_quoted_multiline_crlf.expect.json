@@ -1,0 +1,44 @@
+{
+  "file": "us_quoted_multiline_crlf.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "Standard",
+    "date_format": "YearMonthDay"
+  },
+  "min_confidence": 0.8,
+  "checks": [
+    {
+      "index": 0,
+      "field": "memo",
+      "value": "Paint, brushes and \"drop cloth\""
+    },
+    {
+      "index": 1,
+      "field": "line",
+      "value": 4
+    },
+    {
+      "index": 3,
+      "field": "line",
+      "value": 6
+    }
+  ],
+  "count": 4,
+  "sum_minor": 38450,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -2500,
+    "payee": "HARBOR HARDWARE"
+  },
+  "last": {
+    "date": "2026-10-16",
+    "amount_minor": -7800,
+    "payee": "LINDEN ELECTRIC"
+  }
+}

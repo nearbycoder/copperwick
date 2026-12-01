@@ -1,0 +1,44 @@
+{
+  "file": "ofx2_xml_savings.ofx",
+  "format": "Ofx",
+  "encoding": "Utf8",
+  "notes_contain": [
+    "This is an OFX file (version 2)."
+  ],
+  "account": {
+    "number_masked": "••••4567",
+    "kind": "savings",
+    "currency": "EUR",
+    "institution": "Northwind Savings Bank",
+    "balance_minor": 1025000
+  },
+  "checks": [
+    {
+      "index": 1,
+      "field": "memo",
+      "value": "Deposit for repairs"
+    },
+    {
+      "index": 2,
+      "field": "payee",
+      "value": "Lindenau Savings Club"
+    },
+    {
+      "index": 3,
+      "field": "payee",
+      "value": "Interest"
+    }
+  ],
+  "count": 4,
+  "sum_minor": 38734,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": 50000,
+    "payee": "Transfer from checking"
+  },
+  "last": {
+    "date": "2026-10-31",
+    "amount_minor": 1234,
+    "payee": "Interest"
+  }
+}

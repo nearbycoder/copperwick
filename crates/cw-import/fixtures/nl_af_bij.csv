@@ -1,0 +1,5 @@
+"Datum","Naam / Omschrijving","Rekening","Tegenrekening","Code","Af Bij","Bedrag (EUR)","Mutatiesoort","Mededelingen"
+"20261001","Albert Heijn 1234","NL00BANK0123456789","NL00BANK0987654321","BA","Af","23,45","Betaalautomaat","Pasvolgnr: 001"
+"20261003","Northwind Nederland BV","NL00BANK0123456789","NL00BANK0987654321","GT","Bij","2600,00","Online bankieren","Salaris oktober"
+"20261011","Woonstichting De Linde","NL00BANK0123456789","NL00BANK0987654321","IC","Af","950,00","Incasso","Huur oktober"
+"20261021","Fietsenmaker Jansen","NL00BANK0123456789","NL00BANK0987654321","BA","Af","12,50","Betaalautomaat","Pasvolgnr: 001"

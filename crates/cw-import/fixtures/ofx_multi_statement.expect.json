@@ -1,0 +1,45 @@
+{
+  "file": "ofx_multi_statement.ofx",
+  "format": "Ofx",
+  "encoding": "Utf8",
+  "notes_contain": [
+    "2 statements"
+  ],
+  "statements": 2,
+  "warnings_contain": [
+    "2 statements (••••3333, ••••6666)"
+  ],
+  "account": {
+    "number_masked": "••••3333",
+    "kind": "checking"
+  },
+  "checks": [
+    {
+      "index": 2,
+      "field": "statement",
+      "value": 0
+    },
+    {
+      "index": 3,
+      "field": "statement",
+      "value": 1
+    },
+    {
+      "index": 3,
+      "field": "line",
+      "value": 4
+    }
+  ],
+  "count": 5,
+  "sum_minor": 148250,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -2000,
+    "payee": "GROCER"
+  },
+  "last": {
+    "date": "2026-10-31",
+    "amount_minor": 250,
+    "payee": "INTEREST"
+  }
+}

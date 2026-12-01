@@ -1,0 +1,27 @@
+{
+  "file": "us_two_digit_years.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "DebitCreditColumns",
+    "date_format": "MonthDayYear"
+  },
+  "min_confidence": 0.8,
+  "count": 5,
+  "sum_minor": 64257,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -3500,
+    "payee": "LINDEN GYM"
+  },
+  "last": {
+    "date": "2026-10-27",
+    "amount_minor": -15000,
+    "payee": "CITY WATER UTIL"
+  }
+}

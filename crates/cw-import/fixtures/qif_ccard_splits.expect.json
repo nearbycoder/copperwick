@@ -1,0 +1,40 @@
+{
+  "file": "qif_ccard_splits.qif",
+  "format": "Qif",
+  "account": {
+    "kind": "credit"
+  },
+  "checks": [
+    {
+      "index": 0,
+      "field": "splits",
+      "value": 3
+    },
+    {
+      "index": 0,
+      "field": "split_amounts",
+      "value": [
+        -6000,
+        -2500,
+        -1500
+      ]
+    },
+    {
+      "index": 2,
+      "field": "memo",
+      "value": null
+    }
+  ],
+  "count": 3,
+  "sum_minor": 10790,
+  "first": {
+    "date": "2026-10-03",
+    "amount_minor": -10000,
+    "payee": "Superstore"
+  },
+  "last": {
+    "date": "2026-10-19",
+    "amount_minor": -4210,
+    "payee": "Parking garage"
+  }
+}

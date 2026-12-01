@@ -1,0 +1,27 @@
+{
+  "file": "es_cargo_abono_pipe.txt",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "DebitCreditColumns",
+    "date_format": "DayMonthYear",
+    "decimal": "Comma",
+    "delimiter": "|"
+  },
+  "min_confidence": 0.8,
+  "count": 4,
+  "sum_minor": 39730,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -2290,
+    "payee": "PAGO EN FARMACIA DEL VALLE"
+  },
+  "last": {
+    "date": "2026-10-24",
+    "amount_minor": -1500,
+    "payee": "CUOTA GIMNASIO"
+  }
+}

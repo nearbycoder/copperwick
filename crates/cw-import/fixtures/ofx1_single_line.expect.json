@@ -1,0 +1,35 @@
+{
+  "file": "ofx1_single_line.ofx",
+  "format": "Ofx",
+  "encoding": "Utf8",
+  "warnings_contain": [
+    "Investment statements"
+  ],
+  "notes_contain": [
+    "Investment statements in this file were skipped"
+  ],
+  "account": {
+    "number_masked": "••••8901",
+    "currency": "EUR",
+    "institution": "Banque des Tilleuls"
+  },
+  "checks": [
+    {
+      "index": 1,
+      "field": "bank_id",
+      "value": "T2"
+    }
+  ],
+  "count": 3,
+  "sum_minor": 98116,
+  "first": {
+    "date": "2026-10-04",
+    "amount_minor": -1234,
+    "payee": "A&B Hardware"
+  },
+  "last": {
+    "date": "2026-10-21",
+    "amount_minor": -550,
+    "payee": "Café"
+  }
+}

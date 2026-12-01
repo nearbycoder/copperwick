@@ -1,0 +1,62 @@
+{
+  "file": "ofx1_sgml_checking.ofx",
+  "format": "Ofx",
+  "encoding": "Windows1252",
+  "min_confidence": 1.0,
+  "notes_contain": [
+    "This is an OFX file (version 1)."
+  ],
+  "account": {
+    "number_masked": "••••6789",
+    "kind": "checking",
+    "currency": "USD",
+    "institution": "Bluefin Credit Union",
+    "balance_minor": 234567,
+    "balance_date": "2026-10-31"
+  },
+  "statements": 1,
+  "checks": [
+    {
+      "index": 1,
+      "field": "check_number",
+      "value": "1042"
+    },
+    {
+      "index": 0,
+      "field": "bank_id",
+      "value": "202610020001"
+    },
+    {
+      "index": 0,
+      "field": "memo",
+      "value": "POS PURCHASE"
+    },
+    {
+      "index": 3,
+      "field": "memo",
+      "value": "SAFEWAY #1234 SAN JOSE CA"
+    },
+    {
+      "index": 4,
+      "field": "memo",
+      "value": null
+    },
+    {
+      "index": 4,
+      "field": "line",
+      "value": 5
+    }
+  ],
+  "count": 5,
+  "sum_minor": 230638,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -450,
+    "payee": "Café Lindenblüte"
+  },
+  "last": {
+    "date": "2026-10-31",
+    "amount_minor": -500,
+    "payee": "MONTHLY SERVICE FEE"
+  }
+}

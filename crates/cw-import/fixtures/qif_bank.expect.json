@@ -1,0 +1,47 @@
+{
+  "file": "qif_bank.qif",
+  "format": "Qif",
+  "encoding": "Utf8",
+  "account": {
+    "kind": "checking"
+  },
+  "checks": [
+    {
+      "index": 0,
+      "field": "check_number",
+      "value": "1042"
+    },
+    {
+      "index": 0,
+      "field": "memo",
+      "value": "October rent"
+    },
+    {
+      "index": 3,
+      "field": "category_hint",
+      "value": "[Savings]"
+    },
+    {
+      "index": 4,
+      "field": "check_number",
+      "value": null
+    },
+    {
+      "index": 1,
+      "field": "line",
+      "value": 10
+    }
+  ],
+  "count": 5,
+  "sum_minor": 181878,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -12000,
+    "payee": "Linden Property Mgmt"
+  },
+  "last": {
+    "date": "2026-10-28",
+    "amount_minor": -1599,
+    "payee": "Streamflix"
+  }
+}

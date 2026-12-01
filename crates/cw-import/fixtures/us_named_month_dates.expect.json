@@ -1,0 +1,27 @@
+{
+  "file": "us_named_month_dates.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "Standard",
+    "date_format": "Named"
+  },
+  "min_confidence": 0.8,
+  "count": 5,
+  "sum_minor": 290851,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -1599,
+    "payee": "HULU 877-8244858 CA"
+  },
+  "last": {
+    "date": "2026-10-31",
+    "amount_minor": -1000,
+    "payee": "HALLOWEEN STORE"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "file": "fr_debit_credit_1252.csv",
+  "format": "Delimited",
+  "encoding": "Windows1252",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 3,
+    "skip_footer_rows": 0,
+    "sign": "DebitCreditColumns",
+    "date_format": "DayMonthYear",
+    "decimal": "Comma",
+    "delimiter": ";"
+  },
+  "min_confidence": 0.8,
+  "account": {
+    "number_masked": "••••5678",
+    "kind": "checking"
+  },
+  "count": 5,
+  "sum_minor": 109460,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -4210,
+    "payee": "CARTE X1234 CARREFOUR MARKET"
+  },
+  "last": {
+    "date": "2026-10-26",
+    "amount_minor": -5990,
+    "payee": "PRLV SEPA FREE MOBILE"
+  }
+}

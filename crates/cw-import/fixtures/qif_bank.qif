@@ -1,0 +1,32 @@
+!Type:Bank
+D10/ 1'26
+T-120.00
+C*
+N1042
+PLinden Property Mgmt
+MOctober rent
+LRent
+^
+D10/ 5'26
+U-45.23
+CX
+PGrocery Outlet
+LGroceries
+^
+D10/ 9'26
+T2,500.00
+PNorthwind Logistics
+MPayroll
+LSalary
+^
+D10/13'26
+T-500.00
+PTransfer to Savings
+L[Savings]
+^
+D10/28'26
+T-15.99
+NEFT
+PStreamflix
+LEntertainment
+^

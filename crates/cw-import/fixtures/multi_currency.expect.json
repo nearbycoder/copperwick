@@ -1,0 +1,49 @@
+{
+  "file": "multi_currency.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "Standard",
+    "date_format": "YearMonthDay",
+    "decimal": "Dot",
+    "delimiter": ","
+  },
+  "min_confidence": 0.8,
+  "checks": [
+    {
+      "index": 1,
+      "field": "currency",
+      "value": "JPY"
+    },
+    {
+      "index": 1,
+      "field": "amount_minor",
+      "value": -1200
+    },
+    {
+      "index": 2,
+      "field": "currency",
+      "value": "KWD"
+    },
+    {
+      "index": 2,
+      "field": "amount_minor",
+      "value": -12345
+    }
+  ],
+  "count": 5,
+  "sum_minor": 34206,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -1250,
+    "payee": "COFFEE STAND"
+  },
+  "last": {
+    "date": "2026-10-05",
+    "amount_minor": 50000,
+    "payee": "TOP UP"
+  }
+}

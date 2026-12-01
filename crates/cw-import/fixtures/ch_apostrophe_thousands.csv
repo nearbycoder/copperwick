@@ -1,0 +1,8 @@
+Konto;CH00 0000 0000 0000 1234 5
+Währung;CHF
+
+Datum;Buchungstext;Betrag;Saldo
+01.10.2026;Miete Oktober;-1'840.00;8'160.00
+05.10.2026;Migros Zürich HB;-45.20;8'114.80
+15.10.2026;Lohn Northwind Schweiz AG;6'520.00;14'634.80
+28.10.2026;SBB Halbtax;-125.50;14'509.30

@@ -1,0 +1,30 @@
+{
+  "file": "us_checking_type_column.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "TypeColumn",
+    "date_format": "MonthDayYear"
+  },
+  "min_confidence": 0.8,
+  "notes_contain": [
+    "Type column says whether money went out or came in"
+  ],
+  "count": 6,
+  "sum_minor": 160659,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -2500,
+    "payee": "ATM WITHDRAWAL 10/01 MAIN ST"
+  },
+  "last": {
+    "date": "2026-10-26",
+    "amount_minor": -9999,
+    "payee": "COMCAST CABLE"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "file": "uk_paid_out_in.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "DebitCreditColumns",
+    "date_format": "DayMonthYear"
+  },
+  "min_confidence": 0.8,
+  "account": {
+    "currency": "GBP",
+    "balance_minor": 259266
+  },
+  "checks": [
+    {
+      "index": 0,
+      "field": "memo",
+      "value": "DEB"
+    },
+    {
+      "index": 0,
+      "field": "currency",
+      "value": "GBP"
+    }
+  ],
+  "count": 5,
+  "sum_minor": 109266,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -1234,
+    "payee": "TESCO STORES 3456"
+  },
+  "last": {
+    "date": "2026-10-28",
+    "amount_minor": 4000,
+    "payee": "ALEX SAMPLE"
+  }
+}
