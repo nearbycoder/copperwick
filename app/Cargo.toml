@@ -19,7 +19,8 @@ dev-keys = ["cw-license/dev-keys"]
 vulkan = ["cw-llm/vulkan"]
 
 [dependencies]
-rune = { workspace = true, features = ["native-file-dialog"] }
+# Rune without audio/video decoding or spellcheck dictionaries (a smaller app).
+rune = { workspace = true, features = ["accessibility", "dbus", "embedded-fonts", "metal-backend", "png", "svg", "wayland-csd-title", "native-file-dialog"] }
 rune-kit = { workspace = true }
 rune-notify = { workspace = true }
 cw-license = { workspace = true }
