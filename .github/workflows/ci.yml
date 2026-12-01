@@ -130,6 +130,10 @@ jobs:
         shell: bash
         run: scripts/check.sh
 
+      - name: Smoke test the app (headless render of every screen, light & dark)
+        shell: bash
+        run: scripts/smoke.sh
+
       - name: MSVC developer environment (Windows, for Ninja + llama.cpp Vulkan)
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
@@ -195,10 +199,6 @@ jobs:
           COPPERWICK_FEATURES: ${{ matrix.features }}
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: scripts/package-linux.sh
-
-      - name: Smoke test the app (headless render of every screen, light & dark)
-        shell: bash
-        run: scripts/smoke.sh
 
       - uses: actions/upload-artifact@v4
         with:

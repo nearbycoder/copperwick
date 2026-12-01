@@ -3,6 +3,9 @@
 # light and dark, and check each PNG came out. CI runs it on macOS, Windows and Linux.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ -n "${VCToolsInstallDir:-}" ]]; then
+  export PATH="$(cygpath -u "$VCToolsInstallDir")bin/Hostx64/x64:$PATH"
+fi
 cargo build -q -p copperwick
 BIN=target/debug/copperwick
 [[ -f "$BIN.exe" ]] && BIN="$BIN.exe"
