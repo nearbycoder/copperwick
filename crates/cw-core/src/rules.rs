@@ -72,7 +72,9 @@ pub fn apply(book: &Book, txn_ids: &[Id], overwrite: bool) -> ChangeSet {
             nt.category_confidence = None;
         }
         if let Some(name) = rule.set_payee.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
-            let pid = book.payee_named(name).or_else(|| new_payees.iter().find(|p| p.name.eq_ignore_ascii_case(name)).map(|p| p.id));
+            let pid = book
+                .payee_named(name)
+                .or_else(|| new_payees.iter().find(|p| p.name.eq_ignore_ascii_case(name)).map(|p| p.id));
             let pid = pid.unwrap_or_else(|| {
                 let p = Payee { id: next_payee, name: name.to_string() };
                 next_payee += 1;

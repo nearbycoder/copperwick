@@ -5,8 +5,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use cw_import::{
-    ColumnMapping, DateFormat, Detection, FileFormat, ImportError, MAX_FILE_BYTES, SignConvention,
-    TextEncoding, detect, fingerprint, normalize_merchant, parse,
+    ColumnMapping, DateFormat, Detection, FileFormat, ImportError, MAX_FILE_BYTES, SignConvention, TextEncoding,
+    detect, fingerprint, normalize_merchant, parse,
 };
 
 /// xorshift64*: small, deterministic, good enough for fuzzing.
@@ -51,12 +51,7 @@ fn fixtures() -> Vec<(String, Vec<u8>)> {
         .unwrap()
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| !p.to_string_lossy().ends_with(".json"))
-        .map(|p| {
-            (
-                p.file_name().unwrap().to_string_lossy().into_owned(),
-                std::fs::read(&p).unwrap(),
-            )
-        })
+        .map(|p| (p.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read(&p).unwrap()))
         .collect();
     out.sort();
     out
@@ -138,12 +133,22 @@ fn hostile_structures_never_panic() {
         ("bom only".into(), vec![0xEF, 0xBB, 0xBF]),
         ("utf16 bom only".into(), vec![0xFF, 0xFE]),
         ("utf16 odd".into(), vec![0xFF, 0xFE, b'D', 0, b'a']),
-        ("huge numbers".into(), b"Date,Description,Amount\n10/05/2026,X,99999999999999999999.99\n10/06/2026,Y,-9223372036854775808\n".to_vec()),
-        ("max minor".into(), b"Date,Description,Amount\n10/05/2026,X,92233720368547758.07\n10/06/2026,Y,1.00\n".to_vec()),
+        (
+            "huge numbers".into(),
+            b"Date,Description,Amount\n10/05/2026,X,99999999999999999999.99\n10/06/2026,Y,-9223372036854775808\n"
+                .to_vec(),
+        ),
+        (
+            "max minor".into(),
+            b"Date,Description,Amount\n10/05/2026,X,92233720368547758.07\n10/06/2026,Y,1.00\n".to_vec(),
+        ),
         ("weird dates".into(), b"Date,Amount\n00/00/0000,1\n99/99/9999,2\n2026-02-30,3\n0000-01-01,4\n".to_vec()),
         ("header only".into(), b"Date,Description,Amount\n".to_vec()),
         ("ofx empty".into(), b"OFXHEADER:100\n<OFX></OFX>".to_vec()),
-        ("ofx entities".into(), b"<OFX><STMTRS><STMTTRN><DTPOSTED>20261005<TRNAMT>1<NAME>&#xFFFFFFFF;&#0;&#55296;&".to_vec()),
+        (
+            "ofx entities".into(),
+            b"<OFX><STMTRS><STMTTRN><DTPOSTED>20261005<TRNAMT>1<NAME>&#xFFFFFFFF;&#0;&#55296;&".to_vec(),
+        ),
     ];
     // One enormous quoted field (an unterminated quote swallowing the file) and a huge row.
     let mut runaway = b"Date,Description,Amount\n10/05/2026,\"".to_vec();
@@ -154,10 +159,7 @@ fn hostile_structures_never_panic() {
     for i in 0..300 {
         huge_row.push_str(&format!("\n10/{:02}/2026,Shop {i},-2.00", 1 + i % 28));
     }
-    cases.push((
-        "one row with a million fields".into(),
-        huge_row.into_bytes(),
-    ));
+    cases.push(("one row with a million fields".into(), huge_row.into_bytes()));
     let mut wide = String::from("Date");
     for i in 0..3000 {
         wide.push_str(&format!(",C{i}"));
@@ -176,13 +178,9 @@ fn edited_detections_never_panic() {
     let base = detect(csv, None).unwrap();
     let mut variants = Vec::new();
     let layout = base.csv.clone().unwrap();
-    for (date, amount) in [
-        (Some(99), Some(98)),
-        (Some(1), Some(0)),
-        (Some(2), Some(2)),
-        (None, Some(2)),
-        (Some(0), None),
-    ] {
+    for (date, amount) in
+        [(Some(99), Some(98)), (Some(1), Some(0)), (Some(2), Some(2)), (None, Some(2)), (Some(0), None)]
+    {
         let mut l = layout.clone();
         l.mapping = ColumnMapping {
             date,
@@ -196,9 +194,7 @@ fn edited_detections_never_panic() {
     }
     for sign in [
         SignConvention::DebitCreditColumns,
-        SignConvention::TypeColumn {
-            debit_values: vec![],
-        },
+        SignConvention::TypeColumn { debit_values: vec![] },
         SignConvention::Inverted,
     ] {
         let mut l = layout.clone();
@@ -212,32 +208,14 @@ fn edited_detections_never_panic() {
     l.delimiter = b'"';
     variants.push(l);
     for (i, l) in variants.into_iter().enumerate() {
-        let det = Detection {
-            csv: Some(l),
-            ..base.clone()
-        };
+        let det = Detection { csv: Some(l), ..base.clone() };
         let r = catch_unwind(AssertUnwindSafe(|| parse(csv, &det)));
         assert!(r.is_ok(), "variant {i} panicked");
     }
     // Wrong format or encoding claimed for the bytes.
-    for format in [
-        FileFormat::Ofx,
-        FileFormat::Qfx,
-        FileFormat::Qif,
-        FileFormat::Delimited,
-    ] {
-        for encoding in [
-            TextEncoding::Utf8,
-            TextEncoding::Utf16Be,
-            TextEncoding::Utf16Le,
-            TextEncoding::Windows1252,
-        ] {
-            let det = Detection {
-                format,
-                encoding,
-                csv: None,
-                ..base.clone()
-            };
+    for format in [FileFormat::Ofx, FileFormat::Qfx, FileFormat::Qif, FileFormat::Delimited] {
+        for encoding in [TextEncoding::Utf8, TextEncoding::Utf16Be, TextEncoding::Utf16Le, TextEncoding::Windows1252] {
+            let det = Detection { format, encoding, csv: None, ..base.clone() };
             let r = catch_unwind(AssertUnwindSafe(|| parse(csv, &det)));
             assert!(r.is_ok(), "{format:?}/{encoding:?} panicked");
         }
@@ -253,12 +231,6 @@ fn size_and_emptiness_limits() {
     assert_eq!(detect(&big, None), Err(ImportError::TooLarge));
     let det = detect(b"Date,Amount\n10/05/2026,1.00\n", None).unwrap();
     assert_eq!(parse(&big, &det), Err(ImportError::TooLarge));
-    assert_eq!(
-        detect(b"hello world", None),
-        Err(ImportError::UnknownFormat)
-    );
-    assert_eq!(
-        detect(&[0u8, 1, 2, 3, 4, 5, 6, 7, 8, 9].repeat(50), None),
-        Err(ImportError::UnknownFormat)
-    );
+    assert_eq!(detect(b"hello world", None), Err(ImportError::UnknownFormat));
+    assert_eq!(detect(&[0u8, 1, 2, 3, 4, 5, 6, 7, 8, 9].repeat(50), None), Err(ImportError::UnknownFormat));
 }

@@ -69,22 +69,10 @@ pub(crate) struct SignRow {
 
 pub(crate) fn guess(rows: &[SignRow], card_hint: bool) -> SignGuess {
     let amounts: Vec<&Amount> = rows.iter().filter_map(|r| r.amount.as_ref()).collect();
-    let credit_markers = amounts
-        .iter()
-        .filter(|a| a.marker == Some(Marker::Credit))
-        .count();
-    let debit_markers = amounts
-        .iter()
-        .filter(|a| a.marker == Some(Marker::Debit))
-        .count();
-    let negatives = amounts
-        .iter()
-        .filter(|a| a.marker.is_none() && a.minor < 0)
-        .count();
-    let positives = amounts
-        .iter()
-        .filter(|a| a.marker.is_none() && a.minor > 0)
-        .count();
+    let credit_markers = amounts.iter().filter(|a| a.marker == Some(Marker::Credit)).count();
+    let debit_markers = amounts.iter().filter(|a| a.marker == Some(Marker::Debit)).count();
+    let negatives = amounts.iter().filter(|a| a.marker.is_none() && a.minor < 0).count();
+    let positives = amounts.iter().filter(|a| a.marker.is_none() && a.minor > 0).count();
 
     // CR/DR markers say the direction outright; unmarked values are the other direction.
     if credit_markers > 0 && debit_markers == 0 && negatives == 0 {
@@ -155,25 +143,17 @@ pub(crate) fn guess(rows: &[SignRow], card_hint: bool) -> SignGuess {
     };
     let inverted = score > 0.5;
     let mut note = inverted.then(|| {
-        "Charges are positive in this file, so Copperwick flipped the signs (usual for credit-card exports).".to_string()
+        "Charges are positive in this file, so Copperwick flipped the signs (usual for credit-card exports)."
+            .to_string()
     });
     if strength == Strength::Weak {
-        let check =
-            "Couldn't tell for sure which way money moved. Check that purchases show as money out.";
+        let check = "Couldn't tell for sure which way money moved. Check that purchases show as money out.";
         note = Some(match note {
             Some(n) => format!("{n} {check}"),
             None => check.to_string(),
         });
     }
-    SignGuess {
-        sign: if inverted {
-            SignConvention::Inverted
-        } else {
-            SignConvention::Standard
-        },
-        strength,
-        note,
-    }
+    SignGuess { sign: if inverted { SignConvention::Inverted } else { SignConvention::Standard }, strength, note }
 }
 
 #[cfg(test)]
@@ -196,12 +176,7 @@ mod tests {
     #[test]
     fn bank_account_is_standard() {
         let g = guess(
-            &rows(&[
-                ("-4.50", "Coffee"),
-                ("-60.00", "Groceries"),
-                ("2500.00", "PAYROLL ACME"),
-                ("-12.00", "Pizza"),
-            ]),
+            &rows(&[("-4.50", "Coffee"), ("-60.00", "Groceries"), ("2500.00", "PAYROLL ACME"), ("-12.00", "Pizza")]),
             false,
         );
         assert_eq!(g.sign, SignConvention::Standard);
@@ -226,14 +201,7 @@ mod tests {
 
     #[test]
     fn markers_decide() {
-        let g = guess(
-            &rows(&[
-                ("4.50", "Coffee"),
-                ("500.00 CR", "Payment"),
-                ("12.00", "Pizza"),
-            ]),
-            false,
-        );
+        let g = guess(&rows(&[("4.50", "Coffee"), ("500.00 CR", "Payment"), ("12.00", "Pizza")]), false);
         assert_eq!(g.sign, SignConvention::Inverted);
         let g = guess(&rows(&[("4.50 DR", "Coffee"), ("500.00", "Salary")]), false);
         assert_eq!(g.sign, SignConvention::Standard);
@@ -241,24 +209,10 @@ mod tests {
 
     #[test]
     fn all_positive_is_a_weak_guess() {
-        let g = guess(
-            &rows(&[
-                ("4.50", "Coffee"),
-                ("60.00", "Groceries"),
-                ("12.00", "Pizza"),
-            ]),
-            false,
-        );
+        let g = guess(&rows(&[("4.50", "Coffee"), ("60.00", "Groceries"), ("12.00", "Pizza")]), false);
         assert_eq!(g.sign, SignConvention::Inverted);
         assert_eq!(g.strength, Strength::Weak);
-        let g = guess(
-            &rows(&[
-                ("4.50", "Coffee"),
-                ("60.00", "Groceries"),
-                ("12.00", "Pizza"),
-            ]),
-            true,
-        );
+        let g = guess(&rows(&[("4.50", "Coffee"), ("60.00", "Groceries"), ("12.00", "Pizza")]), true);
         assert_eq!(g.strength, Strength::Medium);
     }
 

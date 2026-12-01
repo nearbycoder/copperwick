@@ -19,31 +19,88 @@ use cw_import::{Detection, Profile};
 
 pub enum Job {
     /// Open (or create, with the given initial changes) the database and load it.
-    Open { path: PathBuf, key: DbKey, init: Option<ChangeSet> },
+    Open {
+        path: PathBuf,
+        key: DbKey,
+        init: Option<ChangeSet>,
+    },
     /// First run: make a key (random, kept in the keychain or a key file; or from a passphrase),
     /// record how in `copperwick.keyinfo`, create the ledger with `init` and load it.
-    Create { paths: crate::paths::Paths, passphrase: Option<String>, init: ChangeSet, use_keychain: bool },
+    Create {
+        paths: crate::paths::Paths,
+        passphrase: Option<String>,
+        init: ChangeSet,
+        use_keychain: bool,
+    },
     /// Open with the key stored in the keychain or key file (as `copperwick.keyinfo` says).
-    OpenStored { paths: crate::paths::Paths },
+    OpenStored {
+        paths: crate::paths::Paths,
+    },
     /// Open with a passphrase.
-    Unlock { paths: crate::paths::Paths, passphrase: String },
+    Unlock {
+        paths: crate::paths::Paths,
+        passphrase: String,
+    },
     /// Change how the ledger is locked: `Some` sets or changes a passphrase, `None` removes it.
-    ChangePassphrase { paths: crate::paths::Paths, new: Option<String>, use_keychain: bool },
+    ChangePassphrase {
+        paths: crate::paths::Paths,
+        new: Option<String>,
+        use_keychain: bool,
+    },
     Persist(ChangeSet),
-    Backup { dir: PathBuf, reason: String },
-    ListBackups { dir: PathBuf },
-    Restore { backup: PathBuf },
-    Rekey { key: DbKey },
-    Ask { question: String, plan: Plan, notes: Vec<String>, interpreted_by: String, currency: String },
-    WriteFile { path: PathBuf, bytes: Vec<u8>, label: String },
-    ReadImport { path: PathBuf },
-    SaveProfile { profile: Profile, account: Option<Id> },
+    Backup {
+        dir: PathBuf,
+        reason: String,
+    },
+    ListBackups {
+        dir: PathBuf,
+    },
+    Restore {
+        backup: PathBuf,
+    },
+    Rekey {
+        key: DbKey,
+    },
+    Ask {
+        question: String,
+        plan: Plan,
+        notes: Vec<String>,
+        interpreted_by: String,
+        currency: String,
+    },
+    WriteFile {
+        path: PathBuf,
+        bytes: Vec<u8>,
+        label: String,
+    },
+    ReadImport {
+        path: PathBuf,
+    },
+    SaveProfile {
+        profile: Profile,
+        account: Option<Id>,
+    },
     // The model thread.
-    LoadModel { path: PathBuf, gpu: bool },
-    PlanWithModel { question: String, prompt: String, grammar: String },
-    Download { spec: &'static cw_llm::ModelSpec, dir: PathBuf },
-    ImportModel { src: PathBuf, dir: PathBuf },
-    CheckUpdate { url: String },
+    LoadModel {
+        path: PathBuf,
+        gpu: bool,
+    },
+    PlanWithModel {
+        question: String,
+        prompt: String,
+        grammar: String,
+    },
+    Download {
+        spec: &'static cw_llm::ModelSpec,
+        dir: PathBuf,
+    },
+    ImportModel {
+        src: PathBuf,
+        dir: PathBuf,
+    },
+    CheckUpdate {
+        url: String,
+    },
 }
 
 pub enum Reply {
@@ -128,7 +185,15 @@ impl Worker {
                 })
                 .expect("ai thread");
         }
-        Worker { db_tx: Some(db_tx), ai_tx: Some(ai_tx), replies, reply_tx, inline: None, cancel_download: cancel, waker }
+        Worker {
+            db_tx: Some(db_tx),
+            ai_tx: Some(ai_tx),
+            replies,
+            reply_tx,
+            inline: None,
+            cancel_download: cancel,
+            waker,
+        }
     }
 
     /// Jobs run immediately on the caller's thread (headless captures and tests).
@@ -159,7 +224,11 @@ impl Worker {
         if let Some(inline) = &self.inline {
             let Ok(mut st) = inline.lock() else { return };
             match job {
-                Job::LoadModel { .. } | Job::PlanWithModel { .. } | Job::Download { .. } | Job::ImportModel { .. } | Job::CheckUpdate { .. } => {
+                Job::LoadModel { .. }
+                | Job::PlanWithModel { .. }
+                | Job::Download { .. }
+                | Job::ImportModel { .. }
+                | Job::CheckUpdate { .. } => {
                     let mut none = None;
                     let tx = self.reply_tx.clone();
                     ai_run(job, &mut none, &tx, &self.waker, &self.cancel_download);
@@ -172,7 +241,14 @@ impl Worker {
             }
             return;
         }
-        let is_ai = matches!(job, Job::LoadModel { .. } | Job::PlanWithModel { .. } | Job::Download { .. } | Job::ImportModel { .. } | Job::CheckUpdate { .. });
+        let is_ai = matches!(
+            job,
+            Job::LoadModel { .. }
+                | Job::PlanWithModel { .. }
+                | Job::Download { .. }
+                | Job::ImportModel { .. }
+                | Job::CheckUpdate { .. }
+        );
         let tx = if is_ai { &self.ai_tx } else { &self.db_tx };
         if let Some(tx) = tx {
             let _ = tx.send(job);
@@ -253,7 +329,9 @@ impl DbThread {
                 Err(e) => Reply::Opened(Err(e)),
             },
             Job::ChangePassphrase { paths, new, use_keychain } => {
-                let Some(db) = &self.db else { return Some(Reply::PassphraseChanged(Err("The ledger isn't open.".into()))) };
+                let Some(db) = &self.db else {
+                    return Some(Reply::PassphraseChanged(Err("The ledger isn't open.".into())));
+                };
                 match crate::keystore::change_key(&paths, db, new.as_deref(), use_keychain) {
                     Ok((key, mode)) => {
                         self.key = Some(key);
@@ -267,7 +345,9 @@ impl DbThread {
                 None => Reply::Saved(Err("The ledger isn't open.".into())),
             },
             Job::Backup { dir, reason } => match (&self.db, &self.key) {
-                (Some(db), Some(key)) => Reply::BackedUp(backup::take(db, key, &dir, chrono::Local::now().naive_local(), &reason).map_err(|e| e.to_string())),
+                (Some(db), Some(key)) => Reply::BackedUp(
+                    backup::take(db, key, &dir, chrono::Local::now().naive_local(), &reason).map_err(|e| e.to_string()),
+                ),
                 _ => Reply::BackedUp(Err("The ledger isn't open.".into())),
             },
             Job::ListBackups { dir } => Reply::Backups(backup::list(&dir)),
@@ -276,13 +356,21 @@ impl DbThread {
                     return Some(Reply::Restored(Err("The ledger isn't open.".into())));
                 };
                 if let Err(e) = backup::verify(&file, &key) {
-                    return Some(Reply::Restored(Err(format!("That backup can't be opened with this ledger's key: {e}"))));
+                    return Some(Reply::Restored(Err(format!(
+                        "That backup can't be opened with this ledger's key: {e}"
+                    ))));
                 }
                 // Keep a safety copy, close, swap in the backup, reopen.
                 if let Some(db) = &self.db
                     && let Some(dir) = path.parent()
                 {
-                    let _ = backup::take(db, &key, &dir.join("backups"), chrono::Local::now().naive_local(), "before-restore");
+                    let _ = backup::take(
+                        db,
+                        &key,
+                        &dir.join("backups"),
+                        chrono::Local::now().naive_local(),
+                        "before-restore",
+                    );
                 }
                 self.db = None;
                 let r = backup::restore(&file, &path).and_then(|_| Db::open(&path, &key)).and_then(|db| {
@@ -306,13 +394,14 @@ impl DbThread {
                 let (Some(path), Some(key)) = (&self.path, &self.key) else {
                     return Some(Reply::Answered(Err("The ledger isn't open.".into())));
                 };
-                let r = Db::open_read_only(path, key)
-                    .map_err(|e| e.to_string())
-                    .and_then(|conn| cw_ask::run(&conn, &question, &plan, &currency, &interpreted_by, notes).map_err(|e| e.to_string()));
+                let r = Db::open_read_only(path, key).map_err(|e| e.to_string()).and_then(|conn| {
+                    cw_ask::run(&conn, &question, &plan, &currency, &interpreted_by, notes).map_err(|e| e.to_string())
+                });
                 Reply::Answered(r)
             }
             Job::WriteFile { path, bytes, label } => {
-                let result = cw_core::keys::write_atomic(&path, &bytes, label == "license" || label == "settings").map_err(|e| e.to_string());
+                let result = cw_core::keys::write_atomic(&path, &bytes, label == "license" || label == "settings")
+                    .map_err(|e| e.to_string());
                 Reply::Wrote { label, path, result }
             }
             Job::ReadImport { path } => {
@@ -335,7 +424,13 @@ impl DbThread {
     }
 }
 
-fn ai_run(job: Job, engine: &mut Option<cw_llm::Engine>, tx: &Sender<Reply>, waker: &Arc<Mutex<Option<WakeFn>>>, cancel: &Arc<AtomicBool>) {
+fn ai_run(
+    job: Job,
+    engine: &mut Option<cw_llm::Engine>,
+    tx: &Sender<Reply>,
+    waker: &Arc<Mutex<Option<WakeFn>>>,
+    cancel: &Arc<AtomicBool>,
+) {
     let send = |r: Reply| {
         let _ = tx.send(r);
         wake(waker);

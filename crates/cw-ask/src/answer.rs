@@ -82,14 +82,26 @@ fn join_and(v: &[String]) -> String {
     }
 }
 
-pub(crate) fn headline(plan: &Plan, values: &[PeriodValue], rows: &[AnswerRow], txn_count: usize, currency: &str) -> (String, Vec<String>) {
+pub(crate) fn headline(
+    plan: &Plan,
+    values: &[PeriodValue],
+    rows: &[AnswerRow],
+    txn_count: usize,
+    currency: &str,
+) -> (String, Vec<String>) {
     let money = |v: i64| format_minor(v, currency);
     let subj = subject(plan);
     let mut details = vec![];
     let label = |i: usize| values.get(i).map(|v| v.label.clone()).unwrap_or_default();
     let in_period = |i: usize| {
         let l = label(i);
-        if l.starts_with("Last ") || l.starts_with("This ") || l.starts_with("Since ") || l.contains("so far") || l == "Today" || l == "Yesterday" {
+        if l.starts_with("Last ")
+            || l.starts_with("This ")
+            || l.starts_with("Since ")
+            || l.contains("so far")
+            || l == "Today"
+            || l == "Yesterday"
+        {
             format!(" ({})", l.to_lowercase())
         } else {
             format!(" in {l}")
@@ -119,7 +131,13 @@ pub(crate) fn headline(plan: &Plan, values: &[PeriodValue], rows: &[AnswerRow], 
                     let avg = total / top.len().max(1) as i64;
                     let peak = top.iter().max_by_key(|r| r.value).expect("non-empty");
                     if plan.measure == Measure::Count {
-                        format!("{} transactions{subj} over {} months; the busiest was {} ({}).", total, top.len(), peak.key, peak.value)
+                        format!(
+                            "{} transactions{subj} over {} months; the busiest was {} ({}).",
+                            total,
+                            top.len(),
+                            peak.key,
+                            peak.value
+                        )
                     } else {
                         format!(
                             "{}{subj} averaged {} a month over {} months; the highest was {} ({}).",
@@ -149,14 +167,22 @@ pub(crate) fn headline(plan: &Plan, values: &[PeriodValue], rows: &[AnswerRow], 
                         format!("You spent {} more than you brought in{subj}{}.", money(-v0), in_period(0))
                     }
                 }
-                Measure::Count => format!("{} transaction{}{subj}{}.", v0, if v0 == 1 { "" } else { "s" }, in_period(0)),
-                Measure::AveragePerMonth => format!("You spent {} a month on average{subj}{}.", money(v0), in_period(0)),
+                Measure::Count => {
+                    format!("{} transaction{}{subj}{}.", v0, if v0 == 1 { "" } else { "s" }, in_period(0))
+                }
+                Measure::AveragePerMonth => {
+                    format!("You spent {} a month on average{subj}{}.", money(v0), in_period(0))
+                }
                 Measure::Transactions => unreachable!(),
             };
             for (i, v) in values.iter().enumerate().skip(1) {
                 let diff = v0 - v.value;
                 let pct = if v.value != 0 { (diff as f64 * 100.0 / v.value.abs() as f64).round() as i64 } else { 0 };
-                let (a, b) = if m == Measure::Count { (v.value.to_string(), diff.abs().to_string()) } else { (money(v.value), money(diff.abs())) };
+                let (a, b) = if m == Measure::Count {
+                    (v.value.to_string(), diff.abs().to_string())
+                } else {
+                    (money(v.value), money(diff.abs()))
+                };
                 let dir = if diff > 0 {
                     "up"
                 } else if diff < 0 {
@@ -177,7 +203,10 @@ pub(crate) fn headline(plan: &Plan, values: &[PeriodValue], rows: &[AnswerRow], 
         }
     };
     if let Some(u) = values.iter().map(|v| v.unconverted).max().filter(|u| *u > 0) {
-        details.push(format!("{u} transaction{} in other currencies had no exchange rate and were left out.", if u == 1 { "" } else { "s" }));
+        details.push(format!(
+            "{u} transaction{} in other currencies had no exchange rate and were left out.",
+            if u == 1 { "" } else { "s" }
+        ));
     }
     (head, details)
 }

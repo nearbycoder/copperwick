@@ -1,0 +1,137 @@
+/* Design tokens. Light theme is the default; dark ("walnut") applies from the system preference
+   unless the visitor picked a theme with the toggle (stored as html[data-theme]). Every text/background
+   pair below is checked for WCAG AA contrast (scripts/check.mjs). */
+
+:root {
+  color-scheme: light;
+
+  --bg: #f6f0e4;
+  --bg-raised: #fdfaf4;
+  --bg-sunken: #eee5d3;
+  --line: #e0d3bc;
+  --line-strong: #c9b799;
+  --rule: rgba(91, 113, 137, 0.17);
+  --margin-rule: #d7a79e;
+
+  --text: #2a2520;
+  --text-2: #574c42;
+  --text-3: #6a5e52;
+
+  --copper: #b4643a;
+  --copper-soft: #c9824f;
+  --copper-pale: #ecd2bb;
+  --accent-text: #94502b;
+  --btn-bg: #a4552f;
+  --btn-bg-hover: #8e4726;
+  --btn-text: #fff9f0;
+
+  --sage: #7f9c82;
+  --sage-text: #44654a;
+  --sage-pale: #dbe5d8;
+  --rose: #d7a79e;
+  --rose-text: #93483e;
+  --rose-pale: #f1dcd5;
+  --blue: #5b7189;
+  --blue-text: #4c6178;
+  --blue-pale: #dbe2ea;
+
+  --stamp: #a9432f;
+  --focus: #2f5c8c;
+  --danger: #9c3b2c;
+  --success: #44654a;
+
+  --receipt: #fffdf8;
+  --receipt-edge: #e7dccb;
+
+  /* Chart series (validated for CVD separation with the dataviz palette checker). */
+  --chart-out: #c06a37;
+  --chart-in: #2f6cb0;
+  --chart-grid: #e6dccb;
+
+  --band-bg: #251e19;
+  --band-bg-2: #2f2620;
+  --band-line: #463a30;
+  --band-text: #f2e9da;
+  --band-text-2: #cfbfaa;
+  --band-accent: #e3a577;
+
+  --shadow-color: 52 34 18;
+  --shadow-sm: 0 1px 2px rgb(var(--shadow-color) / 0.08), 0 2px 6px rgb(var(--shadow-color) / 0.06);
+  --shadow-md: 0 1px 2px rgb(var(--shadow-color) / 0.08), 0 8px 24px -6px rgb(var(--shadow-color) / 0.18);
+  --shadow-lg: 0 2px 4px rgb(var(--shadow-color) / 0.06), 0 18px 48px -12px rgb(var(--shadow-color) / 0.28),
+    0 40px 80px -30px rgb(var(--shadow-color) / 0.25);
+  --glow: rgba(214, 140, 79, 0.28);
+
+  --font-display: "Fraunces", "Fraunces Fallback", Georgia, "Times New Roman", serif;
+  --font-body: "Inter", "Inter Fallback", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", "IBM Plex Mono Fallback", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --wrap: 1180px;
+  --gutter: clamp(16px, 4vw, 40px);
+  --header-h: 64px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Expanded by the build into a prefers-color-scheme media query (unless the toggle chose light)
+   plus a :root[data-theme="dark"] rule. See expandDark() in scripts/lib/css.mjs. */
+@dark {
+  :root {
+    color-scheme: dark;
+
+    --bg: #1b1714;
+    --bg-raised: #25201b;
+    --bg-sunken: #14110e;
+    --line: #3a312a;
+    --line-strong: #52453a;
+    --rule: rgba(214, 196, 168, 0.075);
+    --margin-rule: #7d4f48;
+
+    --text: #f2e9da;
+    --text-2: #d5c7b4;
+    --text-3: #b5a693;
+
+    --copper: #d08a57;
+    --copper-soft: #e0a272;
+    --copper-pale: #4a3426;
+    --accent-text: #e8a77a;
+    --btn-bg: #dd9862;
+    --btn-bg-hover: #eaac7b;
+    --btn-text: #1b1714;
+
+    --sage: #8fae92;
+    --sage-text: #a9c4ac;
+    --sage-pale: #2c3a2d;
+    --rose: #c98f85;
+    --rose-text: #e6b4aa;
+    --rose-pale: #44302b;
+    --blue: #8199b3;
+    --blue-text: #aabdd2;
+    --blue-pale: #27313c;
+
+    --stamp: #e9846c;
+    --focus: #93b6e2;
+    --danger: #f09a86;
+    --success: #a9c4ac;
+
+    --receipt: #2a241f;
+    --receipt-edge: #3d342c;
+
+    --chart-out: #c97a42;
+    --chart-in: #4a8ad6;
+    --chart-grid: #3a312a;
+
+    --band-bg: #100d0b;
+    --band-bg-2: #1a1512;
+    --band-line: #3a3029;
+
+    --shadow-color: 0 0 0;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 2px 6px rgb(0 0 0 / 0.25);
+    --shadow-md: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -6px rgb(0 0 0 / 0.5);
+    --shadow-lg: 0 2px 4px rgb(0 0 0 / 0.4), 0 18px 48px -12px rgb(0 0 0 / 0.6), 0 40px 80px -30px rgb(0 0 0 / 0.55);
+    --glow: rgba(224, 150, 90, 0.22);
+  }
+}

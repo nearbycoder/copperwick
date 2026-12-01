@@ -47,8 +47,11 @@ pub fn start_import(s: &mut App, path: PathBuf) {
 }
 
 pub fn export(_s: &mut App, tx: &mut Tx, json: bool) {
-    let (name, ext, label) = if json { ("copperwick-export.json", "json", "JSON") } else { ("copperwick-transactions.csv", "csv", "CSV") };
-    let opts = FileDialogOptions { title: format!("Export {label}"), file_name: Some(name.into()), ..Default::default() }.filter(label, &[ext]);
+    let (name, ext, label) =
+        if json { ("copperwick-export.json", "json", "JSON") } else { ("copperwick-transactions.csv", "csv", "CSV") };
+    let opts =
+        FileDialogOptions { title: format!("Export {label}"), file_name: Some(name.into()), ..Default::default() }
+            .filter(label, &[ext]);
     tx.save_file(opts, move |s: &mut App, result, _tx: &mut Tx| {
         if let Ok(Some(path)) = result {
             let bytes = if json {
@@ -75,7 +78,9 @@ pub fn more_menu(s: &mut App, tx: &mut Tx) {
     if s.ent.is_licensed() {
         m = m.item(PopupItem::new("license", "License…"));
     } else {
-        m = m.item(PopupItem::new("buy", "Buy Copperwick…")).item(PopupItem::new("enter-license", "Enter license key…"));
+        m = m
+            .item(PopupItem::new("buy", "Buy Copperwick…"))
+            .item(PopupItem::new("enter-license", "Enter license key…"));
     }
     m = m.item(PopupItem::new("settings", "Settings")).item(PopupItem::new("about", "About Copperwick"));
     tx.popup_menu(m, "tb-more", |s: &mut App, picked, tx: &mut Tx| {

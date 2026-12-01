@@ -7,14 +7,14 @@ cd "$(dirname "$0")/.."
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 TARGET=x86_64-pc-windows-msvc
 if [[ "${1:-}" != "--skip-build" ]]; then
-  cargo build --release -p copperwick --target "$TARGET" --features "${COPPERWICK_FEATURES:-}"
+  cargo build --profile dist -p copperwick --target "$TARGET" --features "${COPPERWICK_FEATURES:-}"
 fi
-BIN=target/$TARGET/release
+BIN=target/$TARGET/dist
 STAGE=dist/windows/stage
 rm -rf dist/windows && mkdir -p "$STAGE"
 cp "$BIN/copperwick.exe" "$STAGE/Copperwick.exe"
 cp "$BIN"/*.dll "$STAGE/" 2>/dev/null || true
-BACKENDS=$(find target/$TARGET/release/build -type d -path '*llama-cpp-sys-2*/out/backends' | head -1)
+BACKENDS=$(find target/$TARGET/dist/build -type d -path '*llama-cpp-sys-2*/out/backends' | head -1)
 if [[ -n "$BACKENDS" ]]; then mkdir -p "$STAGE/llama-backends" && cp "$BACKENDS"/* "$STAGE/llama-backends/"; fi
 cp packaging/icons/Copperwick.ico "$STAGE/Copperwick.ico"
 cp THIRD_PARTY_NOTICES.md "$STAGE/" 2>/dev/null || true

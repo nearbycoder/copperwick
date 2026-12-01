@@ -101,7 +101,12 @@ Categories: {cats}\nCategory groups: {groups}\nAccounts: {accounts}\nMerchants: 
     let lm_end = last_month.last_day();
     let pm = last_month.prev();
     let ex1_q = format!("How much did I spend eating out in {} compared to {}?", last_month.label(), pm.label());
-    let restaurant = ctx.categories.iter().find(|c| c.to_lowercase().contains("restaurant")).cloned().unwrap_or_else(|| ctx.categories.first().cloned().unwrap_or_default());
+    let restaurant = ctx
+        .categories
+        .iter()
+        .find(|c| c.to_lowercase().contains("restaurant"))
+        .cloned()
+        .unwrap_or_else(|| ctx.categories.first().cloned().unwrap_or_default());
     let ex1_a = format!(
         "{{\"measure\":\"spending\",\"filters\":{{\"categories\":[{}],\"groups\":[],\"merchants\":[],\"accounts\":[],\"min_amount\":null,\"max_amount\":null}},\"periods\":[{{\"label\":\"{}\",\"start\":\"{}\",\"end\":\"{}\"}},{{\"label\":\"{}\",\"start\":\"{}\",\"end\":\"{}\"}}],\"group_by\":null,\"limit\":null}}",
         serde_json::to_string(&restaurant).unwrap_or_default(),

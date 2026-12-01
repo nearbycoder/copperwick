@@ -115,7 +115,10 @@ fn apply(s: &mut App, r: Reply) {
             s.settings.model = Some(spec.id.to_string());
             s.save_settings();
             s.ai = AiStatus::Loading;
-            s.worker.send(crate::worker::Job::LoadModel { path: cw_llm::model_path(&s.paths.models(), spec), gpu: s.settings.use_gpu });
+            s.worker.send(crate::worker::Job::LoadModel {
+                path: cw_llm::model_path(&s.paths.models(), spec),
+                gpu: s.settings.use_gpu,
+            });
             s.toast(format!("{} is ready on this computer.", spec.name), ToastKind::Success);
         }
         Reply::Downloaded(Err(e)) => {

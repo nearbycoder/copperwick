@@ -304,7 +304,9 @@ fn license_dialog_rejects_bad_keys_and_accepts_good_ones() {
     h.press("license-activate");
     assert!(h.has("form-error"), "{}", h.text());
     assert!(!h.state().ent.is_licensed());
-    h.rt.update(|s, _| s.dialog = Some(Dialog::License(LicenseForm { key: rune::TextEdit::new(vector_key(0)), error: None })));
+    h.rt.update(|s, _| {
+        s.dialog = Some(Dialog::License(LicenseForm { key: rune::TextEdit::new(vector_key(0)), error: None }))
+    });
     h.settle();
     h.press("license-activate");
     assert!(h.state().ent.is_licensed());
@@ -373,7 +375,9 @@ fn failed_open_shows_a_calm_error() {
 #[test]
 fn unreadable_import_files_explain_themselves() {
     let mut h = harness(loaded);
-    h.rt.update(|s, _| crate::ui::import::on_file_read(s, "statement.pdf".into(), Err("This doesn't look like a bank export".into())));
+    h.rt.update(|s, _| {
+        crate::ui::import::on_file_read(s, "statement.pdf".into(), Err("This doesn't look like a bank export".into()))
+    });
     h.settle();
     assert!(h.text().contains("Couldn't import statement.pdf"), "{}", h.text());
 }

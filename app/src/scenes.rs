@@ -1,8 +1,8 @@
 //! Named states for headless renders and tests (`--scene <name>`). They load the sample
 //! household in memory, synchronously, so captures are deterministic.
 
-use cw_core::sample::{self, SampleOptions};
 use cw_core::Book;
+use cw_core::sample::{self, SampleOptions};
 
 use crate::state::*;
 

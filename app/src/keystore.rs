@@ -16,7 +16,8 @@ fn store_random(paths: &Paths, key: &DbKey, use_keychain: bool) -> Result<KeyMod
         return Ok(KeyMode::Keychain);
     }
     // No credential store (or the person declined): a key file only they can read.
-    write_atomic(&paths.keyfile(), key.encode().as_bytes(), true).map_err(|e| format!("Couldn't save the key file: {e}"))?;
+    write_atomic(&paths.keyfile(), key.encode().as_bytes(), true)
+        .map_err(|e| format!("Couldn't save the key file: {e}"))?;
     Ok(KeyMode::KeyFile)
 }
 
@@ -52,7 +53,8 @@ pub fn stored_key(paths: &Paths) -> Result<DbKey, String> {
             DbKey::decode(&text).ok_or("The stored key is damaged.")?
         }
         KeyMode::KeyFile => {
-            let text = std::fs::read_to_string(paths.keyfile()).map_err(|e| format!("Couldn't read the key file: {e}"))?;
+            let text =
+                std::fs::read_to_string(paths.keyfile()).map_err(|e| format!("Couldn't read the key file: {e}"))?;
             DbKey::decode(&text).ok_or("The key file is damaged.")?
         }
         KeyMode::Passphrase => return Err("This ledger needs its passphrase.".into()),
@@ -66,7 +68,8 @@ pub fn stored_key(paths: &Paths) -> Result<DbKey, String> {
 }
 
 pub fn passphrase_key(paths: &Paths, passphrase: &str) -> Result<DbKey, OpenError> {
-    let info = KeyInfo::read(&paths.keyinfo()).ok_or(OpenError::Other("The ledger's key information is missing.".into()))?;
+    let info =
+        KeyInfo::read(&paths.keyinfo()).ok_or(OpenError::Other("The ledger's key information is missing.".into()))?;
     let kdf = info.kdf.ok_or(OpenError::Other("The ledger's key information is damaged.".into()))?;
     let key = DbKey::from_passphrase(passphrase, &kdf).map_err(OpenError::Other)?;
     if let Some(check) = &info.check
@@ -78,7 +81,12 @@ pub fn passphrase_key(paths: &Paths, passphrase: &str) -> Result<DbKey, OpenErro
 }
 
 /// Re-encrypt the ledger under a new key and record the new mode.
-pub fn change_key(paths: &Paths, db: &Db, new_passphrase: Option<&str>, use_keychain: bool) -> Result<(DbKey, KeyMode), String> {
+pub fn change_key(
+    paths: &Paths,
+    db: &Db,
+    new_passphrase: Option<&str>,
+    use_keychain: bool,
+) -> Result<(DbKey, KeyMode), String> {
     let (key, info) = match new_passphrase.filter(|p| !p.is_empty()) {
         Some(p) => {
             let kdf = KdfParams::new_random();

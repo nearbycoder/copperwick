@@ -6,9 +6,9 @@ cd "$(dirname "$0")/.."
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 TARGET=x86_64-unknown-linux-gnu
 if [[ "${1:-}" != "--skip-build" ]]; then
-  RUSTFLAGS="${RUSTFLAGS:-} -C link-args=-Wl,-rpath,\$ORIGIN" cargo build --release -p copperwick --target "$TARGET" --features "${COPPERWICK_FEATURES:-}"
+  RUSTFLAGS="${RUSTFLAGS:-} -C link-args=-Wl,-rpath,\$ORIGIN" cargo build --profile dist -p copperwick --target "$TARGET" --features "${COPPERWICK_FEATURES:-}"
 fi
-BIN=target/$TARGET/release
+BIN=target/$TARGET/dist
 OUT=dist/linux
 rm -rf "$OUT" && mkdir -p "$OUT"
 
@@ -16,7 +16,7 @@ stage_libs() { # copy llama.cpp shared libraries and loadable backends next to t
   local dst="$1"
   find "$BIN" -maxdepth 1 \( -name 'lib*.so' -o -name 'lib*.so.*' \) -exec cp -P {} "$dst/" \; 2>/dev/null || true
   local backends
-  backends=$(find target/$TARGET/release/build -type d -path '*llama-cpp-sys-2*/out/backends' | head -1)
+  backends=$(find target/$TARGET/dist/build -type d -path '*llama-cpp-sys-2*/out/backends' | head -1)
   if [[ -n "$backends" ]]; then mkdir -p "$dst/llama-backends" && cp "$backends"/* "$dst/llama-backends/"; fi
 }
 

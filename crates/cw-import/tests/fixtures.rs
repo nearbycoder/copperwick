@@ -88,12 +88,7 @@ fn check_detection(exp: &Value, det: &Detection, errs: &mut Vec<String>) {
     {
         errs.push(format!("confidence {} > {max}", det.confidence));
     }
-    for needle in exp
-        .get("notes_contain")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for needle in exp.get("notes_contain").and_then(Value::as_array).into_iter().flatten() {
         let needle = needle.as_str().unwrap_or_default();
         if !det.notes.iter().any(|n| n.contains(needle)) {
             errs.push(format!("no note contains {needle:?}"));
@@ -106,12 +101,7 @@ fn check_parsed(exp: &Value, p: &ParsedFile, errs: &mut Vec<String>) {
         eq(errs, "count", json!(p.txns.len()), v);
     }
     if let Some(v) = exp.get("sum_minor") {
-        eq(
-            errs,
-            "sum_minor",
-            json!(p.txns.iter().map(|t| t.amount_minor).sum::<i64>()),
-            v,
-        );
+        eq(errs, "sum_minor", json!(p.txns.iter().map(|t| t.amount_minor).sum::<i64>()), v);
     }
     for (key, txn) in [("first", p.txns.first()), ("last", p.txns.last())] {
         let (Some(want), Some(t)) = (exp.get(key).and_then(Value::as_object), txn) else {
@@ -140,30 +130,15 @@ fn check_parsed(exp: &Value, p: &ParsedFile, errs: &mut Vec<String>) {
     if let Some(v) = exp.get("statements") {
         eq(errs, "statements", json!(p.statements.len()), v);
     }
-    for check in exp
-        .get("checks")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for check in exp.get("checks").and_then(Value::as_array).into_iter().flatten() {
         let index = check["index"].as_u64().unwrap_or(0) as usize;
         let field = check["field"].as_str().unwrap_or_default();
         match p.txns.get(index) {
-            Some(t) => eq(
-                errs,
-                &format!("txns[{index}].{field}"),
-                txn_field(t, field),
-                &check["value"],
-            ),
+            Some(t) => eq(errs, &format!("txns[{index}].{field}"), txn_field(t, field), &check["value"]),
             None => errs.push(format!("no txn {index}")),
         }
     }
-    for needle in exp
-        .get("warnings_contain")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for needle in exp.get("warnings_contain").and_then(Value::as_array).into_iter().flatten() {
         let needle = needle.as_str().unwrap_or_default();
         if !p.warnings.iter().any(|w| w.message.contains(needle)) {
             errs.push(format!("no warning contains {needle:?}"));
@@ -189,10 +164,7 @@ fn check_parsed(exp: &Value, p: &ParsedFile, errs: &mut Vec<String>) {
 }
 
 fn summary(det: &Detection, parsed: Option<&ParsedFile>) -> String {
-    let mut s = format!(
-        "    detection: conf {:.2}, notes {:?}\n",
-        det.confidence, det.notes
-    );
+    let mut s = format!("    detection: conf {:.2}, notes {:?}\n", det.confidence, det.notes);
     if let Some(l) = &det.csv {
         s += &format!(
             "    layout: {:?} sign {:?} skip {} footer {} mapping {:?}\n",
@@ -201,15 +173,9 @@ fn summary(det: &Detection, parsed: Option<&ParsedFile>) -> String {
     }
     if let Some(p) = parsed {
         for t in p.txns.iter().take(3) {
-            s += &format!(
-                "    txn {} {} {:?} memo {:?}\n",
-                t.date, t.amount_minor, t.payee, t.memo
-            );
+            s += &format!("    txn {} {} {:?} memo {:?}\n", t.date, t.amount_minor, t.payee, t.memo);
         }
-        s += &format!(
-            "    warnings: {:?}\n",
-            p.warnings.iter().map(|w| &w.message).collect::<Vec<_>>()
-        );
+        s += &format!("    warnings: {:?}\n", p.warnings.iter().map(|w| &w.message).collect::<Vec<_>>());
     }
     s
 }
@@ -230,8 +196,7 @@ fn every_fixture_matches_its_expectations() {
     let mut failures = Vec::new();
     for path in &files {
         let exp: Value =
-            serde_json::from_str(&std::fs::read_to_string(path).expect("read expectation"))
-                .expect("valid JSON");
+            serde_json::from_str(&std::fs::read_to_string(path).expect("read expectation")).expect("valid JSON");
         let file = exp["file"].as_str().expect("file key");
         let bytes = std::fs::read(fixtures_dir().join(file)).expect("fixture file");
         let mut errs = Vec::new();
@@ -256,18 +221,8 @@ fn every_fixture_matches_its_expectations() {
             failures.push(format!("{file}:\n  {}\n{detail}", errs.join("\n  ")));
         }
     }
-    assert!(
-        failures.is_empty(),
-        "{} of {} fixtures failed:\n{}",
-        failures.len(),
-        files.len(),
-        failures.join("\n")
-    );
-    assert!(
-        files.len() >= 35,
-        "expected at least 35 fixtures, found {}",
-        files.len()
-    );
+    assert!(failures.is_empty(), "{} of {} fixtures failed:\n{}", failures.len(), files.len(), failures.join("\n"));
+    assert!(files.len() >= 35, "expected at least 35 fixtures, found {}", files.len());
 }
 
 #[test]
@@ -276,11 +231,8 @@ fn fingerprints_are_stable_across_exports() {
     let a = "Account:,Everyday Checking\nDate,Description,Amount\n10/01/2026,A,-1.00\n10/02/2026,B,2.00\n";
     let b = "Account:,Everyday Checking\nDATE , description,  Amount \n11/03/2026,C,-3.00\n11/13/2026,D,4.00\n11/20/2026,E,5.00\n";
     let c = "Date;Description;Amount\n01.10.2026;A;-1,00\n02.10.2026;B;2,00\n";
-    let (da, db, dc) = (
-        detect(a.as_bytes(), None).unwrap(),
-        detect(b.as_bytes(), None).unwrap(),
-        detect(c.as_bytes(), None).unwrap(),
-    );
+    let (da, db, dc) =
+        (detect(a.as_bytes(), None).unwrap(), detect(b.as_bytes(), None).unwrap(), detect(c.as_bytes(), None).unwrap());
     assert_eq!(fingerprint(&da), fingerprint(&db));
     assert_ne!(fingerprint(&da), fingerprint(&dc));
     assert!(fingerprint(&da).starts_with("csv:"));
@@ -290,10 +242,7 @@ fn fingerprints_are_stable_across_exports() {
         let file = exp["file"].as_str().unwrap();
         let bytes = std::fs::read(fixtures_dir().join(file)).unwrap();
         if let Ok(det) = detect(&bytes, Some(file)) {
-            assert_eq!(
-                fingerprint(&det),
-                fingerprint(&detect(&bytes, Some(file)).unwrap())
-            );
+            assert_eq!(fingerprint(&det), fingerprint(&detect(&bytes, Some(file)).unwrap()));
         }
     }
 }
@@ -305,21 +254,13 @@ fn saved_profiles_apply_to_the_next_export() {
     let mut det = detect(first.as_bytes(), None).unwrap();
     let mut layout = det.csv.clone().unwrap();
     layout.sign = SignConvention::Inverted; // the user flipped the signs in the wizard
-    let profile = cw_import::Profile {
-        fingerprint: fingerprint(&det),
-        name: "Everyday Checking".into(),
-        layout,
-    };
+    let profile = cw_import::Profile { fingerprint: fingerprint(&det), name: "Everyday Checking".into(), layout };
     let mut fresh = detect(next.as_bytes(), None).unwrap();
     assert!(cw_import::apply_profile(&mut fresh, &profile));
     assert_eq!(fresh.confidence, 1.0);
     let parsed = parse(next.as_bytes(), &fresh).unwrap();
     assert_eq!(parsed.txns[0].amount_minor, 300);
     // A different bank's layout doesn't take the profile.
-    det = detect(
-        "Fecha;Concepto;Importe\n01/10/2026;A;-1,00\n".as_bytes(),
-        None,
-    )
-    .unwrap();
+    det = detect("Fecha;Concepto;Importe\n01/10/2026;A;-1,00\n".as_bytes(), None).unwrap();
     assert!(!cw_import::apply_profile(&mut det, &profile));
 }

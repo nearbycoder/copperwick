@@ -40,10 +40,7 @@ fn is_space_sep(c: char) -> bool {
 }
 
 fn is_minus(c: char) -> bool {
-    matches!(
-        c,
-        '-' | '\u{2212}' | '\u{2013}' | '\u{2012}' | '\u{2010}' | '\u{2011}'
-    )
+    matches!(c, '-' | '\u{2212}' | '\u{2013}' | '\u{2012}' | '\u{2010}' | '\u{2011}')
 }
 
 fn symbol_currency(c: char) -> Option<Option<&'static str>> {
@@ -187,13 +184,7 @@ fn split_pieces(s: &str) -> Option<Pieces> {
     if !digits_seen {
         return None;
     }
-    Some(Pieces {
-        core,
-        negative,
-        signed,
-        marker,
-        currency,
-    })
+    Some(Pieces { core, negative, signed, marker, currency })
 }
 
 /// Parse an amount cell. `digits` is the currency's minor-unit count (2 for most). Returns `None`
@@ -202,12 +193,7 @@ pub(crate) fn parse_amount(s: &str, decimal: DecimalStyle, digits: u32) -> Optio
     let p = split_pieces(s)?;
     let magnitude = parse_core(&p.core, decimal, digits)?;
     let minor = if p.negative { -magnitude } else { magnitude };
-    Some(Amount {
-        minor,
-        marker: p.marker,
-        signed: p.signed,
-        currency: p.currency,
-    })
+    Some(Amount { minor, marker: p.marker, signed: p.signed, currency: p.currency })
 }
 
 /// `1,234.56` (dot style) → 123456 with digits = 2.
@@ -220,19 +206,13 @@ fn parse_core(core: &str, decimal: DecimalStyle, digits: u32) -> Option<i64> {
     let bytes = core.as_bytes();
     for (i, c) in core.char_indices() {
         if c == ' ' || c == '\'' || c == '\u{2019}' {
-            let next = core[i + c.len_utf8()..]
-                .bytes()
-                .take_while(u8::is_ascii_digit)
-                .count();
+            let next = core[i + c.len_utf8()..].bytes().take_while(u8::is_ascii_digit).count();
             if next != 3 || i == 0 || !bytes[i - 1].is_ascii_digit() {
                 return None;
             }
         }
     }
-    let compact: String = core
-        .chars()
-        .filter(|&c| c != ' ' && c != '\'' && c != '\u{2019}')
-        .collect();
+    let compact: String = core.chars().filter(|&c| c != ' ' && c != '\'' && c != '\u{2019}').collect();
     let dec_count = compact.matches(dec).count();
     let group_count = compact.matches(group).count();
     let (int_part, frac_part): (String, &str) = if dec_count > 1 {
@@ -259,9 +239,7 @@ fn parse_core(core: &str, decimal: DecimalStyle, digits: u32) -> Option<i64> {
             return None;
         }
     };
-    if !frac_part.chars().all(|c| c.is_ascii_digit())
-        || !int_part.chars().all(|c| c.is_ascii_digit())
-    {
+    if !frac_part.chars().all(|c| c.is_ascii_digit()) || !int_part.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
     let int_trimmed = int_part.trim_start_matches('0');
@@ -295,11 +273,7 @@ pub(crate) struct DecimalVotes {
 impl DecimalVotes {
     pub fn add(&mut self, cell: &str) {
         let Some(p) = split_pieces(cell) else { return };
-        let core: String = p
-            .core
-            .chars()
-            .filter(|c| *c == '.' || *c == ',' || c.is_ascii_digit())
-            .collect();
+        let core: String = p.core.chars().filter(|c| *c == '.' || *c == ',' || c.is_ascii_digit()).collect();
         let last_dot = core.rfind('.');
         let last_comma = core.rfind(',');
         match (last_dot, last_comma) {
@@ -337,18 +311,10 @@ impl DecimalVotes {
     /// The winning style, or `fallback` when nothing decides it.
     pub fn decide(&self, fallback: DecimalStyle) -> DecimalStyle {
         if self.dot_strong != self.comma_strong {
-            return if self.dot_strong > self.comma_strong {
-                DecimalStyle::Dot
-            } else {
-                DecimalStyle::Comma
-            };
+            return if self.dot_strong > self.comma_strong { DecimalStyle::Dot } else { DecimalStyle::Comma };
         }
         if self.dot_weak != self.comma_weak {
-            return if self.dot_weak > self.comma_weak {
-                DecimalStyle::Dot
-            } else {
-                DecimalStyle::Comma
-            };
+            return if self.dot_weak > self.comma_weak { DecimalStyle::Dot } else { DecimalStyle::Comma };
         }
         fallback
     }
@@ -356,8 +322,7 @@ impl DecimalVotes {
 
 /// Whether a cell looks like a money amount in either decimal style.
 pub(crate) fn looks_like_amount(s: &str) -> bool {
-    parse_amount(s, DecimalStyle::Dot, 2).is_some()
-        || parse_amount(s, DecimalStyle::Comma, 2).is_some()
+    parse_amount(s, DecimalStyle::Dot, 2).is_some() || parse_amount(s, DecimalStyle::Comma, 2).is_some()
 }
 
 #[cfg(test)]
@@ -414,19 +379,10 @@ mod tests {
     #[test]
     fn currencies_and_digits() {
         assert_eq!(parse_amount("1,200", Dot, 0).map(|a| a.minor), Some(1200));
-        assert_eq!(
-            parse_amount("12.345", Dot, 3).map(|a| a.minor),
-            Some(12_345)
-        );
+        assert_eq!(parse_amount("12.345", Dot, 3).map(|a| a.minor), Some(12_345));
         assert_eq!(parse_amount("12.3", Dot, 3).map(|a| a.minor), Some(12_300));
-        assert_eq!(
-            parse_amount("€5", Dot, 2).and_then(|a| a.currency),
-            Some("EUR")
-        );
-        assert_eq!(
-            parse_amount("5 JPY", Dot, 0).and_then(|a| a.currency),
-            Some("JPY")
-        );
+        assert_eq!(parse_amount("€5", Dot, 2).and_then(|a| a.currency), Some("EUR"));
+        assert_eq!(parse_amount("5 JPY", Dot, 0).and_then(|a| a.currency), Some("JPY"));
     }
 
     #[test]

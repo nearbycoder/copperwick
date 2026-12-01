@@ -60,9 +60,50 @@ pub struct Categorizer {
 }
 
 const STOP: &[&str] = &[
-    "pos", "debit", "credit", "card", "purchase", "ach", "the", "and", "inc", "llc", "ltd", "co", "com", "www", "online", "web",
-    "pmt", "trn", "ref", "id", "us", "usa", "ca", "ny", "tx", "fl", "wa", "il", "visa", "mastercard", "mc", "checkcard", "recurring",
-    "transaction", "dbt", "pin", "sq", "tst", "sp", "paypal", "of", "to", "from", "for",
+    "pos",
+    "debit",
+    "credit",
+    "card",
+    "purchase",
+    "ach",
+    "the",
+    "and",
+    "inc",
+    "llc",
+    "ltd",
+    "co",
+    "com",
+    "www",
+    "online",
+    "web",
+    "pmt",
+    "trn",
+    "ref",
+    "id",
+    "us",
+    "usa",
+    "ca",
+    "ny",
+    "tx",
+    "fl",
+    "wa",
+    "il",
+    "visa",
+    "mastercard",
+    "mc",
+    "checkcard",
+    "recurring",
+    "transaction",
+    "dbt",
+    "pin",
+    "sq",
+    "tst",
+    "sp",
+    "paypal",
+    "of",
+    "to",
+    "from",
+    "for",
 ];
 
 fn hash(s: &str) -> u64 {
@@ -239,7 +280,8 @@ impl Categorizer {
     /// Category suggestions for the picker: memory first, then the model's top `k`.
     pub fn suggestions(&self, merchant: &str, raw: &str, memo: &str, amount: i64, k: usize) -> Vec<Id> {
         let mut out = vec![];
-        if let Some(Prediction { category_id, reason: Reason::Memory, .. }) = self.predict(merchant, raw, memo, amount) {
+        if let Some(Prediction { category_id, reason: Reason::Memory, .. }) = self.predict(merchant, raw, memo, amount)
+        {
             out.push(category_id);
         }
         for (id, _) in self.rank(merchant, raw, memo, amount) {
@@ -366,13 +408,21 @@ mod tests {
         let test: Vec<(String, String, i64, Id)> = book
             .txns
             .iter()
-            .filter(|t| t.date >= cutoff && t.category_source == CategorySource::User && t.category_id.is_some() && !t.is_transfer())
+            .filter(|t| {
+                t.date >= cutoff
+                    && t.category_source == CategorySource::User
+                    && t.category_id.is_some()
+                    && !t.is_transfer()
+            })
             .map(|t| (book.payee_name(t).to_string(), t.raw_payee.clone(), t.amount, t.category_id.unwrap()))
             .collect();
         let (correct, assigned, total) = evaluate(&c, &test, AUTO_THRESHOLD);
         assert!(total > 50);
         let precision = correct as f64 / assigned.max(1) as f64;
         let coverage = assigned as f64 / total as f64;
-        assert!(precision > 0.95 && coverage > 0.9, "precision {precision:.3} coverage {coverage:.3} ({correct}/{assigned}/{total})");
+        assert!(
+            precision > 0.95 && coverage > 0.9,
+            "precision {precision:.3} coverage {coverage:.3} ({correct}/{assigned}/{total})"
+        );
     }
 }

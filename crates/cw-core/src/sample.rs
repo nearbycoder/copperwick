@@ -79,7 +79,16 @@ impl Gen {
         id
     }
     #[allow(clippy::too_many_arguments)]
-    fn txn(&mut self, account: Id, date: NaiveDate, amount: i64, payee: &str, raw: &str, category: Option<&str>, transfer: Option<Id>) -> Id {
+    fn txn(
+        &mut self,
+        account: Id,
+        date: NaiveDate,
+        amount: i64,
+        payee: &str,
+        raw: &str,
+        category: Option<&str>,
+        transfer: Option<Id>,
+    ) -> Id {
         if date > self.today {
             return 0;
         }
@@ -107,7 +116,15 @@ impl Gen {
         })));
         id
     }
-    fn transfer(&mut self, from: Id, to: Id, date: NaiveDate, amount: i64, from_text: (&str, &str), to_text: (&str, &str)) {
+    fn transfer(
+        &mut self,
+        from: Id,
+        to: Id,
+        date: NaiveDate,
+        amount: i64,
+        from_text: (&str, &str),
+        to_text: (&str, &str),
+    ) {
         if date > self.today {
             return;
         }
@@ -136,10 +153,37 @@ pub fn changes(opts: SampleOptions) -> ChangeSet {
     let start = start_month.first_day();
 
     let accounts = [
-        (CHECKING, "Everyday Checking", AccountKind::Checking, "USD", Some("Harbor Credit Union"), Some("••••4471"), 245_000, true),
-        (SAVINGS, "Rainy Day Savings", AccountKind::Savings, "USD", Some("Harbor Credit Union"), Some("••••9902"), 800_000, false),
+        (
+            CHECKING,
+            "Everyday Checking",
+            AccountKind::Checking,
+            "USD",
+            Some("Harbor Credit Union"),
+            Some("••••4471"),
+            245_000,
+            true,
+        ),
+        (
+            SAVINGS,
+            "Rainy Day Savings",
+            AccountKind::Savings,
+            "USD",
+            Some("Harbor Credit Union"),
+            Some("••••9902"),
+            800_000,
+            false,
+        ),
         (CARD, "Rewards Visa", AccountKind::Credit, "USD", Some("Juniper Card Services"), Some("••••3318"), 0, true),
-        (EURO, "Euro Travel Account", AccountKind::Checking, "EUR", Some("Kestrel Bank"), Some("••••0157"), 120_000, true),
+        (
+            EURO,
+            "Euro Travel Account",
+            AccountKind::Checking,
+            "EUR",
+            Some("Kestrel Bank"),
+            Some("••••0157"),
+            120_000,
+            true,
+        ),
         (HOME, "Home", AccountKind::Asset, "USD", None, None, 41_500_000, false),
         (CAR_LOAN, "Car loan", AccountKind::Liability, "USD", Some("Harbor Credit Union"), None, 1_420_000, false),
     ];
@@ -165,7 +209,11 @@ pub fn changes(opts: SampleOptions) -> ChangeSet {
     // Exchange rates on the first of each month.
     let mut m = start_month.add(-1);
     while m <= Month::of(today) {
-        g.cs.push(Change::Rate(Rate { currency: "EUR".into(), date: m.first_day(), rate: (eur_rate(m) * 10_000.0).round() / 10_000.0 }));
+        g.cs.push(Change::Rate(Rate {
+            currency: "EUR".into(),
+            date: m.first_day(),
+            rate: (eur_rate(m) * 10_000.0).round() / 10_000.0,
+        }));
         m = m.next();
     }
 
@@ -182,23 +230,80 @@ pub fn changes(opts: SampleOptions) -> ChangeSet {
     let mut month = start_month;
     while month.first_day() <= today {
         let f = month.first_day();
-        let day = |n: u32| NaiveDate::from_ymd_opt(month.year, month.month, n.min(month.last_day().day())).expect("day");
+        let day =
+            |n: u32| NaiveDate::from_ymd_opt(month.year, month.month, n.min(month.last_day().day())).expect("day");
         let winter = matches!(month.month, 11 | 12 | 1 | 2);
 
         // Bills.
-        g.txn(CHECKING, day(1), -185_000, "Northgate Property Mgmt", "ACH DEBIT NORTHGATE PROPERTY MGMT RENT WEB", Some("Rent & mortgage"), None);
+        g.txn(
+            CHECKING,
+            day(1),
+            -185_000,
+            "Northgate Property Mgmt",
+            "ACH DEBIT NORTHGATE PROPERTY MGMT RENT WEB",
+            Some("Rent & mortgage"),
+            None,
+        );
         let energy = if winter { rng.range(11_800, 13_400) } else { rng.range(10_400, 11_900) };
-        g.txn(CHECKING, day(12), -energy, "Brightline Energy", "BRIGHTLINE ENERGY WEB PMT 0042", Some("Utilities"), None);
-        g.txn(CHECKING, day(18), -rng.range(3_900, 4_600), "Cascade Water", "CASCADE WATER & SEWER AUTOPAY", Some("Utilities"), None);
+        g.txn(
+            CHECKING,
+            day(12),
+            -energy,
+            "Brightline Energy",
+            "BRIGHTLINE ENERGY WEB PMT 0042",
+            Some("Utilities"),
+            None,
+        );
+        g.txn(
+            CHECKING,
+            day(18),
+            -rng.range(3_900, 4_600),
+            "Cascade Water",
+            "CASCADE WATER & SEWER AUTOPAY",
+            Some("Utilities"),
+            None,
+        );
         g.txn(CARD, day(5), -6_500, "Lumen Fiber", "LUMEN FIBER AUTOPAY 888-555-0142", Some("Internet & phone"), None);
-        g.txn(CARD, day(9), -4_500, "Signalpoint Wireless", "SIGNALPOINT WIRELESS BILL PAY", Some("Internet & phone"), None);
+        g.txn(
+            CARD,
+            day(9),
+            -4_500,
+            "Signalpoint Wireless",
+            "SIGNALPOINT WIRELESS BILL PAY",
+            Some("Internet & phone"),
+            None,
+        );
         g.txn(CARD, day(14), -1_549, "Streamly", "STREAMLY.COM 800-555-0199", Some("Subscriptions"), None);
         g.txn(CARD, day(21), -1_099, "Tunewave", "TUNEWAVE*PREMIUM", Some("Subscriptions"), None);
         g.txn(CARD, day(3), -299, "Cloudnest", "CLOUDNEST STORAGE 2TB", Some("Subscriptions"), None);
         g.txn(CHECKING, day(2), -3_900, "Peakform Fitness", "PEAKFORM FITNESS CLUB MONTHLY", Some("Fitness"), None);
-        g.txn(CHECKING, day(15), -11_200, "Harbor Mutual Insurance", "HARBOR MUTUAL INSURANCE PREMIUM", Some("Insurance"), None);
-        g.txn(CARD, day(1), -9_000, "Metro Transit", "METRO TRANSIT AUTHORITY MONTHLY PASS", Some("Public transit"), None);
-        g.txn(CHECKING, day(20), -38_500, "Harbor CU Auto Loan", "HARBOR CU AUTO LOAN PMT", Some("Loan payments"), None);
+        g.txn(
+            CHECKING,
+            day(15),
+            -11_200,
+            "Harbor Mutual Insurance",
+            "HARBOR MUTUAL INSURANCE PREMIUM",
+            Some("Insurance"),
+            None,
+        );
+        g.txn(
+            CARD,
+            day(1),
+            -9_000,
+            "Metro Transit",
+            "METRO TRANSIT AUTHORITY MONTHLY PASS",
+            Some("Public transit"),
+            None,
+        );
+        g.txn(
+            CHECKING,
+            day(20),
+            -38_500,
+            "Harbor CU Auto Loan",
+            "HARBOR CU AUTO LOAN PMT",
+            Some("Loan payments"),
+            None,
+        );
 
         // Groceries: one or two trips a week.
         let mut d = f + Duration::days(rng.range(0, 2));
@@ -216,7 +321,10 @@ pub fn changes(opts: SampleOptions) -> ChangeSet {
         // Coffee.
         let mut d = f + Duration::days(rng.range(0, 3));
         while d <= month.last_day() {
-            let (name, raw) = *rng.pick(&[("Corner Grind Coffee", "SQ *CORNER GRIND COFFEE"), ("Blue Heron Cafe", "BLUE HERON CAFE 0098")]);
+            let (name, raw) = *rng.pick(&[
+                ("Corner Grind Coffee", "SQ *CORNER GRIND COFFEE"),
+                ("Blue Heron Cafe", "BLUE HERON CAFE 0098"),
+            ]);
             g.txn(CARD, d, -rng.range(425, 725), name, raw, Some("Coffee"), None);
             d += Duration::days(rng.range(2, 4));
         }
@@ -233,10 +341,26 @@ pub fn changes(opts: SampleOptions) -> ChangeSet {
         }
         // Fuel.
         for _ in 0..rng.range(2, 3) {
-            g.txn(CARD, day(rng.range(1, 28) as u32), -rng.range(3_400, 6_100), "Tidewater Fuel", "TIDEWATER FUEL #1182", Some("Fuel"), None);
+            g.txn(
+                CARD,
+                day(rng.range(1, 28) as u32),
+                -rng.range(3_400, 6_100),
+                "Tidewater Fuel",
+                "TIDEWATER FUEL #1182",
+                Some("Fuel"),
+                None,
+            );
         }
         if rng.chance(45) {
-            g.txn(CARD, day(rng.range(1, 28) as u32), -rng.range(1_200, 3_400), "Zipride", "ZIPRIDE *TRIP HELP.ZIPRIDE", Some("Rideshare & taxi"), None);
+            g.txn(
+                CARD,
+                day(rng.range(1, 28) as u32),
+                -rng.range(1_200, 3_400),
+                "Zipride",
+                "ZIPRIDE *TRIP HELP.ZIPRIDE",
+                Some("Rideshare & taxi"),
+                None,
+            );
         }
         // Shopping.
         for _ in 0..rng.range(1, 4) {
@@ -249,34 +373,90 @@ pub fn changes(opts: SampleOptions) -> ChangeSet {
             g.txn(CARD, day(rng.range(1, 28) as u32), -rng.range(lo, hi), name, raw, Some(cat), None);
         }
         if rng.chance(55) {
-            g.txn(CARD, day(rng.range(1, 28) as u32), -rng.range(900, 4_800), "Riverside Pharmacy", "RIVERSIDE PHARMACY #31", Some("Health & pharmacy"), None);
+            g.txn(
+                CARD,
+                day(rng.range(1, 28) as u32),
+                -rng.range(900, 4_800),
+                "Riverside Pharmacy",
+                "RIVERSIDE PHARMACY #31",
+                Some("Health & pharmacy"),
+                None,
+            );
         }
         if rng.chance(40) {
             let (name, raw) = *rng.pick(&[("Summit Cinema", "SUMMIT CINEMA 12"), ("Bluebird Books", "BLUEBIRD BOOKS")]);
             g.txn(CARD, day(rng.range(1, 28) as u32), -rng.range(1_400, 4_200), name, raw, Some("Entertainment"), None);
         }
         if rng.chance(35) {
-            g.txn(CARD, day(rng.range(1, 28) as u32), -rng.range(2_200, 6_800), "Wags & Whiskers", "WAGS & WHISKERS SUPPLY", Some("Pets"), None);
+            g.txn(
+                CARD,
+                day(rng.range(1, 28) as u32),
+                -rng.range(2_200, 6_800),
+                "Wags & Whiskers",
+                "WAGS & WHISKERS SUPPLY",
+                Some("Pets"),
+                None,
+            );
         }
         if month.month % 2 == 0 {
-            g.txn(CARD, day(rng.range(5, 25) as u32), -6_500, "Maple & Mane Salon", "MAPLE & MANE SALON", Some("Personal care"), None);
+            g.txn(
+                CARD,
+                day(rng.range(5, 25) as u32),
+                -6_500,
+                "Maple & Mane Salon",
+                "MAPLE & MANE SALON",
+                Some("Personal care"),
+                None,
+            );
         }
         if month.month == 12 {
             for _ in 0..4 {
-                g.txn(CARD, day(rng.range(1, 20) as u32), -rng.range(2_500, 12_000), "Parcel & Co.", "PARCEL & CO MKTPLACE PMTS", Some("Gifts & donations"), None);
+                g.txn(
+                    CARD,
+                    day(rng.range(1, 20) as u32),
+                    -rng.range(2_500, 12_000),
+                    "Parcel & Co.",
+                    "PARCEL & CO MKTPLACE PMTS",
+                    Some("Gifts & donations"),
+                    None,
+                );
             }
-            g.txn(CHECKING, day(18), -5_000, "Riverbend Food Bank", "RIVERBEND FOOD BANK DONATION", Some("Gifts & donations"), None);
+            g.txn(
+                CHECKING,
+                day(18),
+                -5_000,
+                "Riverbend Food Bank",
+                "RIVERBEND FOOD BANK DONATION",
+                Some("Gifts & donations"),
+                None,
+            );
         }
         if month.month == 3 {
             g.txn(CARD, day(9), -rng.range(18_000, 26_000), "Cedar Vet Clinic", "CEDAR VET CLINIC", Some("Pets"), None);
         }
         if month.month == 6 {
-            g.txn(CARD, day(11), -129_900, "Pixelworks Electronics", "PIXELWORKS ELECTRONICS #4", Some("Electronics"), None);
+            g.txn(
+                CARD,
+                day(11),
+                -129_900,
+                "Pixelworks Electronics",
+                "PIXELWORKS ELECTRONICS #4",
+                Some("Electronics"),
+                None,
+            );
         }
 
         // Interest, savings and the card payment.
         let interest_day = day(28);
-        g.txn(SAVINGS, interest_day, rng.range(2_100, 2_900), "Harbor Credit Union", "INTEREST PAID", Some("Interest & dividends"), None);
+        g.txn(
+            SAVINGS,
+            interest_day,
+            rng.range(2_100, 2_900),
+            "Harbor Credit Union",
+            "INTEREST PAID",
+            Some("Interest & dividends"),
+            None,
+        );
         g.transfer(
             CHECKING,
             SAVINGS,
@@ -292,18 +472,26 @@ pub fn changes(opts: SampleOptions) -> ChangeSet {
     let mut m = start_month.next();
     while m.first_day() <= today {
         let prev = m.prev();
-        let owed: i64 = g
-            .cs
-            .0
-            .iter()
-            .filter_map(|c| match c {
-                Change::Txn(t) if t.account_id == CARD && Month::of(t.date) == prev && t.transfer_id.is_none() => Some(t.amount),
-                _ => None,
-            })
-            .sum();
+        let owed: i64 =
+            g.cs.0
+                .iter()
+                .filter_map(|c| match c {
+                    Change::Txn(t) if t.account_id == CARD && Month::of(t.date) == prev && t.transfer_id.is_none() => {
+                        Some(t.amount)
+                    }
+                    _ => None,
+                })
+                .sum();
         let pay_day = NaiveDate::from_ymd_opt(m.year, m.month, 22).expect("day");
         if owed < 0 {
-            g.transfer(CHECKING, CARD, pay_day, -owed, ("Rewards Visa", "JUNIPER CARD SVCS PAYMENT"), ("Payment received", "ONLINE PAYMENT - THANK YOU"));
+            g.transfer(
+                CHECKING,
+                CARD,
+                pay_day,
+                -owed,
+                ("Rewards Visa", "JUNIPER CARD SVCS PAYMENT"),
+                ("Payment received", "ONLINE PAYMENT - THANK YOU"),
+            );
         }
         m = m.next();
     }
@@ -326,7 +514,15 @@ pub fn changes(opts: SampleOptions) -> ChangeSet {
     g.txn(CARD, td(12), -312, "Juniper Card Services", "FOREIGN TRANSACTION FEE", Some("Fees & charges"), None);
     // A return.
     let ret = Month::of(today).add(-1);
-    g.txn(CARD, NaiveDate::from_ymd_opt(ret.year, ret.month, 8).expect("day"), 4_900, "Oak & Thread", "OAK & THREAD #88 RETURN", Some("Clothing"), None);
+    g.txn(
+        CARD,
+        NaiveDate::from_ymd_opt(ret.year, ret.month, 8).expect("day"),
+        4_900,
+        "Oak & Thread",
+        "OAK & THREAD #88 RETURN",
+        Some("Clothing"),
+        None,
+    );
 
     // A few odd ones this month for the review queue.
     let r1 = today - Duration::days(3);
@@ -344,7 +540,12 @@ pub fn changes(opts: SampleOptions) -> ChangeSet {
         let on = mm.first_day();
         g.cs.push(Change::Valuation(Valuation { id: vid, account_id: HOME, date: on, value: 41_500_000 + k * 65_000 }));
         vid += 1;
-        g.cs.push(Change::Valuation(Valuation { id: vid, account_id: CAR_LOAN, date: on, value: (1_420_000 - k * 33_500).max(0) }));
+        g.cs.push(Change::Valuation(Valuation {
+            id: vid,
+            account_id: CAR_LOAN,
+            date: on,
+            value: (1_420_000 - k * 33_500).max(0),
+        }));
         vid += 1;
         k += 1;
         mm = mm.next();
@@ -386,7 +587,16 @@ pub fn changes(opts: SampleOptions) -> ChangeSet {
 
     let gifts = g.cat("Gifts & donations");
     let goals = [
-        Goal { id: 1, name: "Emergency fund".into(), kind: GoalKind::Balance, target: 1_500_000, target_date: None, category_id: None, account_id: Some(SAVINGS), archived: false },
+        Goal {
+            id: 1,
+            name: "Emergency fund".into(),
+            kind: GoalKind::Balance,
+            target: 1_500_000,
+            target_date: None,
+            category_id: None,
+            account_id: Some(SAVINGS),
+            archived: false,
+        },
         Goal {
             id: 2,
             name: "New laptop".into(),

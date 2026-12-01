@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use chrono::{NaiveDate, Utc};
+use cw_core::Book;
 use cw_core::categorize::Categorizer;
 use cw_core::keys::{KeyInfo, KeyMode};
 use cw_core::model::Month;
-use cw_core::Book;
 use cw_license::Entitlement;
 use rune::{TextEdit, Tx};
 use rune_kit::PaneState;
@@ -48,7 +48,8 @@ pub fn init_at(worker: Arc<Worker>, headless: bool, paths: Paths) -> App {
     } else {
         Utc::now()
     };
-    let license = LicenseState::from_file(if headless { LicenseFile::default() } else { LicenseFile::load(&paths) }, now);
+    let license =
+        LicenseState::from_file(if headless { LicenseFile::default() } else { LicenseFile::load(&paths) }, now);
     let ent = license.entitlement(now);
     let phase = if !paths.exists() {
         Phase::Welcome
@@ -83,7 +84,14 @@ pub fn init_at(worker: Arc<Worker>, headless: bool, paths: Paths) -> App {
         open_popup: None,
         txv: TxnView::default(),
         import: None,
-        ask: AskView { input: TextEdit::new(""), history: vec![], pending: None, show_work: true, error: None, fallback: None },
+        ask: AskView {
+            input: TextEdit::new(""),
+            history: vec![],
+            pending: None,
+            show_work: true,
+            error: None,
+            fallback: None,
+        },
         report_tab: ReportTab::Spending,
         report_range: ReportRange::Last6,
         welcome: Welcome { currency: guess_currency(), ..Default::default() },
@@ -116,7 +124,8 @@ fn initial_ai_status(paths: &Paths, settings: &Settings) -> AiStatus {
 /// A sensible default currency from the locale.
 fn guess_currency() -> String {
     let lang = std::env::var("LANG").or_else(|_| std::env::var("LC_ALL")).unwrap_or_default();
-    let region = lang.split(['.', '@']).next().unwrap_or("").split(['_', '-']).nth(1).unwrap_or("").to_ascii_uppercase();
+    let region =
+        lang.split(['.', '@']).next().unwrap_or("").split(['_', '-']).nth(1).unwrap_or("").to_ascii_uppercase();
     match region.as_str() {
         "GB" => "GBP",
         "CA" => "CAD",
@@ -164,12 +173,20 @@ pub fn after_open(s: &mut App) {
         && days_left <= 2
         && s.settings.notifications
     {
-        notify("trial", "Your Copperwick trial ends soon", &format!("{days_left} day{} left. Buy once to keep importing and editing.", if days_left == 1 { "" } else { "s" }));
+        notify(
+            "trial",
+            "Your Copperwick trial ends soon",
+            &format!(
+                "{days_left} day{} left. Buy once to keep importing and editing.",
+                if days_left == 1 { "" } else { "s" }
+            ),
+        );
     }
     bill_reminders(s);
 }
 
-pub const UPDATE_URL: &str = "https://github.com/nearbycoder/copperwick-site/releases/latest/download/update-manifest.json";
+pub const UPDATE_URL: &str =
+    "https://github.com/nearbycoder/copperwick-site/releases/latest/download/update-manifest.json";
 
 pub fn notify(id: &str, title: &str, body: &str) {
     if rune_notify::available() {

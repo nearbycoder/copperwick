@@ -19,7 +19,12 @@ fn main() {
         cw_llm::download(spec, &dir, |p| {
             let f = p.fraction();
             if f - last >= 0.1 || p.verifying && last < 2.0 {
-                println!("  {} {:.0}% ({:.1} MB/s)", if p.verifying { "verifying" } else { "downloading" }, f * 100.0, p.rate / 1e6);
+                println!(
+                    "  {} {:.0}% ({:.1} MB/s)",
+                    if p.verifying { "verifying" } else { "downloading" },
+                    f * 100.0,
+                    p.rate / 1e6
+                );
                 last = if p.verifying { 2.0 } else { f };
             }
             true
@@ -58,7 +63,13 @@ fn main() {
                 let (plan, notes) = cw_ask::ground(plan, q, &ctx);
                 ok += 1;
                 let chosen = if rules.confidence >= cw_ask::RULES_CONFIDENT { "rules" } else { "model" };
-                println!("\nQ: {q}  [{ms} ms]  → uses {chosen}\n  model: {}\n  rules: {} (confidence {:.2}){}", plan.describe(), rules.plan.describe(), rules.confidence, if notes.is_empty() { String::new() } else { format!("\n  notes: {notes:?}") });
+                println!(
+                    "\nQ: {q}  [{ms} ms]  → uses {chosen}\n  model: {}\n  rules: {} (confidence {:.2}){}",
+                    plan.describe(),
+                    rules.plan.describe(),
+                    rules.confidence,
+                    if notes.is_empty() { String::new() } else { format!("\n  notes: {notes:?}") }
+                );
             }
             Err(e) => println!("\nQ: {q}  [{ms} ms]\n  model error: {e}\n  raw: {out:?}"),
         }

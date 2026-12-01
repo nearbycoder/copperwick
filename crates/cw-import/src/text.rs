@@ -163,9 +163,7 @@ fn currency_entry(code: &str) -> Option<&'static (&'static str, u32)> {
     if code.len() != 3 {
         return None;
     }
-    CURRENCIES
-        .iter()
-        .find(|(c, _)| c.eq_ignore_ascii_case(code))
+    CURRENCIES.iter().find(|(c, _)| c.eq_ignore_ascii_case(code))
 }
 
 /// The minor-unit digits of an ISO 4217 code, if the code is known (case-insensitive).
@@ -219,10 +217,7 @@ mod tests {
     fn masks() {
         assert_eq!(mask_account("000123456789").as_deref(), Some("••••6789"));
         assert_eq!(mask_account("12-34").as_deref(), Some("••••34"));
-        assert_eq!(
-            mask_account("DE00 0000 0000 0012 3456 78").as_deref(),
-            Some("••••5678")
-        );
+        assert_eq!(mask_account("DE00 0000 0000 0012 3456 78").as_deref(), Some("••••5678"));
         assert_eq!(mask_account("--"), None);
     }
 
@@ -234,4 +229,23 @@ mod tests {
         assert_eq!(currency_digits("XYZ"), None);
         assert_eq!(collapse_ws("  a \u{a0} b\t\nc "), "a b c");
     }
+}
+
+/// An account name as the file gives it, with any long digit run (an account
+/// number) masked to its last digits.
+pub(crate) fn mask_name(name: &str) -> String {
+    // Account names sometimes include the account number; keep only its last digits.
+    let mut out = String::new();
+    for word in name.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        let digits = word.chars().filter(char::is_ascii_digit).count();
+        if digits >= 6 {
+            out.push_str(&crate::text::mask_account(word).unwrap_or_default());
+        } else {
+            out.push_str(word);
+        }
+    }
+    out
 }

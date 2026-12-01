@@ -1,0 +1,46 @@
+# GitHub Pages deployment for the public site repository (nearbycoder/copperwick-site).
+# That repository holds only the built site at its root (copied there by site/scripts/publish.sh
+# from the private source repo), plus this workflow at .github/workflows/pages.yml.
+#
+# One-time setup in the public repo: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# Installers are attached to GitHub Releases in the same repo; this workflow doesn't touch them.
+
+name: Deploy site to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; don't cancel a deployment that's already running.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out the built site
+        uses: actions/checkout@v7
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          # The repository root is the site. .git and .github are never included.
+          path: .
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5

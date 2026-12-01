@@ -22,10 +22,7 @@ impl Record {
 
     /// Number of fields up to the last non-empty one (ignores trailing delimiters).
     pub fn effective_len(&self) -> usize {
-        self.fields
-            .iter()
-            .rposition(|f| !f.trim().is_empty())
-            .map_or(0, |p| p + 1)
+        self.fields.iter().rposition(|f| !f.trim().is_empty()).map_or(0, |p| p + 1)
     }
 }
 
@@ -41,16 +38,9 @@ pub(crate) fn split(text: &str, delim: u8, max_records: usize) -> Vec<Record> {
         let start_line = line;
         let mut fields: Vec<String> = Vec::new();
         if is_eol(b[i]) {
-            i += if b[i] == b'\r' && i + 1 < len && b[i + 1] == b'\n' {
-                2
-            } else {
-                1
-            };
+            i += if b[i] == b'\r' && i + 1 < len && b[i + 1] == b'\n' { 2 } else { 1 };
             line += 1;
-            records.push(Record {
-                fields,
-                line: start_line,
-            });
+            records.push(Record { fields, line: start_line });
             continue;
         }
         loop {
@@ -119,19 +109,12 @@ pub(crate) fn split(text: &str, delim: u8, max_records: usize) -> Vec<Record> {
                 }
             }
             if i < len && is_eol(b[i]) {
-                i += if b[i] == b'\r' && i + 1 < len && b[i + 1] == b'\n' {
-                    2
-                } else {
-                    1
-                };
+                i += if b[i] == b'\r' && i + 1 < len && b[i + 1] == b'\n' { 2 } else { 1 };
                 line += 1;
             }
             break;
         }
-        records.push(Record {
-            fields,
-            line: start_line,
-        });
+        records.push(Record { fields, line: start_line });
     }
     records
 }
@@ -141,19 +124,13 @@ mod tests {
     use super::*;
 
     fn fields(text: &str, delim: u8) -> Vec<Vec<String>> {
-        split(text, delim, usize::MAX)
-            .into_iter()
-            .map(|r| r.fields)
-            .collect()
+        split(text, delim, usize::MAX).into_iter().map(|r| r.fields).collect()
     }
 
     #[test]
     fn basic_and_quotes() {
         let got = fields("a,b,c\n\"x, y\",\"say \"\"hi\"\"\",3\n", b',');
-        assert_eq!(
-            got,
-            vec![vec!["a", "b", "c"], vec!["x, y", "say \"hi\"", "3"]]
-        );
+        assert_eq!(got, vec![vec!["a", "b", "c"], vec!["x, y", "say \"hi\"", "3"]]);
     }
 
     #[test]

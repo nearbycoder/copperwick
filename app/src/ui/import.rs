@@ -12,7 +12,19 @@ use super::widgets as w;
 use crate::state::*;
 use crate::theme::{Colors, ty};
 
-const ROLES: [&str; 11] = ["Ignore", "Date", "Payee / description", "Amount", "Money out", "Money in", "Memo", "Bank category", "Balance", "Check number", "Reference"];
+const ROLES: [&str; 11] = [
+    "Ignore",
+    "Date",
+    "Payee / description",
+    "Amount",
+    "Money out",
+    "Money in",
+    "Memo",
+    "Bank category",
+    "Balance",
+    "Check number",
+    "Reference",
+];
 
 fn role_of(m: &ColumnMapping, col_i: usize) -> &'static str {
     let is = |o: Option<usize>| o == Some(col_i);
@@ -42,7 +54,21 @@ fn role_of(m: &ColumnMapping, col_i: usize) -> &'static str {
 }
 
 fn set_role(m: &mut ColumnMapping, col_i: usize, role: &str) {
-    for slot in [&mut m.date, &mut m.alt_date, &mut m.payee, &mut m.memo, &mut m.amount, &mut m.debit, &mut m.credit, &mut m.kind, &mut m.category, &mut m.check_number, &mut m.balance, &mut m.currency, &mut m.reference] {
+    for slot in [
+        &mut m.date,
+        &mut m.alt_date,
+        &mut m.payee,
+        &mut m.memo,
+        &mut m.amount,
+        &mut m.debit,
+        &mut m.credit,
+        &mut m.kind,
+        &mut m.category,
+        &mut m.check_number,
+        &mut m.balance,
+        &mut m.currency,
+        &mut m.reference,
+    ] {
         if *slot == Some(col_i) {
             *slot = None;
         }
@@ -81,7 +107,36 @@ pub fn on_file_read(s: &mut App, path: PathBuf, result: Result<(Vec<u8>, Detecti
     }
     let needs_mapping = detection.format == FileFormat::Delimited && !used_profile;
     let name = crate::paths::file_name(&path);
-    let guess_name = guess_account_name(&name);
+    let hint = &detection.account;
+    // Match an existing account by its masked number when the file states one.
+    if account.is_none()
+        && let Some(num) = &hint.number_masked
+    {
+        account = s
+            .book
+            .accounts
+            .iter()
+            .find(|a| !a.closed && a.number_masked.as_deref() == Some(num.as_str()))
+            .map(|a| a.id);
+    }
+    let kind = match hint.kind.as_deref() {
+        Some("savings") => AccountKind::Savings,
+        Some("credit") => AccountKind::Credit,
+        Some("cash") => AccountKind::Cash,
+        Some("investment") => AccountKind::Investment,
+        Some("other") => AccountKind::Other,
+        _ => AccountKind::Checking,
+    };
+    // A name from the file (its account name, or bank + type + last digits), else from the file name.
+    let guess_name = hint
+        .name
+        .clone()
+        .filter(|n| !n.trim().is_empty())
+        .or_else(|| {
+            // The masked number is shown under the name already.
+            hint.institution.as_ref().map(|inst| format!("{inst} {}", kind.label()))
+        })
+        .unwrap_or_else(|| guess_account_name(&name));
     s.import = Some(ImportWizard {
         step: if needs_mapping { ImportStep::Mapping } else { ImportStep::Account },
         path,
@@ -90,7 +145,7 @@ pub fn on_file_read(s: &mut App, path: PathBuf, result: Result<(Vec<u8>, Detecti
         profile_name: TextEdit::new(guess_name.clone()),
         account,
         new_account_name: TextEdit::new(guess_name),
-        new_account_kind: AccountKind::Checking,
+        new_account_kind: kind,
         plan: None,
         error: None,
         done: None,
@@ -102,8 +157,20 @@ pub fn on_file_read(s: &mut App, path: PathBuf, result: Result<(Vec<u8>, Detecti
 fn guess_account_name(file: &str) -> String {
     let stem = file.rsplit_once('.').map(|(a, _)| a).unwrap_or(file);
     let cleaned: String = stem.chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
-    let words: Vec<&str> = cleaned.split_whitespace().filter(|w| !w.chars().all(|c| c.is_ascii_digit()) && w.len() > 1).take(3).collect();
-    if words.is_empty() { "Checking".into() } else { words.iter().map(|w| { let mut c = w.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() }).collect::<Vec<_>>().join(" ") }
+    let words: Vec<&str> =
+        cleaned.split_whitespace().filter(|w| !w.chars().all(|c| c.is_ascii_digit()) && w.len() > 1).take(3).collect();
+    if words.is_empty() {
+        "Checking".into()
+    } else {
+        words
+            .iter()
+            .map(|w| {
+                let mut c = w.chars();
+                c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
 }
 
 /// Headless scenes: open a bundled sample bank file.
@@ -118,7 +185,12 @@ pub fn open_fixture(s: &mut App) {
 const SAMPLE_CSV: &str = "Account: Everyday Checking ••4471\nStatement period: 11/01/2026 - 11/28/2026\n\nPosting Date,Description,Amount,Type,Balance\n11/26/2026,\"POS DEBIT FERNWOOD MARKET #212 PORTLAND OR\",-64.18,DEBIT,2311.40\n11/25/2026,\"SQ *CORNER GRIND COFFEE\",-5.75,DEBIT,2375.58\n11/24/2026,\"DIRECT DEP HALCYON LABS PAYROLL PPD\",2846.12,CREDIT,2381.33\n11/23/2026,\"BRIGHTLINE ENERGY WEB PMT 0042\",-118.40,DEBIT,-464.79\n11/22/2026,\"ONLINE TRANSFER TO SAV ••9902\",-400.00,DEBIT,-346.39\n11/21/2026,\"WILLOWBROOK HARDWARE 0031\",-42.10,DEBIT,53.61\n";
 
 fn wizard_steps(step: ImportStep, c: &Colors) -> El {
-    let steps = [("Layout", ImportStep::Mapping), ("Account", ImportStep::Account), ("Review", ImportStep::Review), ("Done", ImportStep::Done)];
+    let steps = [
+        ("Layout", ImportStep::Mapping),
+        ("Account", ImportStep::Account),
+        ("Review", ImportStep::Review),
+        ("Done", ImportStep::Done),
+    ];
     let idx = steps.iter().position(|(_, s)| *s == step).unwrap_or(0);
     let mut r = row().key("import-steps").gap(8.0).center_y();
     for (i, (name, _)) in steps.iter().enumerate() {
@@ -133,10 +205,24 @@ fn wizard_steps(step: ImportStep, c: &Colors) -> El {
                         .size(20.0, 20.0)
                         .radius(10.0)
                         .center()
-                        .fill(if active { c.copper } else if done { c.sage } else { c.rule })
-                        .child(text(if done { "✓".to_string() } else { (i + 1).to_string() }).font(ty::SMALL_MEDIUM).color(if active || done { c.paper } else { c.ink_faint })),
+                        .fill(if active {
+                            c.copper
+                        } else if done {
+                            c.sage
+                        } else {
+                            c.rule
+                        })
+                        .child(
+                            text(if done { "✓".to_string() } else { (i + 1).to_string() })
+                                .font(ty::SMALL_MEDIUM)
+                                .color(if active || done { c.paper } else { c.ink_faint }),
+                        ),
                 )
-                .child(text(*name).font(if active { ty::BODY_MEDIUM } else { ty::BODY }).color(if active { c.ink } else { c.ink_faint })),
+                .child(text(*name).font(if active { ty::BODY_MEDIUM } else { ty::BODY }).color(if active {
+                    c.ink
+                } else {
+                    c.ink_faint
+                })),
         );
         if i < steps.len() - 1 {
             r = r.child(el().w(24.0).h(1.0).fill(c.rule_strong));
@@ -169,13 +255,13 @@ fn drop_zone(s: &App, k: &Kit, c: &Colors) -> El {
                 .key("import-choose"),
         );
     if !readonly {
-        body = body
-            .accepts_drag(|_: &App, paths: &[PathBuf]| paths.len() == 1)
-            .on_drop_files(|s: &mut App, paths: &[PathBuf], _: &mut Tx| {
+        body = body.accepts_drag(|_: &App, paths: &[PathBuf]| paths.len() == 1).on_drop_files(
+            |s: &mut App, paths: &[PathBuf], _: &mut Tx| {
                 if let Some(p) = paths.first() {
                     crate::actions::start_import(s, p.clone());
                 }
-            });
+            },
+        );
     }
     let mut history = col().key("import-history").w_full().gap(0.0);
     let mut imports = s.book.imports.clone();
@@ -184,7 +270,18 @@ fn drop_zone(s: &App, k: &Kit, c: &Colors) -> El {
         let id = i.id;
         let acct = s.book.account(i.account_id).map(|a| a.name.clone()).unwrap_or_default();
         history = history.child(w::ledger_line(
-            col().gap(2.0).child(text(i.file_name.clone()).font(ty::BODY_MEDIUM).color(c.ink).truncate()).child(w::small(format!("{} · {} · {} added, {} skipped", acct, i.imported_at.get(..10).unwrap_or(""), i.added, i.skipped), c)),
+            col().gap(2.0).child(text(i.file_name.clone()).font(ty::BODY_MEDIUM).color(c.ink).truncate()).child(
+                w::small(
+                    format!(
+                        "{} · {} · {} added, {} skipped",
+                        acct,
+                        i.imported_at.get(..10).unwrap_or(""),
+                        i.added,
+                        i.skipped
+                    ),
+                    c,
+                ),
+            ),
             Button::new("Undo")
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Small)
@@ -253,7 +350,14 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
     };
     let mut page = col().key("import").w_full().gap(16.0).child(header);
     if let Some(e) = &wz.error {
-        page = page.child(text(e.clone()).key("import-error").font(ty::BODY).color(c.rose).wrap().live_region(rune::LiveRegion::Assertive));
+        page = page.child(
+            text(e.clone())
+                .key("import-error")
+                .font(ty::BODY)
+                .color(c.rose)
+                .wrap()
+                .live_region(rune::LiveRegion::Assertive),
+        );
     }
     page.child(body)
 }
@@ -269,7 +373,12 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
         notes = notes.child(text(format!("• {n}")).font(ty::SMALL).color(c.ink_soft).wrap());
     }
     if wz.detection.confidence < 0.8 {
-        notes = notes.child(text("Please check the columns below: Copperwick wasn't sure about this layout.").font(ty::SMALL_MEDIUM).color(c.copper).wrap());
+        notes = notes.child(
+            text("Please check the columns below: Copperwick wasn't sure about this layout.")
+                .font(ty::SMALL_MEDIUM)
+                .color(c.copper)
+                .wrap(),
+        );
     }
     // Column role pickers with a preview of each column.
     let mut cols = row().key("map-columns").w_full().gap(10.0).scroll_x();
@@ -283,7 +392,9 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
             .width(170.0)
             .on_toggle({
                 let key = key.clone();
-                move |s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some(key.as_str()) { None } else { Some(key.clone()) }
+                move |s: &mut App| {
+                    s.open_popup = if s.open_popup.as_deref() == Some(key.as_str()) { None } else { Some(key.clone()) }
+                }
             })
             .on_close(|s: &mut App| s.open_popup = None)
             .on_choose(move |s: &mut App, v: &str, _: &mut Tx| {
@@ -303,9 +414,20 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
             .build(k, layer);
         let mut sample = col().gap(3.0).w(170.0);
         for r in wz.detection.preview.iter().take(4) {
-            sample = sample.child(text(r.get(i).cloned().unwrap_or_default()).font(ty::SMALL).color(c.ink_faint).truncate());
+            sample =
+                sample.child(text(r.get(i).cloned().unwrap_or_default()).font(ty::SMALL).color(c.ink_faint).truncate());
         }
-        cols = cols.child(col().key(format!("map-{i}")).gap(6.0).padding(10.0).radius(10.0).fill(c.well).child(text(h.clone()).font(ty::SMALL_MEDIUM).color(c.ink).truncate()).child(sel).child(sample));
+        cols = cols.child(
+            col()
+                .key(format!("map-{i}"))
+                .gap(6.0)
+                .padding(10.0)
+                .radius(10.0)
+                .fill(c.well)
+                .child(text(h.clone()).font(ty::SMALL_MEDIUM).color(c.ink).truncate())
+                .child(sel)
+                .child(sample),
+        );
     }
     let date_opts = ["Year-month-day", "Month/day/year", "Day/month/year", "Month names"];
     let date_cur = match layout.date_format {
@@ -325,7 +447,9 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
         .open(s.open_popup.as_deref() == Some("map-date"))
         .label("Date format")
         .width(200.0)
-        .on_toggle(|s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some("map-date") { None } else { Some("map-date".into()) })
+        .on_toggle(|s: &mut App| {
+            s.open_popup = if s.open_popup.as_deref() == Some("map-date") { None } else { Some("map-date".into()) }
+        })
         .on_close(|s: &mut App| s.open_popup = None)
         .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
             if let Some(wz) = wiz(s)
@@ -346,7 +470,9 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
         .open(s.open_popup.as_deref() == Some("map-sign"))
         .label("Amounts")
         .width(300.0)
-        .on_toggle(|s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some("map-sign") { None } else { Some("map-sign".into()) })
+        .on_toggle(|s: &mut App| {
+            s.open_popup = if s.open_popup.as_deref() == Some("map-sign") { None } else { Some("map-sign".into()) }
+        })
         .on_close(|s: &mut App| s.open_popup = None)
         .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
             if let Some(wz) = wiz(s)
@@ -374,9 +500,23 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
                         .py(5.0)
                         .gap(12.0)
                         .border_sides([0.0, 0.0, 1.0, 0.0], c.rule)
-                        .child(row().w(96.0).child(text(t.date.format("%Y-%m-%d").to_string()).font(ty::SMALL).color(c.ink_soft)))
-                        .child(text(cw_import::normalize_merchant(&t.payee)).font(ty::BODY).color(c.ink).truncate().grow(1.0))
-                        .child(text(format_minor(t.amount_minor, s.currency())).font(ty::MONEY).color(if t.amount_minor > 0 { c.sage } else { c.ink })),
+                        .child(
+                            row()
+                                .w(96.0)
+                                .child(text(t.date.format("%Y-%m-%d").to_string()).font(ty::SMALL).color(c.ink_soft)),
+                        )
+                        .child(
+                            text(cw_import::normalize_merchant(&t.payee))
+                                .font(ty::BODY)
+                                .color(c.ink)
+                                .truncate()
+                                .grow(1.0),
+                        )
+                        .child(
+                            text(format_minor(t.amount_minor, s.currency()))
+                                .font(ty::MONEY)
+                                .color(if t.amount_minor > 0 { c.sage } else { c.ink }),
+                        ),
                 );
             }
             col().w_full().gap(6.0).child(w::label(format!("Preview · {} transactions", p.txns.len()), c)).child(list)
@@ -388,7 +528,12 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
         .child(w::label("Check the layout", c))
         .child(notes)
         .child(cols)
-        .child(row().gap(12.0).child(Field::new().label("Dates").control(date_sel).build(k)).child(Field::new().label("Amounts").control(sign_sel).build(k)))
+        .child(
+            row()
+                .gap(16.0)
+                .child(col().w(220.0).child(Field::new().label("Dates").control(date_sel).build(k)))
+                .child(col().w(320.0).child(Field::new().label("Amounts").control(sign_sel).build(k))),
+        )
         .child(preview)
         .child(
             Field::new()
@@ -407,29 +552,46 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
                 .suffix("Next time a file from this bank looks the same, Copperwick uses this layout automatically.")
                 .build(k),
         )
-        .child(row().w_full().justify_end().child(
-            Button::new("Continue")
-                .variant(ButtonVariant::Contrast)
-                .on_press(|s: &mut App| {
-                    if let Some(w) = &mut s.import {
-                        w.error = None;
-                        w.step = ImportStep::Account;
-                    }
-                })
-                .build(k)
-                .key("map-continue"),
-        ))
+        .child(
+            row().w_full().justify_end().child(
+                Button::new("Continue")
+                    .variant(ButtonVariant::Contrast)
+                    .on_press(|s: &mut App| {
+                        if let Some(w) = &mut s.import {
+                            w.error = None;
+                            w.step = ImportStep::Account;
+                        }
+                    })
+                    .build(k)
+                    .key("map-continue"),
+            ),
+        )
 }
 
 fn account_step(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
-    let accounts: Vec<String> = std::iter::once("A new account".to_string()).chain(s.book.accounts.iter().filter(|a| !a.closed && !a.kind.is_manual()).map(|a| format!("{} ({})", a.name, a.currency))).collect();
-    let current = wz.account.and_then(|id| s.book.account(id)).map(|a| format!("{} ({})", a.name, a.currency)).unwrap_or_else(|| "A new account".into());
+    let accounts: Vec<String> = std::iter::once("A new account".to_string())
+        .chain(
+            s.book
+                .accounts
+                .iter()
+                .filter(|a| !a.closed && !a.kind.is_manual())
+                .map(|a| format!("{} ({})", a.name, a.currency)),
+        )
+        .collect();
+    let current = wz
+        .account
+        .and_then(|id| s.book.account(id))
+        .map(|a| format!("{} ({})", a.name, a.currency))
+        .unwrap_or_else(|| "A new account".into());
     let sel = Select::new("imp-account", &accounts)
         .current(Some(&current))
         .open(s.open_popup.as_deref() == Some("imp-account"))
         .label("Import into")
         .width(320.0)
-        .on_toggle(|s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some("imp-account") { None } else { Some("imp-account".into()) })
+        .on_toggle(|s: &mut App| {
+            s.open_popup =
+                if s.open_popup.as_deref() == Some("imp-account") { None } else { Some("imp-account".into()) }
+        })
         .on_close(|s: &mut App| s.open_popup = None)
         .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
             let id = s.book.accounts.iter().find(|a| format!("{} ({})", a.name, a.currency) == v).map(|a| a.id);
@@ -439,7 +601,10 @@ fn account_step(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec
             s.open_popup = None;
         })
         .build(k, layer);
-    let mut card = w::card(c).key("imp-account-card").child(w::label("Which account is this?", c)).child(Field::new().label("Import into").control(sel).build(k));
+    let mut card = w::card(c)
+        .key("imp-account-card")
+        .child(w::label("Which account is this?", c))
+        .child(Field::new().label("Import into").control(sel).build(k));
     if wz.account.is_none() {
         let kinds = ["Checking", "Savings", "Credit card", "Cash", "Other"];
         let kind_cur = wz.new_account_kind.label();
@@ -471,7 +636,13 @@ fn account_step(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec
                                 .open(s.open_popup.as_deref() == Some("imp-kind"))
                                 .label("Account type")
                                 .width(160.0)
-                                .on_toggle(|s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some("imp-kind") { None } else { Some("imp-kind".into()) })
+                                .on_toggle(|s: &mut App| {
+                                    s.open_popup = if s.open_popup.as_deref() == Some("imp-kind") {
+                                        None
+                                    } else {
+                                        Some("imp-kind".into())
+                                    }
+                                })
                                 .on_close(|s: &mut App| s.open_popup = None)
                                 .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
                                     if let Some(w) = &mut s.import {
@@ -492,14 +663,31 @@ fn account_step(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec
         );
     }
     card.child(
-        row().w_full().justify_between().child(
-            Button::new("Back").variant(ButtonVariant::Ghost).on_press(|s: &mut App| {
-                if let Some(w) = &mut s.import {
-                    w.step = if w.detection.format == FileFormat::Delimited { ImportStep::Mapping } else { ImportStep::Account };
-                }
-            }).build(k).key("acct-back"),
-        )
-        .child(Button::new("Review").variant(ButtonVariant::Contrast).on_press(build_plan).build(k).key("acct-continue")),
+        row()
+            .w_full()
+            .justify_between()
+            .child(
+                Button::new("Back")
+                    .variant(ButtonVariant::Ghost)
+                    .on_press(|s: &mut App| {
+                        if let Some(w) = &mut s.import {
+                            w.step = if w.detection.format == FileFormat::Delimited {
+                                ImportStep::Mapping
+                            } else {
+                                ImportStep::Account
+                            };
+                        }
+                    })
+                    .build(k)
+                    .key("acct-back"),
+            )
+            .child(
+                Button::new("Review")
+                    .variant(ButtonVariant::Contrast)
+                    .on_press(build_plan)
+                    .build(k)
+                    .key("acct-continue"),
+            ),
     )
 }
 
@@ -510,7 +698,8 @@ fn build_plan(s: &mut App) {
     }
     let Some(wz) = &s.import else { return };
     let name = crate::paths::file_name(&wz.path);
-    let (wz_account, new_name, new_kind) = (wz.account, wz.new_account_name.text.trim().to_string(), wz.new_account_kind);
+    let (wz_account, new_name, new_kind) =
+        (wz.account, wz.new_account_name.text.trim().to_string(), wz.new_account_kind);
     let parsed = match cw_import::parse(&wz.bytes, &wz.detection) {
         Ok(p) => p,
         Err(e) => {
@@ -543,7 +732,11 @@ fn build_plan(s: &mut App) {
                 let after: i64 = parsed.txns.iter().filter(|t| t.date <= on).map(|t| t.amount_minor).sum();
                 if let Some(a) = s.book.account(id).cloned() {
                     let earliest = parsed.date_range().map(|r| r.0.pred_opt().unwrap_or(r.0));
-                    s.exec_unchecked(Command::UpdateAccount(Account { opening_balance: bal - after, opening_date: earliest, ..a }));
+                    s.exec_unchecked(Command::UpdateAccount(Account {
+                        opening_balance: bal - after,
+                        opening_date: earliest,
+                        ..a
+                    }));
                 }
             }
             id
@@ -571,8 +764,20 @@ fn review(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
         .gap(14.0)
         .child(w::tile("rv-new", "To import", n_in.to_string(), w::small(format!("of {} rows", plan.rows.len()), c), c))
         .child(w::tile("rv-dups", "Already imported", dups.to_string(), w::small("skipped as duplicates", c), c))
-        .child(w::tile("rv-transfers", "Transfers", transfers.to_string(), w::small("matched with other accounts", c), c))
-        .child(w::tile("rv-cats", "Categorized", categorized.to_string(), w::small(format!("{} left to review", n_in.saturating_sub(categorized + transfers)), c), c));
+        .child(w::tile(
+            "rv-transfers",
+            "Transfers",
+            transfers.to_string(),
+            w::small("matched with other accounts", c),
+            c,
+        ))
+        .child(w::tile(
+            "rv-cats",
+            "Categorized",
+            categorized.to_string(),
+            w::small(format!("{} left to review", n_in.saturating_sub(categorized + transfers)), c),
+            c,
+        ));
     let mut extra = col().w_full().gap(6.0);
     if let Some((stated, computed)) = plan.balance_check {
         let ok = stated == computed;
@@ -583,7 +788,8 @@ fn review(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
         }).font(ty::SMALL).color(if ok { c.sage } else { c.copper }).wrap());
     }
     for wn in plan.warnings.iter().take(5) {
-        extra = extra.child(text(format!("Line {}: {}", wn.line, wn.message)).font(ty::SMALL).color(c.ink_faint).wrap());
+        extra =
+            extra.child(text(format!("Line {}: {}", wn.line, wn.message)).font(ty::SMALL).color(c.ink_faint).wrap());
     }
     let mut list = col().key("review-rows").w_full();
     for (i, r) in plan.rows.iter().enumerate().take(250) {
@@ -596,7 +802,10 @@ fn review(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
                 None => ("Uncategorized".to_string(), c.copper),
             }
         };
-        let mut payee = row().gap(8.0).center_y().min_w(0.0).child(text(r.payee.clone()).font(ty::BODY).color(if r.include { c.ink } else { c.ink_faint }).truncate());
+        let mut payee =
+            row().gap(8.0).center_y().min_w(0.0).child(
+                text(r.payee.clone()).font(ty::BODY).color(if r.include { c.ink } else { c.ink_faint }).truncate(),
+            );
         if r.duplicate_of.is_some() {
             payee = payee.child(w::pill("duplicate", c.ink_soft, c.well));
         }
@@ -621,43 +830,55 @@ fn review(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
                         })
                         .build(k),
                 )
-                .child(row().w(88.0).child(text(r.raw.date.format("%b %-d, %Y").to_string()).font(ty::SMALL).color(c.ink_faint)))
+                .child(
+                    row()
+                        .w(88.0)
+                        .child(text(r.raw.date.format("%b %-d, %Y").to_string()).font(ty::SMALL).color(c.ink_faint)),
+                )
                 .child(payee.grow(1.0))
                 .child(row().w(170.0).child(text(cat.0).font(ty::SMALL).color(cat.1).truncate()))
-                .child(row().w(110.0).justify_end().child(text(format_minor(r.raw.amount_minor, &cur)).font(ty::MONEY).color(if r.raw.amount_minor > 0 { c.sage } else { c.ink }))),
+                .child(row().w(110.0).justify_end().child(
+                    text(format_minor(r.raw.amount_minor, &cur)).font(ty::MONEY).color(if r.raw.amount_minor > 0 {
+                        c.sage
+                    } else {
+                        c.ink
+                    }),
+                )),
         );
     }
-    w::card(c)
-        .key("review")
-        .child(summary)
-        .child(extra)
-        .child(list)
-        .child(
-            row()
-                .w_full()
-                .justify_between()
-                .center_y()
-                .child(Button::new("Back").variant(ButtonVariant::Ghost).on_press(|s: &mut App| {
-                    if let Some(w) = &mut s.import {
-                        w.step = ImportStep::Account;
-                    }
-                }).build(k).key("review-back"))
-                .child(
-                    Button::new(format!("Import {n_in} transaction{}", if n_in == 1 { "" } else { "s" }))
-                        .variant(ButtonVariant::Contrast)
-                        .disabled(n_in == 0)
-                        .on_press(commit)
-                        .build(k)
-                        .key("review-import"),
-                ),
-        )
+    w::card(c).key("review").child(summary).child(extra).child(list).child(
+        row()
+            .w_full()
+            .justify_between()
+            .center_y()
+            .child(
+                Button::new("Back")
+                    .variant(ButtonVariant::Ghost)
+                    .on_press(|s: &mut App| {
+                        if let Some(w) = &mut s.import {
+                            w.step = ImportStep::Account;
+                        }
+                    })
+                    .build(k)
+                    .key("review-back"),
+            )
+            .child(
+                Button::new(format!("Import {n_in} transaction{}", if n_in == 1 { "" } else { "s" }))
+                    .variant(ButtonVariant::Contrast)
+                    .disabled(n_in == 0)
+                    .on_press(commit)
+                    .build(k)
+                    .key("review-import"),
+            ),
+    )
 }
 
 fn commit(s: &mut App) {
     let Some(wz) = &s.import else { return };
     let Some(plan) = &wz.plan else { return };
     let changes = plan.to_changes(&s.book, &chrono::Local::now().format("%Y-%m-%d %H:%M").to_string());
-    let (n, dups, transfers) = (plan.included(), plan.duplicates(), plan.transfers.iter().filter(|t| t.include).count());
+    let (n, dups, transfers) =
+        (plan.included(), plan.duplicates(), plan.transfers.iter().filter(|t| t.include).count());
     let label = format!("Import {}", crate::paths::file_name(&wz.path));
     // Remember a delimited layout for this bank.
     let profile = wz.detection.csv.clone().map(|layout| cw_import::Profile {
@@ -682,7 +903,11 @@ fn commit(s: &mut App) {
             w.done = Some((n, dups, transfers));
         }
         if s.settings.notifications && !s.headless {
-            crate::boot::notify("import", "Import finished", &format!("{n} transactions added, {dups} duplicates skipped."));
+            crate::boot::notify(
+                "import",
+                "Import finished",
+                &format!("{n} transactions added, {dups} duplicates skipped."),
+            );
         }
     }
 }
@@ -694,19 +919,38 @@ fn done(wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
         .items_center()
         .child(text("✓").font(ty::FIGURE_XL).color(c.sage))
         .child(text(format!("Imported {n} transaction{}", if n == 1 { "" } else { "s" })).font(ty::TITLE).color(c.ink))
-        .child(w::body(format!("{dups} duplicate{} skipped · {transfers} transfer{} matched", if dups == 1 { "" } else { "s" }, if transfers == 1 { "" } else { "s" }), c))
+        .child(w::body(
+            format!(
+                "{dups} duplicate{} skipped · {transfers} transfer{} matched",
+                if dups == 1 { "" } else { "s" },
+                if transfers == 1 { "" } else { "s" }
+            ),
+            c,
+        ))
         .child(
             row()
                 .gap(10.0)
-                .child(Button::new("Import another file").variant(ButtonVariant::Neutral).on_press_tx(|s: &mut App, tx: &mut Tx| {
-                    s.import = None;
-                    crate::actions::pick_import_file(s, tx);
-                }).build(k).key("done-another"))
-                .child(Button::new("Review transactions").variant(ButtonVariant::Contrast).on_press(|s: &mut App| {
-                    s.import = None;
-                    s.txv.category = Some(None);
-                    s.refresh_txn_rows();
-                    s.go(Screen::Transactions);
-                }).build(k).key("done-review")),
+                .child(
+                    Button::new("Import another file")
+                        .variant(ButtonVariant::Neutral)
+                        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+                            s.import = None;
+                            crate::actions::pick_import_file(s, tx);
+                        })
+                        .build(k)
+                        .key("done-another"),
+                )
+                .child(
+                    Button::new("Review transactions")
+                        .variant(ButtonVariant::Contrast)
+                        .on_press(|s: &mut App| {
+                            s.import = None;
+                            s.txv.category = Some(None);
+                            s.refresh_txn_rows();
+                            s.go(Screen::Transactions);
+                        })
+                        .build(k)
+                        .key("done-review"),
+                ),
         )
 }

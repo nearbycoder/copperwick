@@ -77,7 +77,8 @@ mod imp {
                 && backend.supports_gpu_offload()
                 && !(cfg!(target_os = "macos") && cfg!(target_arch = "x86_64"));
             let params = LlamaModelParams::default().with_n_gpu_layers(if want_gpu { 999 } else { 0 });
-            let model = LlamaModel::load_from_file(backend, path, &params).map_err(|e| EngineError::Load(e.to_string()))?;
+            let model =
+                LlamaModel::load_from_file(backend, path, &params).map_err(|e| EngineError::Load(e.to_string()))?;
             let threads = std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4).clamp(1, 8);
             Ok(Engine { model, gpu: want_gpu, threads })
         }
@@ -113,7 +114,8 @@ mod imp {
                 .with_n_batch(512)
                 .with_n_threads(self.threads)
                 .with_n_threads_batch(self.threads);
-            let mut ctx = self.model.new_context(backend, ctx_params).map_err(|e| EngineError::Generate(e.to_string()))?;
+            let mut ctx =
+                self.model.new_context(backend, ctx_params).map_err(|e| EngineError::Generate(e.to_string()))?;
 
             // Feed the prompt in batches; ask for logits only on its last token.
             let mut batch = LlamaBatch::new(512, 1);
@@ -127,7 +129,8 @@ mod imp {
                 ctx.decode(&mut batch).map_err(|e| EngineError::Generate(e.to_string()))?;
             }
 
-            let grammar_sampler = LlamaSampler::grammar(&self.model, grammar, "root").map_err(|e| EngineError::Generate(format!("grammar: {e:?}")))?;
+            let grammar_sampler = LlamaSampler::grammar(&self.model, grammar, "root")
+                .map_err(|e| EngineError::Generate(format!("grammar: {e:?}")))?;
             let mut sampler = LlamaSampler::chain_simple([grammar_sampler, LlamaSampler::greedy()]);
             let mut out = Vec::new();
             let mut pos = n_prompt as i32;

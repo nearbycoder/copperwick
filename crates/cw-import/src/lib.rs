@@ -39,9 +39,7 @@ mod sign;
 mod text;
 mod transfers;
 
-pub use dedupe::{
-    DUPLICATE_MAX_DAY_GAP, DuplicateMatch, DuplicateReason, find_duplicates, payee_similarity,
-};
+pub use dedupe::{DUPLICATE_MAX_DAY_GAP, DuplicateMatch, DuplicateReason, find_duplicates, payee_similarity};
 pub use merchant::normalize_merchant;
 pub use transfers::{TRANSFER_MAX_DAY_GAP, TransferPair, match_transfers};
 
@@ -288,9 +286,7 @@ pub enum ImportError {
     Encoding(String),
     #[error("No date column could be found. Choose the date column in the mapping step.")]
     NoDateColumn,
-    #[error(
-        "No amount column could be found. Choose the amount (or debit and credit) columns in the mapping step."
-    )]
+    #[error("No amount column could be found. Choose the amount (or debit and credit) columns in the mapping step.")]
     NoAmountColumn,
     #[error("Line {line}: {message}")]
     Syntax { line: usize, message: String },
@@ -335,12 +331,7 @@ pub fn detect(bytes: &[u8], file_name: Option<&str>) -> Result<Detection, Import
             _ => "an OFX",
         };
         let mut notes = vec![format!("This is {kind} file (version {version}).")];
-        if let Some(org) = file
-            .institution
-            .org
-            .as_deref()
-            .or(file.institution.bid.as_deref())
-        {
+        if let Some(org) = file.institution.org.as_deref().or(file.institution.bid.as_deref()) {
             notes.push(format!("Institution: {org}."));
         }
         notes.extend(file.notes);
@@ -460,12 +451,7 @@ pub fn fingerprint(detection: &Detection) -> String {
             None => "csv:unknown".to_string(),
         },
         FileFormat::Ofx | FileFormat::Qfx => {
-            let institution = detection
-                .account
-                .institution
-                .as_deref()
-                .map(text::fold_key)
-                .unwrap_or_default();
+            let institution = detection.account.institution.as_deref().map(text::fold_key).unwrap_or_default();
             format!("ofx:{}", hash(&format!("ofx|{institution}|{kind}")))
         }
         FileFormat::Qif => format!("qif:{kind}"),

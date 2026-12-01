@@ -22,11 +22,7 @@ fn generate(rows: usize) -> String {
     let start = chrono::NaiveDate::from_ymd_opt(2015, 1, 1).unwrap();
     for i in 0..rows {
         let date = start + chrono::Duration::days((i / 30) as i64);
-        let amount: i64 = if i % 7 == 3 {
-            250_000
-        } else {
-            -((i as i64 * 7919) % 25_000 + 1)
-        };
+        let amount: i64 = if i % 7 == 3 { 250_000 } else { -((i as i64 * 7919) % 25_000 + 1) };
         balance += amount;
         let sign = if amount < 0 { "-" } else { "" };
         out.push_str(&format!(
@@ -53,15 +49,8 @@ fn run(rows: usize) -> Duration {
     let layout = det.csv.expect("layout");
     assert_eq!(layout.sign, SignConvention::Standard);
     assert_eq!((layout.skip_rows, layout.skip_footer_rows), (3, 1));
-    assert!(
-        parsed.warnings.is_empty(),
-        "{:?}",
-        &parsed.warnings[..parsed.warnings.len().min(3)]
-    );
-    eprintln!(
-        "{rows} rows ({} MB): detect + parse took {elapsed:?}",
-        csv.len() / (1024 * 1024)
-    );
+    assert!(parsed.warnings.is_empty(), "{:?}", &parsed.warnings[..parsed.warnings.len().min(3)]);
+    eprintln!("{rows} rows ({} MB): detect + parse took {elapsed:?}", csv.len() / (1024 * 1024));
     elapsed
 }
 
@@ -72,10 +61,7 @@ fn twenty_thousand_rows_parse_correctly() {
 }
 
 #[test]
-#[cfg_attr(
-    debug_assertions,
-    ignore = "timing is only meaningful in release builds"
-)]
+#[cfg_attr(debug_assertions, ignore = "timing is only meaningful in release builds")]
 fn hundred_thousand_rows_under_a_second() {
     let elapsed = run(100_000);
     assert!(elapsed < Duration::from_secs(1), "took {elapsed:?}");

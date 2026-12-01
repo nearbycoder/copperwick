@@ -5,21 +5,13 @@
 use crate::amounts::{DecimalVotes, parse_amount};
 use crate::dates::{infer_format, parse_date};
 use crate::text::collapse_ws;
-use crate::{
-    AccountHint, DecimalStyle, FileFormat, ImportError, ImportWarning, ParsedFile, RawSplit, RawTxn,
-};
+use crate::{AccountHint, DecimalStyle, FileFormat, ImportError, ImportWarning, ParsedFile, RawSplit, RawTxn};
 
 /// Whether the text starts like a QIF file.
 pub(crate) fn looks_like_qif(text: &str) -> bool {
-    let first = text
-        .lines()
-        .map(str::trim)
-        .find(|l| !l.is_empty())
-        .unwrap_or("");
+    let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
     let lower = first.to_ascii_lowercase();
-    ["!type:", "!type ", "!account", "!option:", "!clear:"]
-        .iter()
-        .any(|p| lower.starts_with(p))
+    ["!type:", "!type ", "!account", "!option:", "!clear:"].iter().any(|p| lower.starts_with(p))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,10 +45,7 @@ impl Rec {
 }
 
 fn lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
-    text.split('\n')
-        .flat_map(|l| l.split('\r'))
-        .enumerate()
-        .map(|(i, l)| (i + 1, l))
+    text.split('\n').flat_map(|l| l.split('\r')).enumerate().map(|(i, l)| (i + 1, l))
 }
 
 fn kind_for(type_name: &str) -> Option<&'static str> {
@@ -68,23 +57,6 @@ fn kind_for(type_name: &str) -> Option<&'static str> {
         "invst" | "port" => "investment",
         _ => return None,
     })
-}
-
-fn mask_name(name: &str) -> String {
-    // Account names sometimes include the account number; keep only its last digits.
-    let mut out = String::new();
-    for word in name.split_whitespace() {
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        let digits = word.chars().filter(char::is_ascii_digit).count();
-        if digits >= 6 {
-            out.push_str(&crate::text::mask_account(word).unwrap_or_default());
-        } else {
-            out.push_str(word);
-        }
-    }
-    out
 }
 
 pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
@@ -121,28 +93,20 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
                         };
                         if !warned.iter().any(|w| w == what) {
                             warned.push(what.to_string());
-                            warnings.push(ImportWarning {
-                                line: line_no,
-                                message: format!("Skipped the {what}."),
-                            });
+                            warnings.push(ImportWarning { line: line_no, message: format!("Skipped the {what}.") });
                         }
                     }
                     Some(kind) => {
                         section = Section::Txns;
-                        let reuse = current_account.filter(|&i| {
-                            !account_type_seen
-                                || statements[i].kind.as_deref().is_none_or(|k| k == kind)
-                        });
+                        let reuse = current_account
+                            .filter(|&i| !account_type_seen || statements[i].kind.as_deref().is_none_or(|k| k == kind));
                         current_account = Some(match reuse {
                             Some(i) => {
                                 statements[i].kind.get_or_insert_with(|| kind.to_string());
                                 i
                             }
                             None => {
-                                statements.push(AccountHint {
-                                    kind: Some(kind.into()),
-                                    ..AccountHint::default()
-                                });
+                                statements.push(AccountHint { kind: Some(kind.into()), ..AccountHint::default() });
                                 statements.len() - 1
                             }
                         });
@@ -154,11 +118,7 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
                 acct = AccountHint::default();
             } else {
                 // `!Option:AutoSwitch`, `!Clear:AutoSwitch` and the like.
-                section = if h.starts_with("clear") {
-                    Section::Skip
-                } else {
-                    section
-                };
+                section = if h.starts_with("clear") { Section::Skip } else { section };
             }
             continue;
         }
@@ -170,7 +130,7 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
         match section {
             Section::Skip => {}
             Section::Account => match code {
-                'N' => acct.name = Some(mask_name(value)),
+                'N' => acct.name = Some(crate::text::mask_name(value)),
                 'T' => acct.kind = kind_for(value).map(str::to_string),
                 '^' => {
                     statements.push(std::mem::take(&mut acct));
@@ -226,10 +186,7 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
     }
 
     // Decide the file's date order and decimal style from every record, then convert.
-    let date_cells: Vec<String> = recs
-        .iter()
-        .filter_map(|r| r.date.as_deref().map(normalize_date))
-        .collect();
+    let date_cells: Vec<String> = recs.iter().filter_map(|r| r.date.as_deref().map(normalize_date)).collect();
     let format = infer_format(date_cells.iter().map(String::as_str), false)
         .map_or(crate::DateFormat::MonthDayYear, |i| i.format);
     let mut votes = DecimalVotes::default();
@@ -241,28 +198,18 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
     let decimal = votes.decide(DecimalStyle::Dot);
     let mut txns = Vec::new();
     for r in recs {
-        let Some(date) = r
-            .date
-            .as_deref()
-            .and_then(|d| parse_date(&normalize_date(d), &format))
-        else {
+        let Some(date) = r.date.as_deref().and_then(|d| parse_date(&normalize_date(d), &format)) else {
             let msg = match &r.date {
                 Some(d) => {
                     format!("Skipped an entry: the date \u{201c}{d}\u{201d} couldn't be read.")
                 }
                 None => "Skipped an entry with no date.".to_string(),
             };
-            warnings.push(ImportWarning {
-                line: r.line,
-                message: msg,
-            });
+            warnings.push(ImportWarning { line: r.line, message: msg });
             continue;
         };
-        let amount = r
-            .amount
-            .as_deref()
-            .and_then(|a| parse_amount(a, decimal, 2))
-            .map(|a| a.marked_value().unwrap_or(a.minor));
+        let amount =
+            r.amount.as_deref().and_then(|a| parse_amount(a, decimal, 2)).map(|a| a.marked_value().unwrap_or(a.minor));
         let Some(amount) = amount else {
             let msg = match &r.amount {
                 Some(a) => {
@@ -270,10 +217,7 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
                 }
                 None => "Skipped an entry with no amount.".to_string(),
             };
-            warnings.push(ImportWarning {
-                line: r.line,
-                message: msg,
-            });
+            warnings.push(ImportWarning { line: r.line, message: msg });
             continue;
         };
         let splits = r
@@ -294,8 +238,7 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
             (None, None) => ("(no description)".to_string(), None),
         };
         let check_number = r.number.filter(|n| {
-            n.chars().any(|c| c.is_ascii_digit())
-                && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            n.chars().any(|c| c.is_ascii_digit()) && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
         });
         txns.push(RawTxn {
             date,
@@ -319,30 +262,18 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
     let mut used: Vec<usize> = txns.iter().map(|t| t.statement).collect();
     used.sort_unstable();
     used.dedup();
-    let kept: Vec<AccountHint> = used
-        .iter()
-        .map(|&i| statements.get(i).cloned().unwrap_or_default())
-        .collect();
+    let kept: Vec<AccountHint> = used.iter().map(|&i| statements.get(i).cloned().unwrap_or_default()).collect();
     for t in &mut txns {
         t.statement = used.iter().position(|&u| u == t.statement).unwrap_or(0);
     }
     if kept.len() > 1 {
         warnings.push(ImportWarning {
             line: 0,
-            message: format!(
-                "This file holds {} accounts. Transactions from all of them are included.",
-                kept.len()
-            ),
+            message: format!("This file holds {} accounts. Transactions from all of them are included.", kept.len()),
         });
     }
     let account = kept.first().cloned().unwrap_or_default();
-    Ok(ParsedFile {
-        format: FileFormat::Qif,
-        account,
-        statements: kept,
-        txns,
-        warnings,
-    })
+    Ok(ParsedFile { format: FileFormat::Qif, account, statements: kept, txns, warnings })
 }
 
 /// `10/ 5'26` → `10/5/26`; Quicken writes the year after an apostrophe for 2000 and later.
@@ -360,10 +291,7 @@ mod tests {
         let qif = "!Type:Bank\nD10/ 5'26\nT-12.34\nPCoffee\nLDining\nN101\n^\nD10/13'26\nU1,000.00\nPSalary\n^\n";
         let p = parse(qif).unwrap();
         assert_eq!(p.txns.len(), 2);
-        assert_eq!(
-            p.txns[0].date,
-            NaiveDate::from_ymd_opt(2026, 10, 5).unwrap()
-        );
+        assert_eq!(p.txns[0].date, NaiveDate::from_ymd_opt(2026, 10, 5).unwrap());
         assert_eq!(p.txns[0].amount_minor, -1234);
         assert_eq!(p.txns[0].check_number.as_deref(), Some("101"));
         assert_eq!(p.txns[1].amount_minor, 100_000);

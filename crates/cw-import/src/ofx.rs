@@ -8,9 +8,7 @@ use chrono::NaiveDate;
 
 use crate::amounts::parse_amount;
 use crate::text::{collapse_ws, digits_for, fold_key, mask_account};
-use crate::{
-    AccountHint, DecimalStyle, FileFormat, ImportError, ImportWarning, ParsedFile, RawTxn,
-};
+use crate::{AccountHint, DecimalStyle, FileFormat, ImportError, ImportWarning, ParsedFile, RawTxn};
 
 const AGGREGATES: &[&str] = &[
     "OFX",
@@ -66,9 +64,7 @@ impl Node {
         self.children.iter().find(|c| c.name == name)
     }
     fn text(&self, name: &str) -> Option<&str> {
-        self.child(name)
-            .and_then(|c| c.value.as_deref())
-            .filter(|v| !v.is_empty())
+        self.child(name).and_then(|c| c.value.as_deref()).filter(|v| !v.is_empty())
     }
     /// Every descendant named in `names`, in document order (not descending into matches).
     fn find_all<'a>(&'a self, names: &[&str], out: &mut Vec<&'a Node>) {
@@ -83,9 +79,7 @@ impl Node {
     fn find_text(&self, name: &str) -> Option<&str> {
         let mut found = Vec::new();
         self.find_all(&[name], &mut found);
-        found
-            .into_iter()
-            .find_map(|n| n.value.as_deref().filter(|v| !v.is_empty()))
+        found.into_iter().find_map(|n| n.value.as_deref().filter(|v| !v.is_empty()))
     }
 }
 
@@ -147,10 +141,7 @@ fn pop_into_parent(stack: &mut Vec<Node>) {
 }
 
 fn build_tree(text: &str) -> Node {
-    let mut stack = vec![Node {
-        name: "#root".into(),
-        ..Node::default()
-    }];
+    let mut stack = vec![Node { name: "#root".into(), ..Node::default() }];
     let mut rest = text;
     while let Some(lt) = rest.find('<') {
         let before = rest[..lt].trim();
@@ -186,11 +177,7 @@ fn build_tree(text: &str) -> Node {
             }
             continue;
         }
-        let name = tag
-            .split_whitespace()
-            .next()
-            .unwrap_or("")
-            .to_ascii_uppercase();
+        let name = tag.split_whitespace().next().unwrap_or("").to_ascii_uppercase();
         if name.is_empty() {
             continue;
         }
@@ -201,10 +188,7 @@ fn build_tree(text: &str) -> Node {
         if stack.len() >= MAX_DEPTH {
             continue;
         }
-        stack.push(Node {
-            name,
-            ..Node::default()
-        });
+        stack.push(Node { name, ..Node::default() });
         if self_closing {
             pop_into_parent(&mut stack);
         }
@@ -217,12 +201,7 @@ fn build_tree(text: &str) -> Node {
 
 /// `20261005`, `20261005120000.000[-5:EST]` → 2026-10-05 (the bank's own calendar date).
 pub(crate) fn parse_ofx_date(s: &str) -> Option<NaiveDate> {
-    let digits: String = s
-        .trim()
-        .chars()
-        .take_while(char::is_ascii_digit)
-        .take(8)
-        .collect();
+    let digits: String = s.trim().chars().take_while(char::is_ascii_digit).take(8).collect();
     if digits.len() < 8 {
         return None;
     }
@@ -233,26 +212,15 @@ pub(crate) fn parse_ofx_date(s: &str) -> Option<NaiveDate> {
 }
 
 fn parse_ofx_amount(s: &str, digits: u32) -> Option<i64> {
-    let style = if s.contains(',') && !s.contains('.') {
-        DecimalStyle::Comma
-    } else {
-        DecimalStyle::Dot
-    };
+    let style = if s.contains(',') && !s.contains('.') { DecimalStyle::Comma } else { DecimalStyle::Dot };
     let a = parse_amount(s, style, digits)?;
     Some(a.marked_value().unwrap_or(a.minor))
 }
 
 /// Cheap checks used by format sniffing.
 pub(crate) fn looks_like_ofx(text: &str) -> bool {
-    let head: String = text
-        .chars()
-        .take(4096)
-        .collect::<String>()
-        .to_ascii_uppercase();
-    head.contains("OFXHEADER")
-        || head.contains("<OFX>")
-        || head.contains("<OFX ")
-        || head.contains("<?OFX")
+    let head: String = text.chars().take(4096).collect::<String>().to_ascii_uppercase();
+    head.contains("OFXHEADER") || head.contains("<OFX>") || head.contains("<OFX ") || head.contains("<?OFX")
 }
 
 pub(crate) fn is_qfx(text: &str, file_name: Option<&str>) -> bool {
@@ -306,11 +274,7 @@ pub(crate) fn parse(text: &str, file_name: Option<&str>) -> Result<OfxFile, Impo
     }
     let root = build_tree(text);
     let inst = institution(&root);
-    let format = if is_qfx(text, file_name) {
-        FileFormat::Qfx
-    } else {
-        FileFormat::Ofx
-    };
+    let format = if is_qfx(text, file_name) { FileFormat::Qfx } else { FileFormat::Ofx };
     let xml = text.trim_start().starts_with("<?xml") || text.contains("<?OFX");
     let mut statements = Vec::new();
     root.find_all(&["STMTRS", "CCSTMTRS"], &mut statements);
@@ -320,10 +284,7 @@ pub(crate) fn parse(text: &str, file_name: Option<&str>) -> Result<OfxFile, Impo
     root.find_all(&["INVSTMTRS"], &mut investments);
     if !investments.is_empty() {
         let msg = "Investment statements in this file were skipped; only bank and card transactions are imported.";
-        warnings.push(ImportWarning {
-            line: 0,
-            message: msg.into(),
-        });
+        warnings.push(ImportWarning { line: 0, message: msg.into() });
         notes.push(msg.to_string());
     }
     let mut loose = Node::default();
@@ -350,24 +311,15 @@ pub(crate) fn parse(text: &str, file_name: Option<&str>) -> Result<OfxFile, Impo
         let credit_card = stmt.name == "CCSTMTRS";
         let currency = stmt.text("CURDEF").map(|c| c.trim().to_ascii_uppercase());
         let digits = digits_for(currency.as_deref());
-        let acct = stmt
-            .child("BANKACCTFROM")
-            .or_else(|| stmt.child("CCACCTFROM"));
-        let balance = stmt.child("LEDGERBAL").and_then(|b| {
-            Some((
-                parse_ofx_amount(b.text("BALAMT")?, digits)?,
-                parse_ofx_date(b.text("DTASOF")?)?,
-            ))
-        });
+        let acct = stmt.child("BANKACCTFROM").or_else(|| stmt.child("CCACCTFROM"));
+        let balance = stmt
+            .child("LEDGERBAL")
+            .and_then(|b| Some((parse_ofx_amount(b.text("BALAMT")?, digits)?, parse_ofx_date(b.text("DTASOF")?)?)));
         hints.push(AccountHint {
             number_masked: acct.and_then(|a| a.text("ACCTID")).and_then(mask_account),
             kind: account_kind(acct.and_then(|a| a.text("ACCTTYPE")), credit_card),
             currency: currency.clone(),
-            institution: inst
-                .org
-                .clone()
-                .or_else(|| inst.bid.clone())
-                .or_else(|| inst.fid.clone()),
+            institution: inst.org.clone().or_else(|| inst.bid.clone()).or_else(|| inst.fid.clone()),
             balance,
             name: None,
         });
@@ -378,32 +330,21 @@ pub(crate) fn parse(text: &str, file_name: Option<&str>) -> Result<OfxFile, Impo
             match convert(trn, digits, currency.as_deref(), record, index) {
                 Ok(Some(t)) => txns.push(t),
                 Ok(None) => {}
-                Err(message) => warnings.push(ImportWarning {
-                    line: record,
-                    message,
-                }),
+                Err(message) => warnings.push(ImportWarning { line: record, message }),
             }
         }
     }
     if statements.len() > 1 {
         let accounts: Vec<String> = hints
             .iter()
-            .map(|h| {
-                h.number_masked
-                    .clone()
-                    .or_else(|| h.kind.clone())
-                    .unwrap_or_else(|| "unknown".into())
-            })
+            .map(|h| h.number_masked.clone().or_else(|| h.kind.clone()).unwrap_or_else(|| "unknown".into()))
             .collect();
         let msg = format!(
             "This file holds {} statements ({}). Transactions from all of them are included.",
             statements.len(),
             accounts.join(", ")
         );
-        warnings.push(ImportWarning {
-            line: 0,
-            message: msg.clone(),
-        });
+        warnings.push(ImportWarning { line: 0, message: msg.clone() });
         notes.push(msg);
     }
     if txns.is_empty() {
@@ -411,13 +352,7 @@ pub(crate) fn parse(text: &str, file_name: Option<&str>) -> Result<OfxFile, Impo
     }
     let account = hints.first().cloned().unwrap_or_default();
     Ok(OfxFile {
-        parsed: ParsedFile {
-            format,
-            account,
-            statements: hints,
-            txns,
-            warnings,
-        },
+        parsed: ParsedFile { format, account, statements: hints, txns, warnings },
         institution: inst,
         xml,
         notes,
@@ -425,11 +360,7 @@ pub(crate) fn parse(text: &str, file_name: Option<&str>) -> Result<OfxFile, Impo
 }
 
 fn clone_node(n: &Node) -> Node {
-    Node {
-        name: n.name.clone(),
-        value: n.value.clone(),
-        children: n.children.iter().map(clone_node).collect(),
-    }
+    Node { name: n.name.clone(), value: n.value.clone(), children: n.children.iter().map(clone_node).collect() }
 }
 
 fn convert(
@@ -439,10 +370,7 @@ fn convert(
     record: usize,
     statement: usize,
 ) -> Result<Option<RawTxn>, String> {
-    if trn
-        .text("CORRECTACTION")
-        .is_some_and(|a| a.eq_ignore_ascii_case("DELETE"))
-    {
+    if trn.text("CORRECTACTION").is_some_and(|a| a.eq_ignore_ascii_case("DELETE")) {
         return Ok(None);
     }
     let date = trn
@@ -450,13 +378,9 @@ fn convert(
         .and_then(parse_ofx_date)
         .or_else(|| trn.text("DTUSER").and_then(parse_ofx_date))
         .ok_or_else(|| format!("Skipped transaction {record}: its date couldn't be read."))?;
-    let raw_amount = trn
-        .text("TRNAMT")
-        .ok_or_else(|| format!("Skipped transaction {record}: it has no amount."))?;
+    let raw_amount = trn.text("TRNAMT").ok_or_else(|| format!("Skipped transaction {record}: it has no amount."))?;
     let amount = parse_ofx_amount(raw_amount, digits).ok_or_else(|| {
-        format!(
-            "Skipped transaction {record}: the amount \u{201c}{raw_amount}\u{201d} isn't a number."
-        )
+        format!("Skipped transaction {record}: the amount \u{201c}{raw_amount}\u{201d} isn't a number.")
     })?;
     let name = trn
         .text("NAME")
@@ -470,11 +394,7 @@ fn convert(
             (n, m)
         }
         (None, Some(m)) => (m, None),
-        (None, None) => (
-            trn.text("TRNTYPE")
-                .map_or_else(|| "(no description)".to_string(), trntype_label),
-            None,
-        ),
+        (None, None) => (trn.text("TRNTYPE").map_or_else(|| "(no description)".to_string(), trntype_label), None),
     };
     Ok(Some(RawTxn {
         date,
@@ -482,14 +402,8 @@ fn convert(
         payee,
         memo,
         category_hint: None,
-        check_number: trn
-            .text("CHECKNUM")
-            .map(|c| c.trim().to_string())
-            .filter(|c| !c.is_empty()),
-        bank_id: trn
-            .text("FITID")
-            .map(|f| f.trim().to_string())
-            .filter(|f| !f.is_empty()),
+        check_number: trn.text("CHECKNUM").map(|c| c.trim().to_string()).filter(|c| !c.is_empty()),
+        bank_id: trn.text("FITID").map(|f| f.trim().to_string()).filter(|f| !f.is_empty()),
         balance_minor: None,
         currency: currency.map(str::to_string),
         line: record,
@@ -539,14 +453,8 @@ mod tests {
 
     #[test]
     fn dates_and_amounts() {
-        assert_eq!(
-            parse_ofx_date("20261005120000.000[-5:EST]"),
-            NaiveDate::from_ymd_opt(2026, 10, 5)
-        );
-        assert_eq!(
-            parse_ofx_date("20261005"),
-            NaiveDate::from_ymd_opt(2026, 10, 5)
-        );
+        assert_eq!(parse_ofx_date("20261005120000.000[-5:EST]"), NaiveDate::from_ymd_opt(2026, 10, 5));
+        assert_eq!(parse_ofx_date("20261005"), NaiveDate::from_ymd_opt(2026, 10, 5));
         assert_eq!(parse_ofx_date("2026"), None);
         assert_eq!(parse_ofx_amount("-12.34", 2), Some(-1234));
         assert_eq!(parse_ofx_amount("-12,34", 2), Some(-1234));
@@ -568,9 +476,6 @@ mod tests {
 
     #[test]
     fn entities() {
-        assert_eq!(
-            decode_entities("A&amp;B &lt;x&gt; &#39;q&#x27; &bogus; &"),
-            "A&B <x> 'q' &bogus; &"
-        );
+        assert_eq!(decode_entities("A&amp;B &lt;x&gt; &#39;q&#x27; &bogus; &"), "A&B <x> 'q' &bogus; &");
     }
 }

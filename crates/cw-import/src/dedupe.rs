@@ -42,8 +42,7 @@ type Candidate = (f32, i64, usize, usize, DuplicateReason, usize);
 /// run of identical rows still pairs up one to one.
 fn keep_best(candidates: &mut Vec<Candidate>, from: usize) {
     if candidates.len() - from > MAX_CANDIDATES_PER_ROW {
-        candidates[from..]
-            .sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)).then(a.5.cmp(&b.5)));
+        candidates[from..].sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)).then(a.5.cmp(&b.5)));
         candidates.truncate(from + MAX_CANDIDATES_PER_ROW);
     }
 }
@@ -94,25 +93,13 @@ pub fn payee_similarity(a: &str, b: &str) -> f32 {
 /// the dates at most [`DUPLICATE_MAX_DAY_GAP`] days apart; the score is
 /// 0.3 + 0.45 × payee similarity + 0.25 × (1 − day gap / 3), capped at 0.98 (and at 0.6 when both
 /// rows carry different bank ids); scores under 0.5 are not reported. Pairs are taken greedily from the best score down. `day_gap` is the absolute difference.
-pub fn find_duplicates(
-    account_id: i64,
-    existing: &[LedgerTxn],
-    incoming: &[RawTxn],
-) -> Vec<DuplicateMatch> {
-    let mine: Vec<&LedgerTxn> = existing
-        .iter()
-        .filter(|e| e.account_id == account_id)
-        .collect();
+pub fn find_duplicates(account_id: i64, existing: &[LedgerTxn], incoming: &[RawTxn]) -> Vec<DuplicateMatch> {
+    let mine: Vec<&LedgerTxn> = existing.iter().filter(|e| e.account_id == account_id).collect();
     let mut by_amount: HashMap<i64, Vec<usize>> = HashMap::new();
     let mut by_id: HashMap<&str, Vec<usize>> = HashMap::new();
     for (i, e) in mine.iter().enumerate() {
         by_amount.entry(e.amount_minor).or_default().push(i);
-        if let Some(id) = e
-            .bank_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
+        if let Some(id) = e.bank_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             by_id.entry(id).or_default().push(i);
         }
     }
@@ -120,11 +107,7 @@ pub fn find_duplicates(
     let mut candidates: Vec<Candidate> = Vec::new();
     for (i, inc) in incoming.iter().enumerate() {
         let row_start = candidates.len();
-        let inc_id = inc
-            .bank_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
+        let inc_id = inc.bank_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
         if let Some(id) = inc_id {
             for &e in by_id.get(id).into_iter().flatten() {
                 let gap = (inc.date - mine[e].date).num_days().abs();
@@ -139,11 +122,7 @@ pub fn find_duplicates(
         let len = same_amount.len();
         for (k, &e) in same_amount.iter().enumerate() {
             let ex = mine[e];
-            let ex_id = ex
-                .bank_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty());
+            let ex_id = ex.bank_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
             if inc_id.is_some() && inc_id == ex_id {
                 continue; // already a bank-id match
             }
@@ -167,20 +146,14 @@ pub fn find_duplicates(
                 confidence = confidence.min(0.6);
             }
             if confidence >= MIN_CONFIDENCE {
-                let reason = DuplicateReason::SameAmountNearDate {
-                    day_gap: gap,
-                    payee_similarity: sim,
-                };
+                let reason = DuplicateReason::SameAmountNearDate { day_gap: gap, payee_similarity: sim };
                 candidates.push((confidence, gap, i, e, reason, (k + len - i % len) % len));
             }
         }
         keep_best(&mut candidates, row_start);
     }
     candidates.sort_by(|a, b| {
-        b.0.total_cmp(&a.0)
-            .then(a.1.cmp(&b.1))
-            .then(a.2.cmp(&b.2))
-            .then(mine[a.3].id.cmp(&mine[b.3].id))
+        b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)).then(mine[a.3].id.cmp(&mine[b.3].id))
     });
     let mut used_in = HashSet::new();
     let mut used_ex = HashSet::new();
@@ -191,12 +164,7 @@ pub fn find_duplicates(
         }
         used_in.insert(i);
         used_ex.insert(e);
-        out.push(DuplicateMatch {
-            incoming: i,
-            existing_id: mine[e].id,
-            confidence,
-            reason,
-        });
+        out.push(DuplicateMatch { incoming: i, existing_id: mine[e].id, confidence, reason });
     }
     out.sort_by_key(|m| m.incoming);
     out

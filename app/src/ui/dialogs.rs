@@ -27,7 +27,9 @@ pub fn buttons(items: Vec<El>) -> El {
 }
 
 pub fn error_line(e: &Option<String>, c: &Colors) -> Option<El> {
-    e.as_ref().map(|e| text(e.clone()).key("form-error").font(ty::BODY).color(c.rose).wrap().live_region(rune::LiveRegion::Assertive))
+    e.as_ref().map(|e| {
+        text(e.clone()).key("form-error").font(ty::BODY).color(c.rose).wrap().live_region(rune::LiveRegion::Assertive)
+    })
 }
 
 pub fn build(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) {
@@ -41,15 +43,67 @@ pub fn build(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) {
     let Some(d) = &s.dialog else { return };
     let mut sub: Vec<El> = vec![];
     let (key, title, desc, body, width): (&str, String, Option<String>, El, f32) = match d {
-        Dialog::EditTxn(f) => ("dlg-txn", if f.id.is_some() { "Edit transaction".into() } else { "New transaction".into() }, None, super::transactions::editor(s, f, k, c, &mut sub), 500.0),
-        Dialog::Account(f) => ("dlg-account", if f.id.is_some() { "Edit account".into() } else { "New account".into() }, None, super::accounts::account_form(s, f, k, c, &mut sub), 460.0),
-        Dialog::Value(f) => ("dlg-value", "Update value".into(), Some("For homes, cars and other things you value by hand.".into()), super::accounts::value_form(s, f, k, c), 400.0),
-        Dialog::Goal(f) => ("dlg-goal", if f.id.is_some() { "Edit goal".into() } else { "New goal".into() }, None, super::bills::goal_form(s, f, k, c, &mut sub), 460.0),
-        Dialog::Rule(f) => ("dlg-rule", if f.id.is_some() { "Edit rule".into() } else { "New rule".into() }, Some("Rules run before the categorizer, on every import.".into()), super::organize::rule_form(s, f, k, c, &mut sub), 540.0),
-        Dialog::Category(f) => ("dlg-category", if f.id.is_some() { "Rename category".into() } else { "New category".into() }, None, super::organize::category_form(s, f, k, c, &mut sub), 420.0),
-        Dialog::Rate(f) => ("dlg-rate", format!("Exchange rate for {}", f.currency), Some(format!("How many {} one {} buys, from this date on.", s.currency(), f.currency)), super::settings::rate_form(s, f, k, c), 420.0),
-        Dialog::Passphrase(f) => ("dlg-passphrase", "Passphrase".into(), None, super::settings::passphrase_form(s, f, k, c), 440.0),
-        Dialog::License(f) => ("dlg-license", "Enter your license key".into(), Some("It's in your purchase email. Copperwick checks it on this computer; nothing is sent anywhere.".into()), license_form(f, k, c), 480.0),
+        Dialog::EditTxn(f) => (
+            "dlg-txn",
+            if f.id.is_some() { "Edit transaction".into() } else { "New transaction".into() },
+            None,
+            super::transactions::editor(s, f, k, c, &mut sub),
+            500.0,
+        ),
+        Dialog::Account(f) => (
+            "dlg-account",
+            if f.id.is_some() { "Edit account".into() } else { "New account".into() },
+            None,
+            super::accounts::account_form(s, f, k, c, &mut sub),
+            460.0,
+        ),
+        Dialog::Value(f) => (
+            "dlg-value",
+            "Update value".into(),
+            Some("For homes, cars and other things you value by hand.".into()),
+            super::accounts::value_form(s, f, k, c),
+            400.0,
+        ),
+        Dialog::Goal(f) => (
+            "dlg-goal",
+            if f.id.is_some() { "Edit goal".into() } else { "New goal".into() },
+            None,
+            super::bills::goal_form(s, f, k, c, &mut sub),
+            460.0,
+        ),
+        Dialog::Rule(f) => (
+            "dlg-rule",
+            if f.id.is_some() { "Edit rule".into() } else { "New rule".into() },
+            Some("Rules run before the categorizer, on every import.".into()),
+            super::organize::rule_form(s, f, k, c, &mut sub),
+            540.0,
+        ),
+        Dialog::Category(f) => (
+            "dlg-category",
+            if f.id.is_some() { "Rename category".into() } else { "New category".into() },
+            None,
+            super::organize::category_form(s, f, k, c, &mut sub),
+            420.0,
+        ),
+        Dialog::Rate(f) => (
+            "dlg-rate",
+            format!("Exchange rate for {}", f.currency),
+            Some(format!("How many {} one {} buys, from this date on.", s.currency(), f.currency)),
+            super::settings::rate_form(s, f, k, c),
+            420.0,
+        ),
+        Dialog::Passphrase(f) => {
+            ("dlg-passphrase", "Passphrase".into(), None, super::settings::passphrase_form(s, f, k, c), 440.0)
+        }
+        Dialog::License(f) => (
+            "dlg-license",
+            "Enter your license key".into(),
+            Some(
+                "It's in your purchase email. Copperwick checks it on this computer; nothing is sent anywhere.".into(),
+            ),
+            license_form(f, k, c),
+            480.0,
+        ),
         Dialog::Paywall => ("dlg-paywall", "Your trial has ended".into(), None, paywall(k, c), 460.0),
         Dialog::Confirm(cf) => {
             let (t, b, action) = confirm_text(s, cf);
@@ -67,22 +121,19 @@ pub fn build(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) {
 }
 
 fn license_form(f: &LicenseForm, k: &Kit, c: &Colors) -> El {
-    let mut b = col()
-        .w_full()
-        .gap(12.0)
-        .child(
-            TextArea::new(&f.key)
-                .label("License key")
-                .placeholder("CW1-…")
-                .width(None)
-                .invalid(f.error.is_some())
-                .on_edit(|s: &mut App| match &mut s.dialog {
-                    Some(Dialog::License(f)) => &mut f.key,
-                    _ => &mut s.ask.input,
-                })
-                .build(k)
-                .key("license-input"),
-        );
+    let mut b = col().w_full().gap(12.0).child(
+        TextArea::new(&f.key)
+            .label("License key")
+            .placeholder("CW1-…")
+            .width(None)
+            .invalid(f.error.is_some())
+            .on_edit(|s: &mut App| match &mut s.dialog {
+                Some(Dialog::License(f)) => &mut f.key,
+                _ => &mut s.ask.input,
+            })
+            .build(k)
+            .key("license-input"),
+    );
     if let Some(e) = error_line(&f.error, c) {
         b = b.child(e);
     }

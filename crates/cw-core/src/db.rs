@@ -157,7 +157,13 @@ impl Db {
         let mut st = c.prepare("SELECT id, name, sort, is_income, hidden FROM category_groups")?;
         book.groups = st
             .query_map([], |r| {
-                Ok(CategoryGroup { id: r.get(0)?, name: r.get(1)?, sort: r.get(2)?, is_income: r.get(3)?, hidden: r.get(4)? })
+                Ok(CategoryGroup {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    sort: r.get(2)?,
+                    is_income: r.get(3)?,
+                    hidden: r.get(4)?,
+                })
             })?
             .collect::<std::result::Result<_, _>>()?;
 
@@ -176,11 +182,13 @@ impl Db {
             .collect::<std::result::Result<_, _>>()?;
 
         let mut st = c.prepare("SELECT id, name FROM payees")?;
-        book.payees =
-            st.query_map([], |r| Ok(Payee { id: r.get(0)?, name: r.get(1)? }))?.collect::<std::result::Result<_, _>>()?;
+        book.payees = st
+            .query_map([], |r| Ok(Payee { id: r.get(0)?, name: r.get(1)? }))?
+            .collect::<std::result::Result<_, _>>()?;
 
         let mut splits: std::collections::HashMap<Id, Vec<Split>> = std::collections::HashMap::new();
-        let mut st = c.prepare("SELECT transaction_id, category_id, amount, memo FROM splits ORDER BY transaction_id, idx")?;
+        let mut st =
+            c.prepare("SELECT transaction_id, category_id, amount, memo FROM splits ORDER BY transaction_id, idx")?;
         for row in st.query_map([], |r| {
             Ok((r.get::<_, Id>(0)?, Split { category_id: r.get(1)?, amount: r.get(2)?, memo: r.get(3)? }))
         })? {
@@ -230,7 +238,8 @@ impl Db {
                     id: r.get(0)?,
                     enabled: r.get(1)?,
                     priority: r.get(2)?,
-                    field: serde_json::from_str(&format!("\"{}\"", r.get::<_, String>(3)?)).unwrap_or(MatchField::Payee),
+                    field: serde_json::from_str(&format!("\"{}\"", r.get::<_, String>(3)?))
+                        .unwrap_or(MatchField::Payee),
                     op: serde_json::from_str(&format!("\"{}\"", r.get::<_, String>(4)?)).unwrap_or(MatchOp::Contains),
                     value: r.get(5)?,
                     amount_min: r.get(6)?,
@@ -250,13 +259,15 @@ impl Db {
             }
         }
 
-        let mut st = c.prepare("SELECT id, name, kind, target, target_date, category_id, account_id, archived FROM goals")?;
+        let mut st =
+            c.prepare("SELECT id, name, kind, target, target_date, category_id, account_id, archived FROM goals")?;
         book.goals = st
             .query_map([], |r| {
                 Ok(Goal {
                     id: r.get(0)?,
                     name: r.get(1)?,
-                    kind: serde_json::from_str(&format!("\"{}\"", r.get::<_, String>(2)?)).unwrap_or(GoalKind::SaveByDate),
+                    kind: serde_json::from_str(&format!("\"{}\"", r.get::<_, String>(2)?))
+                        .unwrap_or(GoalKind::SaveByDate),
                     target: r.get(3)?,
                     target_date: r.get::<_, Option<String>>(4)?.map(|s| parse_date(&s)),
                     category_id: r.get(5)?,
@@ -279,9 +290,11 @@ impl Db {
                     category_id: r.get(4)?,
                     amount: r.get(5)?,
                     currency: r.get(6)?,
-                    cadence: serde_json::from_str(&format!("\"{}\"", r.get::<_, String>(7)?)).unwrap_or(Cadence::Monthly),
+                    cadence: serde_json::from_str(&format!("\"{}\"", r.get::<_, String>(7)?))
+                        .unwrap_or(Cadence::Monthly),
                     next_date: parse_date(&r.get::<_, String>(8)?),
-                    status: serde_json::from_str(&format!("\"{}\"", r.get::<_, String>(9)?)).unwrap_or(RecurringStatus::Active),
+                    status: serde_json::from_str(&format!("\"{}\"", r.get::<_, String>(9)?))
+                        .unwrap_or(RecurringStatus::Active),
                     detected: r.get(10)?,
                     remind: r.get(11)?,
                 })
@@ -290,17 +303,25 @@ impl Db {
 
         let mut st = c.prepare("SELECT currency, date, rate FROM rates")?;
         book.rates = st
-            .query_map([], |r| Ok(Rate { currency: r.get(0)?, date: parse_date(&r.get::<_, String>(1)?), rate: r.get(2)? }))?
+            .query_map([], |r| {
+                Ok(Rate { currency: r.get(0)?, date: parse_date(&r.get::<_, String>(1)?), rate: r.get(2)? })
+            })?
             .collect::<std::result::Result<_, _>>()?;
 
         let mut st = c.prepare("SELECT id, account_id, date, value FROM valuations")?;
         book.valuations = st
             .query_map([], |r| {
-                Ok(Valuation { id: r.get(0)?, account_id: r.get(1)?, date: parse_date(&r.get::<_, String>(2)?), value: r.get(3)? })
+                Ok(Valuation {
+                    id: r.get(0)?,
+                    account_id: r.get(1)?,
+                    date: parse_date(&r.get::<_, String>(2)?),
+                    value: r.get(3)?,
+                })
             })?
             .collect::<std::result::Result<_, _>>()?;
 
-        let mut st = c.prepare("SELECT id, account_id, file_name, format, imported_at, rows, added, skipped FROM imports")?;
+        let mut st =
+            c.prepare("SELECT id, account_id, file_name, format, imported_at, rows, added, skipped FROM imports")?;
         book.imports = st
             .query_map([], |r| {
                 Ok(ImportRecord {
@@ -407,8 +428,9 @@ impl Db {
     /// `query_only` on and an authorizer that allows nothing but `SELECT`s that read the `qa_*`
     /// views (and the tables behind them) and a short list of pure functions.
     pub fn open_read_only(path: &Path, key: &DbKey) -> Result<Connection> {
-        let mut conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)
-            .map_err(|e| DbError::Io(e.to_string()))?;
+        let mut conn =
+            Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)
+                .map_err(|e| DbError::Io(e.to_string()))?;
         key_pragma(&conn, key)?;
         conn.execute_batch("PRAGMA query_only = ON;")?;
         install_read_only_authorizer(&mut conn)?;
@@ -423,8 +445,31 @@ impl Db {
 
 /// Functions a Q&A query may call.
 const QA_FUNCTIONS: &[&str] = &[
-    "sum", "total", "count", "avg", "min", "max", "abs", "round", "coalesce", "ifnull", "nullif", "lower", "upper", "substr",
-    "substring", "length", "instr", "like", "strftime", "date", "julianday", "cast", "printf", "iif", "trim",
+    "sum",
+    "total",
+    "count",
+    "avg",
+    "min",
+    "max",
+    "abs",
+    "round",
+    "coalesce",
+    "ifnull",
+    "nullif",
+    "lower",
+    "upper",
+    "substr",
+    "substring",
+    "length",
+    "instr",
+    "like",
+    "strftime",
+    "date",
+    "julianday",
+    "cast",
+    "printf",
+    "iif",
+    "trim",
 ];
 
 pub fn install_read_only_authorizer(conn: &mut Connection) -> Result<()> {
@@ -435,11 +480,7 @@ pub fn install_read_only_authorizer(conn: &mut Connection) -> Result<()> {
             // Reads inside one of the allowed views are fine (SQLite reports the view as the
             // accessor); direct reads must name an allowed view.
             let via_view = ctx.accessor.is_some_and(|v| QA_READABLE.contains(&v));
-            if via_view || QA_READABLE.contains(&table_name) {
-                Authorization::Allow
-            } else {
-                Authorization::Deny
-            }
+            if via_view || QA_READABLE.contains(&table_name) { Authorization::Allow } else { Authorization::Deny }
         }
         AuthAction::Function { function_name } => {
             if QA_FUNCTIONS.iter().any(|f| f.eq_ignore_ascii_case(function_name)) {
@@ -588,7 +629,10 @@ fn persist_one(tx: &rusqlite::Transaction<'_>, c: &Change) -> Result<()> {
                 )?;
             }
             None => {
-                tx.execute("DELETE FROM budgets WHERE month = ?1 AND category_id = ?2", params![month.key(), category_id])?;
+                tx.execute(
+                    "DELETE FROM budgets WHERE month = ?1 AND category_id = ?2",
+                    params![month.key(), category_id],
+                )?;
             }
         },
         Change::Goal(g) => {

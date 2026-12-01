@@ -22,7 +22,7 @@ mod tests;
 
 use std::sync::Arc;
 
-use rune::{AppSpec, Chrome, Chord, KeyEvent, MenuItem, Tx};
+use rune::{AppSpec, Chord, Chrome, KeyEvent, MenuItem, Tx};
 
 use crate::state::{App, Screen};
 
@@ -30,7 +30,19 @@ pub const APP_ID: &str = "io.github.nearbycoder.Copperwick";
 
 fn headless_args() -> bool {
     std::env::args().any(|a| {
-        matches!(a.as_str(), "--snap" | "--tree" | "--script" | "--list-scenes" | "--trace" | "--strip" | "--video" | "--html" | "--desktop" | "--out")
+        matches!(
+            a.as_str(),
+            "--snap"
+                | "--tree"
+                | "--script"
+                | "--list-scenes"
+                | "--trace"
+                | "--strip"
+                | "--video"
+                | "--html"
+                | "--desktop"
+                | "--out"
+        )
     })
 }
 
@@ -100,7 +112,9 @@ fn poll(s: &mut App, t: f64, tx: &mut Tx) -> bool {
 fn menus() -> Vec<MenuItem<App>> {
     let item = |title: &str, id: &str, key: Option<&str>| {
         let id_owned = id.to_string();
-        let mut m = MenuItem::with_action(title, move |s: &mut App, tx: &mut Tx| actions::menu_action(s, &id_owned, tx)).id(id.to_string());
+        let mut m =
+            MenuItem::with_action(title, move |s: &mut App, tx: &mut Tx| actions::menu_action(s, &id_owned, tx))
+                .id(id.to_string());
         if let Some(k) = key {
             m = m.key_equivalent(k.parse().expect("shortcut"));
         }

@@ -18,15 +18,33 @@ pub fn goal_progress(s: &App, g: &Goal) -> (i64, String) {
     match g.kind {
         GoalKind::Balance => {
             let bal = g.account_id.map(|a| s.book.balance(a)).unwrap_or(0);
-            (bal, format!("{} of {} in {}", format_minor(bal, cur), format_minor(g.target, cur), g.account_id.and_then(|a| s.book.account(a)).map(|a| a.name.clone()).unwrap_or_default()))
+            (
+                bal,
+                format!(
+                    "{} of {} in {}",
+                    format_minor(bal, cur),
+                    format_minor(g.target, cur),
+                    g.account_id.and_then(|a| s.book.account(a)).map(|a| a.name.clone()).unwrap_or_default()
+                ),
+            )
         }
         GoalKind::SaveByDate | GoalKind::Monthly => {
             // Money set aside: what's been budgeted to the category this year minus what was spent.
             let saved = match g.category_id {
                 Some(cat) => {
-                    let start = NaiveDate::from_ymd_opt(s.today.format("%Y").to_string().parse().unwrap_or(2026), 1, 1).expect("date");
-                    let budgeted: i64 = s.book.budgets.iter().filter(|((m, c), _)| *c == cat && m.first_day() >= start && *m <= Month::of(s.today)).map(|(_, a)| *a).sum();
-                    let spent: i64 = -lines(&s.book, Range::new(start, s.today)).filter(|l| l.category_id == Some(cat)).filter_map(|l| l.amount_base).sum::<i64>();
+                    let start = NaiveDate::from_ymd_opt(s.today.format("%Y").to_string().parse().unwrap_or(2026), 1, 1)
+                        .expect("date");
+                    let budgeted: i64 = s
+                        .book
+                        .budgets
+                        .iter()
+                        .filter(|((m, c), _)| *c == cat && m.first_day() >= start && *m <= Month::of(s.today))
+                        .map(|(_, a)| *a)
+                        .sum();
+                    let spent: i64 = -lines(&s.book, Range::new(start, s.today))
+                        .filter(|l| l.category_id == Some(cat))
+                        .filter_map(|l| l.amount_base)
+                        .sum::<i64>();
                     (budgeted - spent).max(0)
                 }
                 None => 0,
@@ -38,7 +56,11 @@ pub fn goal_progress(s: &App, g: &Goal) -> (i64, String) {
                     if need == 0 {
                         "Reached. Nicely done.".to_string()
                     } else {
-                        format!("Put aside {} a month to reach it by {}", format_minor(need / months, cur), d.format("%b %-d, %Y"))
+                        format!(
+                            "Put aside {} a month to reach it by {}",
+                            format_minor(need / months, cur),
+                            d.format("%b %-d, %Y")
+                        )
                     }
                 }
                 _ => format!("{} a month", format_minor(g.target, cur)),
@@ -83,7 +105,16 @@ fn save_goal(s: &mut App) {
         }
         return;
     }
-    let g = Goal { id: f.id.unwrap_or(0), name: f.name.text.trim().to_string(), kind: f.kind, target, target_date: date, category_id: f.category, account_id: f.account, archived: false };
+    let g = Goal {
+        id: f.id.unwrap_or(0),
+        name: f.name.text.trim().to_string(),
+        kind: f.kind,
+        target,
+        target_date: date,
+        category_id: f.category,
+        account_id: f.account,
+        archived: false,
+    };
     let ok = if f.id.is_some() { s.exec(Command::UpdateGoal(g)) } else { s.exec(Command::AddGoal(g)) };
     if ok {
         close(s);
@@ -111,43 +142,98 @@ pub fn goal_form(s: &App, f: &GoalForm, k: &Kit, c: &Colors, sub: &mut Vec<El>) 
     let mut form = col()
         .w_full()
         .gap(12.0)
-        .child(Field::new().label("Name").control(TextInput::new(&f.name).label("Goal name").placeholder("Summer trip").width(None).on_edit(|s: &mut App| goal_edit(s, 0)).build(k).key("goal-name")).build(k))
-        .child(SegmentedControl::new(&kinds, Some(idx)).label("Kind of goal").on_pick(|s: &mut App, i: usize, _: &mut Tx| {
-            if let Some(Dialog::Goal(f)) = &mut s.dialog {
-                f.kind = match i {
-                    1 => GoalKind::Balance,
-                    2 => GoalKind::Monthly,
-                    _ => GoalKind::SaveByDate,
-                };
-            }
-        }).build(k))
-        .child(Field::new().label("Target").control(TextInput::new(&f.target).label("Target amount").placeholder("0.00").width(None).on_edit(|s: &mut App| goal_edit(s, 1)).build(k).key("goal-target")).build(k));
+        .child(
+            Field::new()
+                .label("Name")
+                .control(
+                    TextInput::new(&f.name)
+                        .label("Goal name")
+                        .placeholder("Summer trip")
+                        .width(None)
+                        .on_edit(|s: &mut App| goal_edit(s, 0))
+                        .build(k)
+                        .key("goal-name"),
+                )
+                .build(k),
+        )
+        .child(
+            SegmentedControl::new(&kinds, Some(idx))
+                .label("Kind of goal")
+                .on_pick(|s: &mut App, i: usize, _: &mut Tx| {
+                    if let Some(Dialog::Goal(f)) = &mut s.dialog {
+                        f.kind = match i {
+                            1 => GoalKind::Balance,
+                            2 => GoalKind::Monthly,
+                            _ => GoalKind::SaveByDate,
+                        };
+                    }
+                })
+                .build(k),
+        )
+        .child(
+            Field::new()
+                .label("Target")
+                .control(
+                    TextInput::new(&f.target)
+                        .label("Target amount")
+                        .placeholder("0.00")
+                        .width(None)
+                        .on_edit(|s: &mut App| goal_edit(s, 1))
+                        .build(k)
+                        .key("goal-target"),
+                )
+                .build(k),
+        );
     match f.kind {
         GoalKind::Balance => {
             let accounts: Vec<String> = s.book.accounts.iter().filter(|a| !a.closed).map(|a| a.name.clone()).collect();
             let current = f.account.and_then(|id| s.book.account(id)).map(|a| a.name.clone());
-            form = form.child(Field::new().label("In account").control(
-                Select::new("goal-account", &accounts)
-                    .current(current.as_deref())
-                    .placeholder("Choose an account")
-                    .open(s.open_popup.as_deref() == Some("goal-account"))
-                    .fill()
-                    .label("Account")
-                    .on_toggle(|s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some("goal-account") { None } else { Some("goal-account".into()) })
-                    .on_close(|s: &mut App| s.open_popup = None)
-                    .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
-                        let id = s.book.accounts.iter().find(|a| a.name == v).map(|a| a.id);
-                        if let Some(Dialog::Goal(f)) = &mut s.dialog {
-                            f.account = id;
-                        }
-                        s.open_popup = None;
-                    })
-                    .build(k, sub),
-            ).build(k));
+            form = form.child(
+                Field::new()
+                    .label("In account")
+                    .control(
+                        Select::new("goal-account", &accounts)
+                            .current(current.as_deref())
+                            .placeholder("Choose an account")
+                            .open(s.open_popup.as_deref() == Some("goal-account"))
+                            .fill()
+                            .label("Account")
+                            .on_toggle(|s: &mut App| {
+                                s.open_popup = if s.open_popup.as_deref() == Some("goal-account") {
+                                    None
+                                } else {
+                                    Some("goal-account".into())
+                                }
+                            })
+                            .on_close(|s: &mut App| s.open_popup = None)
+                            .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
+                                let id = s.book.accounts.iter().find(|a| a.name == v).map(|a| a.id);
+                                if let Some(Dialog::Goal(f)) = &mut s.dialog {
+                                    f.account = id;
+                                }
+                                s.open_popup = None;
+                            })
+                            .build(k, sub),
+                    )
+                    .build(k),
+            );
         }
         _ => {
             if f.kind == GoalKind::SaveByDate {
-                form = form.child(Field::new().label("By").control(TextInput::new(&f.date).label("Target date").placeholder("YYYY-MM-DD").width(None).on_edit(|s: &mut App| goal_edit(s, 2)).build(k).key("goal-date")).build(k));
+                form = form.child(
+                    Field::new()
+                        .label("By")
+                        .control(
+                            TextInput::new(&f.date)
+                                .label("Target date")
+                                .placeholder("YYYY-MM-DD")
+                                .width(None)
+                                .on_edit(|s: &mut App| goal_edit(s, 2))
+                                .build(k)
+                                .key("goal-date"),
+                        )
+                        .build(k),
+                );
             }
             let cats: Vec<String> = s.book.expense_categories().iter().map(|c| c.name.clone()).collect();
             let current = f.category.and_then(|id| s.book.category(id)).map(|c| c.name.clone());
@@ -161,7 +247,13 @@ pub fn goal_form(s: &App, f: &GoalForm, k: &Kit, c: &Colors, sub: &mut Vec<El>) 
                             .open(s.open_popup.as_deref() == Some("goal-category"))
                             .fill()
                             .label("Category")
-                            .on_toggle(|s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some("goal-category") { None } else { Some("goal-category".into()) })
+                            .on_toggle(|s: &mut App| {
+                                s.open_popup = if s.open_popup.as_deref() == Some("goal-category") {
+                                    None
+                                } else {
+                                    Some("goal-category".into())
+                                }
+                            })
                             .on_close(|s: &mut App| s.open_popup = None)
                             .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
                                 let id = s.book.category_named(v).map(|c| c.id);
@@ -182,7 +274,12 @@ pub fn goal_form(s: &App, f: &GoalForm, k: &Kit, c: &Colors, sub: &mut Vec<El>) 
     }
     let mut btns = vec![];
     if let Some(id) = f.id {
-        btns.push(Button::new("Delete").variant(ButtonVariant::Ghost).on_press(move |s: &mut App| s.dialog = Some(Dialog::Confirm(Confirm::DeleteGoal(id)))).build(k));
+        btns.push(
+            Button::new("Delete")
+                .variant(ButtonVariant::Ghost)
+                .on_press(move |s: &mut App| s.dialog = Some(Dialog::Confirm(Confirm::DeleteGoal(id))))
+                .build(k),
+        );
     }
     btns.push(el().grow(1.0));
     btns.push(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k));
@@ -212,28 +309,48 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
     let cur = s.currency().to_string();
     let upcoming = cw_core::recurring::upcoming(&s.book, s.today, 31);
     let monthly = cw_core::recurring::monthly_cost(&s.book, s.today);
-    let mut bills = w::card(c)
-        .key("bills-card")
-        .child(row().w_full().justify_between().center_y().child(w::label("Bills · next 31 days", c)).child(w::small(format!("About {} a month in recurring charges", format_minor(monthly, &cur)), c)));
+    let mut bills = w::card(c).key("bills-card").child(
+        row()
+            .w_full()
+            .justify_between()
+            .center_y()
+            .child(w::label("Bills · next 31 days", c))
+            .child(w::small(format!("About {} a month in recurring charges", format_minor(monthly, &cur)), c)),
+    );
     if upcoming.is_empty() {
-        bills = bills.child(w::body("No recurring bills found yet. Copperwick spots them after a few months of history.", c));
+        bills = bills
+            .child(w::body("No recurring bills found yet. Copperwick spots them after a few months of history.", c));
     }
     for (d, r) in upcoming.iter().take(14) {
         let days = (*d - s.today).num_days();
-        bills = bills.child(w::ledger_line(
-            row()
-                .gap(12.0)
-                .center_y()
-                .child(col().w(54.0).items_center().padding(4.0).radius(8.0).fill(if days <= 3 { c.copper_soft } else { c.well }).child(text(d.format("%b").to_string().to_uppercase()).font(ty::LABEL).color(c.ink_faint)).child(text(d.format("%-d").to_string()).font(ty::TITLE).color(c.ink)))
-                .child(col().gap(2.0).child(text(r.name.clone()).font(ty::BODY_MEDIUM).color(c.ink)).child(w::small(format!("{} · {}", r.cadence.label(), s.book.category_name(r.category_id)), c))),
-            text(format_minor(r.amount.abs(), &r.currency)).font(ty::MONEY_STRONG).color(c.ink),
-            c,
-        ));
+        bills =
+            bills.child(w::ledger_line(
+                row()
+                    .gap(12.0)
+                    .center_y()
+                    .child(
+                        col()
+                            .w(54.0)
+                            .items_center()
+                            .padding(4.0)
+                            .radius(8.0)
+                            .fill(if days <= 3 { c.copper_soft } else { c.well })
+                            .child(text(d.format("%b").to_string().to_uppercase()).font(ty::LABEL).color(c.ink_faint))
+                            .child(text(d.format("%-d").to_string()).font(ty::TITLE).color(c.ink)),
+                    )
+                    .child(col().gap(2.0).child(text(r.name.clone()).font(ty::BODY_MEDIUM).color(c.ink)).child(
+                        w::small(format!("{} · {}", r.cadence.label(), s.book.category_name(r.category_id)), c),
+                    )),
+                text(format_minor(r.amount.abs(), &r.currency)).font(ty::MONEY_STRONG).color(c.ink),
+                c,
+            ));
     }
     // All series, with controls.
     let mut series = w::card(c).key("series-card").child(w::label("Recurring charges", c));
     let mut rec = s.book.recurring.clone();
-    rec.sort_by(|a, b| (a.status != RecurringStatus::Active).cmp(&(b.status != RecurringStatus::Active)).then(a.name.cmp(&b.name)));
+    rec.sort_by(|a, b| {
+        (a.status != RecurringStatus::Active).cmp(&(b.status != RecurringStatus::Active)).then(a.name.cmp(&b.name))
+    });
     for r in rec {
         let id = r.id;
         let active = r.status == RecurringStatus::Active;
@@ -244,23 +361,39 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         };
         let r2 = r.clone();
         series = series.child(w::ledger_line(
-            col().gap(2.0).child(text(r.name.clone()).font(ty::BODY_MEDIUM).color(if active { c.ink } else { c.ink_faint })).child(w::small(status, c)),
+            col()
+                .gap(2.0)
+                .child(text(r.name.clone()).font(ty::BODY_MEDIUM).color(if active { c.ink } else { c.ink_faint }))
+                .child(w::small(status, c)),
             row()
                 .gap(10.0)
                 .center_y()
-                .child(text(format_minor(r.amount.abs(), &r.currency)).font(ty::MONEY).color(if active { c.ink } else { c.ink_faint }))
-                .child(Switch::new(r.remind && active).label(format!("Remind me about {}", r.name)).on_toggle(move |s: &mut App| {
-                    let mut x = r2.clone();
-                    x.remind = !x.remind;
-                    s.exec(Command::UpsertRecurring(x));
-                }).build(k))
+                .child(text(format_minor(r.amount.abs(), &r.currency)).font(ty::MONEY).color(if active {
+                    c.ink
+                } else {
+                    c.ink_faint
+                }))
+                .child(
+                    Switch::new(r.remind && active)
+                        .label(format!("Remind me about {}", r.name))
+                        .on_toggle(move |s: &mut App| {
+                            let mut x = r2.clone();
+                            x.remind = !x.remind;
+                            s.exec(Command::UpsertRecurring(x));
+                        })
+                        .build(k),
+                )
                 .child(
                     Button::new(if active { "Ignore" } else { "Track" })
                         .variant(ButtonVariant::Ghost)
                         .control_size(ControlSize::Small)
                         .on_press(move |s: &mut App| {
                             if let Some(x) = s.book.recurring.iter().find(|x| x.id == id).cloned() {
-                                let status = if x.status == RecurringStatus::Active { RecurringStatus::Ignored } else { RecurringStatus::Active };
+                                let status = if x.status == RecurringStatus::Active {
+                                    RecurringStatus::Ignored
+                                } else {
+                                    RecurringStatus::Active
+                                };
                                 s.exec(Command::UpsertRecurring(Recurring { status, ..x }));
                             }
                         })
@@ -272,7 +405,16 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
     }
 
     // Goals.
-    let mut goals = w::card(c).key("goals-card").child(row().w_full().justify_between().center_y().child(w::label("Goals", c)).child(Button::new("New goal").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(new_goal).build(k).key("new-goal")));
+    let mut goals = w::card(c).key("goals-card").child(
+        row().w_full().justify_between().center_y().child(w::label("Goals", c)).child(
+            Button::new("New goal")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Small)
+                .on_press(new_goal)
+                .build(k)
+                .key("new-goal"),
+        ),
+    );
     let live: Vec<&Goal> = s.book.goals.iter().filter(|g| !g.archived).collect();
     if live.is_empty() {
         goals = goals.child(w::body("Saving for something? Add a goal and watch it fill up.", c));
@@ -294,16 +436,50 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                         .justify_between()
                         .center_y()
                         .child(text(g.name.clone()).font(ty::BODY_MEDIUM).color(c.ink))
-                        .child(row().gap(10.0).center_y().child(text(format!("{} / {}", format_minor(saved, &cur), format_minor(g.target, &cur))).font(ty::MONEY).color(c.ink_soft)).child(Button::new("Edit").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(move |s: &mut App| edit_goal(s, id)).build(k))),
+                        .child(
+                            row()
+                                .gap(10.0)
+                                .center_y()
+                                .child(
+                                    text(format!("{} / {}", format_minor(saved, &cur), format_minor(g.target, &cur)))
+                                        .font(ty::MONEY)
+                                        .color(c.ink_soft),
+                                )
+                                .child(
+                                    Button::new("Edit")
+                                        .variant(ButtonVariant::Ghost)
+                                        .control_size(ControlSize::Small)
+                                        .on_press(move |s: &mut App| edit_goal(s, id))
+                                        .build(k),
+                                ),
+                        ),
                 )
                 .child(goal_bar(frac, c, id))
                 .child(w::small(note, c)),
         );
     }
-    col().key("bills").w_full().gap(16.0).child(row().w_full().gap(16.0).items_start().child(bills.grow(1.0).min_w(0.0)).child(goals.grow(1.0).min_w(0.0))).child(series)
+    col()
+        .key("bills")
+        .w_full()
+        .gap(16.0)
+        .child(
+            row().w_full().gap(16.0).items_start().child(bills.grow(1.0).min_w(0.0)).child(goals.grow(1.0).min_w(0.0)),
+        )
+        .child(series)
 }
 
 fn goal_bar(frac: f64, c: &Colors, id: Id) -> El {
     let f = frac.clamp(0.0, 1.0) as f32;
-    el().key(format!("goal-bar-{id}")).w_full().h(10.0).radius(5.0).fill(c.rule).role("progressbar").range_value(f64::from(f) * 100.0, 0.0, 100.0).child(el().key("fill").w_frac(f.max(0.01)).h_full().radius(5.0).fill(if frac >= 1.0 { c.sage } else { c.gold }))
+    el().key(format!("goal-bar-{id}"))
+        .w_full()
+        .h(10.0)
+        .radius(5.0)
+        .fill(c.rule)
+        .role("progressbar")
+        .range_value(f64::from(f) * 100.0, 0.0, 100.0)
+        .child(el().key("fill").w_frac(f.max(0.01)).h_full().radius(5.0).fill(if frac >= 1.0 {
+            c.sage
+        } else {
+            c.gold
+        }))
 }

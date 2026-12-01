@@ -31,10 +31,7 @@ pub(crate) enum Role {
 
 impl Role {
     pub fn is_date(self) -> bool {
-        matches!(
-            self,
-            Role::PostDate | Role::TxnDate | Role::ValueDate | Role::Date
-        )
+        matches!(self, Role::PostDate | Role::TxnDate | Role::ValueDate | Role::Date)
     }
 }
 
@@ -574,18 +571,7 @@ const EXACT: &[(Role, &[&str])] = &[
 
 /// Keyword fallbacks for headers that aren't an exact synonym, tried in order.
 const CONTAINS: &[(Role, &[&str])] = &[
-    (
-        Role::Ignore,
-        &[
-            "card number",
-            "account number",
-            "iban",
-            "konto",
-            "kontonummer",
-            "card no",
-            "original",
-        ],
-    ),
+    (Role::Ignore, &["card number", "account number", "iban", "konto", "kontonummer", "card no", "original"]),
     (Role::Balance, &["balance", "saldo", "solde", "kontostand"]),
     (
         Role::Debit,
@@ -621,42 +607,12 @@ const CONTAINS: &[(Role, &[&str])] = &[
             "inkomsten",
         ],
     ),
-    (
-        Role::Amount,
-        &[
-            "amount", "betrag", "montant", "importe", "bedrag", "importo", "valor", "umsatz",
-        ],
-    ),
-    (
-        Role::Currency,
-        &["currency", "wahrung", "devise", "divisa", "moneda"],
-    ),
-    (
-        Role::Category,
-        &["category", "kategorie", "categorie", "categoria"],
-    ),
+    (Role::Amount, &["amount", "betrag", "montant", "importe", "bedrag", "importo", "valor", "umsatz"]),
+    (Role::Currency, &["currency", "wahrung", "devise", "divisa", "moneda"]),
+    (Role::Category, &["category", "kategorie", "categorie", "categoria"]),
     (Role::CheckNumber, &["check", "cheque", "scheck"]),
-    (
-        Role::Reference,
-        &[
-            "reference",
-            "referenz",
-            "referencia",
-            "referentie",
-            "riferimento",
-        ],
-    ),
-    (
-        Role::Memo,
-        &[
-            "memo",
-            "note",
-            "notes",
-            "verwendungszweck",
-            "purpose",
-            "mededeling",
-        ],
-    ),
+    (Role::Reference, &["reference", "referenz", "referencia", "referentie", "riferimento"]),
+    (Role::Memo, &["memo", "note", "notes", "verwendungszweck", "purpose", "mededeling"]),
     (
         Role::Description,
         &[
@@ -701,15 +657,7 @@ const POST_WORDS: &[&str] = &[
     "lancamento",
     "settlement",
 ];
-const VALUE_WORDS: &[&str] = &[
-    "value",
-    "valuta",
-    "valeur",
-    "valor",
-    "wert",
-    "wertstellung",
-    "effective",
-];
+const VALUE_WORDS: &[&str] = &["value", "valuta", "valeur", "valor", "wert", "wertstellung", "effective"];
 const TXN_WORDS: &[&str] = &[
     "transaction",
     "trans",
@@ -777,18 +725,11 @@ pub(crate) fn header_role(cell: &str) -> Option<HeaderMatch> {
     let (key, currency) = strip_currency(&folded);
     for (role, names) in EXACT {
         if names.contains(&key.as_str()) {
-            return Some(HeaderMatch {
-                role: *role,
-                currency,
-                exact: true,
-            });
+            return Some(HeaderMatch { role: *role, currency, exact: true });
         }
     }
     let has_any = |words: &[&str]| words.iter().any(|w| contains_words(&key, w));
-    if has_any(DATE_WORDS)
-        || key.ends_with("datum")
-        || key.ends_with("tag") && key.starts_with("buchung")
-    {
+    if has_any(DATE_WORDS) || key.ends_with("datum") || key.ends_with("tag") && key.starts_with("buchung") {
         let role = if has_any(POST_WORDS) || key.starts_with("buchung") || key.starts_with("boek") {
             Role::PostDate
         } else if has_any(VALUE_WORDS) || key.starts_with("valuta") || key.starts_with("wert") {
@@ -798,19 +739,11 @@ pub(crate) fn header_role(cell: &str) -> Option<HeaderMatch> {
         } else {
             Role::Date
         };
-        return Some(HeaderMatch {
-            role,
-            currency,
-            exact: false,
-        });
+        return Some(HeaderMatch { role, currency, exact: false });
     }
     for (role, words) in CONTAINS {
         if has_any(words) {
-            return Some(HeaderMatch {
-                role: *role,
-                currency,
-                exact: false,
-            });
+            return Some(HeaderMatch { role: *role, currency, exact: false });
         }
     }
     None
@@ -838,18 +771,14 @@ pub(crate) const DEBIT_VALUES: &[&str] = &[
 ];
 /// Values that mean money in, or are known neutral words that still prove the column is an indicator.
 pub(crate) const CREDIT_VALUES: &[&str] = &[
-    "cr", "c", "credit", "credito", "haben", "h", "bij", "avere", "deposit", "in", "+", "abono",
-    "payment", "refund", "return", "reversal",
+    "cr", "c", "credit", "credito", "haben", "h", "bij", "avere", "deposit", "in", "+", "abono", "payment", "refund",
+    "return", "reversal",
 ];
 
 /// Folded indicator value, or `None` if the cell isn't a known debit/credit word.
 pub(crate) fn kind_value(cell: &str) -> Option<bool> {
     let v = fold_key(cell);
-    let v = if v.is_empty() {
-        cell.trim().to_string()
-    } else {
-        v
-    };
+    let v = if v.is_empty() { cell.trim().to_string() } else { v };
     if DEBIT_VALUES.contains(&v.as_str()) {
         Some(true)
     } else if CREDIT_VALUES.contains(&v.as_str()) {

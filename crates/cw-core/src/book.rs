@@ -257,7 +257,9 @@ impl Book {
                     self.rates.retain(|x| !(x.currency == r.currency && x.date == r.date));
                     self.rates.push(r.clone());
                 }
-                Change::RateDeleted { currency, date } => self.rates.retain(|x| !(&x.currency == currency && &x.date == date)),
+                Change::RateDeleted { currency, date } => {
+                    self.rates.retain(|x| !(&x.currency == currency && &x.date == date))
+                }
                 Change::Valuation(v) => upsert(&mut self.valuations, v, |x| x.id),
                 Change::ValuationDeleted(id) => self.valuations.retain(|x| x.id != *id),
                 Change::Import(i) => upsert(&mut self.imports, i, |x| x.id),
@@ -281,7 +283,9 @@ impl Book {
         let mut inv = ChangeSet::default();
         for c in changes.0.iter().rev() {
             let back = match c {
-                Change::Account(a) => self.account(a.id).cloned().map(Change::Account).unwrap_or(Change::AccountDeleted(a.id)),
+                Change::Account(a) => {
+                    self.account(a.id).cloned().map(Change::Account).unwrap_or(Change::AccountDeleted(a.id))
+                }
                 Change::AccountDeleted(id) => match self.account(*id) {
                     Some(a) => Change::Account(a.clone()),
                     None => continue,
@@ -303,14 +307,20 @@ impl Book {
                     Some(p) => Change::Payee(p.clone()),
                     None => continue,
                 },
-                Change::Txn(t) => self.txn(t.id).cloned().map(|x| Change::Txn(Box::new(x))).unwrap_or(Change::TxnDeleted(t.id)),
+                Change::Txn(t) => {
+                    self.txn(t.id).cloned().map(|x| Change::Txn(Box::new(x))).unwrap_or(Change::TxnDeleted(t.id))
+                }
                 Change::TxnDeleted(id) => match self.txn(*id) {
                     Some(t) => Change::Txn(Box::new(t.clone())),
                     None => continue,
                 },
-                Change::Rule(r) => {
-                    self.rules.iter().find(|x| x.id == r.id).cloned().map(Change::Rule).unwrap_or(Change::RuleDeleted(r.id))
-                }
+                Change::Rule(r) => self
+                    .rules
+                    .iter()
+                    .find(|x| x.id == r.id)
+                    .cloned()
+                    .map(Change::Rule)
+                    .unwrap_or(Change::RuleDeleted(r.id)),
                 Change::RuleDeleted(id) => match self.rules.iter().find(|x| x.id == *id) {
                     Some(r) => Change::Rule(r.clone()),
                     None => continue,
@@ -320,9 +330,13 @@ impl Book {
                     category_id: *category_id,
                     amount: self.budgets.get(&(*month, *category_id)).copied(),
                 },
-                Change::Goal(g) => {
-                    self.goals.iter().find(|x| x.id == g.id).cloned().map(Change::Goal).unwrap_or(Change::GoalDeleted(g.id))
-                }
+                Change::Goal(g) => self
+                    .goals
+                    .iter()
+                    .find(|x| x.id == g.id)
+                    .cloned()
+                    .map(Change::Goal)
+                    .unwrap_or(Change::GoalDeleted(g.id)),
                 Change::GoalDeleted(id) => match self.goals.iter().find(|x| x.id == *id) {
                     Some(g) => Change::Goal(g.clone()),
                     None => continue,
@@ -342,10 +356,12 @@ impl Book {
                     Some(old) => Change::Rate(old.clone()),
                     None => Change::RateDeleted { currency: r.currency.clone(), date: r.date },
                 },
-                Change::RateDeleted { currency, date } => match self.rates.iter().find(|x| &x.currency == currency && &x.date == date) {
-                    Some(old) => Change::Rate(old.clone()),
-                    None => continue,
-                },
+                Change::RateDeleted { currency, date } => {
+                    match self.rates.iter().find(|x| &x.currency == currency && &x.date == date) {
+                        Some(old) => Change::Rate(old.clone()),
+                        None => continue,
+                    }
+                }
                 Change::Valuation(v) => self
                     .valuations
                     .iter()
@@ -392,7 +408,8 @@ impl Book {
             Some(d) if d > date => 0,
             _ => acct.opening_balance,
         };
-        opening + self.txns.iter().filter(|t| t.account_id == account_id && t.date <= date).map(|t| t.amount).sum::<i64>()
+        opening
+            + self.txns.iter().filter(|t| t.account_id == account_id && t.date <= date).map(|t| t.amount).sum::<i64>()
     }
 
     pub fn balance(&self, account_id: Id) -> i64 {

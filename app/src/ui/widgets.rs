@@ -14,21 +14,12 @@ pub fn label(s: impl Into<String>, c: &Colors) -> El {
     text(s.into().to_uppercase()).font(ty::LABEL).color(c.ink_faint)
 }
 
-pub fn title(s: impl Into<String>, c: &Colors) -> El {
-    text(s.into()).font(ty::TITLE).color(c.ink)
-}
-
 pub fn body(s: impl Into<String>, c: &Colors) -> El {
     text(s.into()).font(ty::BODY).color(c.ink_soft).wrap()
 }
 
 pub fn small(s: impl Into<String>, c: &Colors) -> El {
     text(s.into()).font(ty::SMALL).color(c.ink_faint)
-}
-
-/// An amount with tabular figures, sage when money comes in.
-pub fn money(s: String, minor: i64, c: &Colors) -> El {
-    text(s).font(ty::MONEY).color(if minor > 0 { c.sage } else { c.ink })
 }
 
 /// A big figure tile: label, value, and a line under it.
@@ -97,8 +88,40 @@ pub fn receipt_mark(c: &Colors) -> El {
     let edge = c.copper;
     rune::canvas(
         rune::Shape::new()
-            .fill(vec![[8.0, 4.0], [40.0, 4.0], [40.0, 46.0], [36.0, 50.0], [32.0, 46.0], [28.0, 50.0], [24.0, 46.0], [20.0, 50.0], [16.0, 46.0], [12.0, 50.0], [8.0, 46.0]], paper)
-            .stroke(vec![[8.0, 4.0], [40.0, 4.0], [40.0, 46.0], [36.0, 50.0], [32.0, 46.0], [28.0, 50.0], [24.0, 46.0], [20.0, 50.0], [16.0, 46.0], [12.0, 50.0], [8.0, 46.0], [8.0, 4.0]], 1.5, edge)
+            .fill(
+                vec![
+                    [8.0, 4.0],
+                    [40.0, 4.0],
+                    [40.0, 46.0],
+                    [36.0, 50.0],
+                    [32.0, 46.0],
+                    [28.0, 50.0],
+                    [24.0, 46.0],
+                    [20.0, 50.0],
+                    [16.0, 46.0],
+                    [12.0, 50.0],
+                    [8.0, 46.0],
+                ],
+                paper,
+            )
+            .stroke(
+                vec![
+                    [8.0, 4.0],
+                    [40.0, 4.0],
+                    [40.0, 46.0],
+                    [36.0, 50.0],
+                    [32.0, 46.0],
+                    [28.0, 50.0],
+                    [24.0, 46.0],
+                    [20.0, 50.0],
+                    [16.0, 46.0],
+                    [12.0, 50.0],
+                    [8.0, 46.0],
+                    [8.0, 4.0],
+                ],
+                1.5,
+                edge,
+            )
             .stroke(vec![[14.0, 14.0], [34.0, 14.0]], 1.5, line)
             .stroke(vec![[14.0, 22.0], [30.0, 22.0]], 1.5, line)
             .stroke(vec![[14.0, 30.0], [34.0, 30.0]], 1.5, line)
@@ -111,12 +134,30 @@ pub fn receipt_mark(c: &Colors) -> El {
 
 /// A row of label and value, ruled underneath like a ledger line.
 pub fn ledger_line(left: El, right: El, c: &Colors) -> El {
-    row().w_full().py(8.0).gap(12.0).center_y().justify_between().border_sides([0.0, 0.0, 1.0, 0.0], c.rule).child(left.shrink()).child(right)
+    row()
+        .w_full()
+        .py(8.0)
+        .gap(12.0)
+        .center_y()
+        .justify_between()
+        .border_sides([0.0, 0.0, 1.0, 0.0], c.rule)
+        .child(left.shrink())
+        .child(right)
 }
 
 /// A banner across the top of the main pane.
 pub fn banner(key: &str, msg: El, action: Option<El>, fg: Color, bg: Color) -> El {
-    let mut r = row().key(key.to_string()).w_full().px(16.0).py(9.0).gap(12.0).center_y().justify_between().fill(bg).radius(10.0).child(msg.shrink());
+    let mut r = row()
+        .key(key.to_string())
+        .w_full()
+        .px(16.0)
+        .py(9.0)
+        .gap(12.0)
+        .center_y()
+        .justify_between()
+        .fill(bg)
+        .radius(10.0)
+        .child(msg.shrink());
     if let Some(a) = action {
         r = r.child(a);
     }

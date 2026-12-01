@@ -22,7 +22,8 @@ pub fn columns(key: &str, bars: &[Bar], height: f32, fmt: &dyn Fn(i64) -> String
         let mut stack = el().w_full().h(height).items_end().justify_center();
         if let Some(g) = b.ghost {
             let gh = (g.max(0) as f32 / max * height).max(2.0);
-            stack = stack.child(el().absolute(0.0, height - gh).w_frac(1.0).h(gh).radius(5.0).border(1.0, c.rule_strong));
+            stack =
+                stack.child(el().absolute(0.0, height - gh).w_frac(1.0).h(gh).radius(5.0).border(1.0, c.rule_strong));
         }
         stack = stack.child(el().key(format!("bar-{i}")).w_frac(0.62).h(h).radius(5.0).fill(b.color));
         r = r.child(
@@ -44,7 +45,13 @@ pub fn columns(key: &str, bars: &[Bar], height: f32, fmt: &dyn Fn(i64) -> String
 /// Paired columns per period: income (sage) and spending (copper).
 pub fn paired(key: &str, items: &[(String, i64, i64)], height: f32, fmt: &dyn Fn(i64) -> String, c: &Colors) -> El {
     let max = items.iter().map(|(_, a, b)| (*a).max(*b)).max().unwrap_or(1).max(1) as f32;
-    let mut r = row().key(key.to_string()).w_full().h(height + 22.0).gap(10.0).role("list").label("Income and spending by month");
+    let mut r = row()
+        .key(key.to_string())
+        .w_full()
+        .h(height + 22.0)
+        .gap(10.0)
+        .role("list")
+        .label("Income and spending by month");
     for (i, (label, inc, out)) in items.iter().enumerate() {
         let hi = (inc.max(&0).to_owned() as f32 / max * height).max(2.0);
         let ho = (out.max(&0).to_owned() as f32 / max * height).max(2.0);
@@ -91,7 +98,13 @@ pub fn ranked(key: &str, rows: &[(String, i64, Color)], fmt: &dyn Fn(i64) -> Str
                         .child(text(name.clone()).font(ty::BODY).color(c.ink).truncate())
                         .child(text(fmt(*v)).font(ty::MONEY).color(c.ink_soft)),
                 )
-                .child(el().w_full().h(8.0).radius(4.0).fill(c.rule).child(el().key("fill").w_frac(f).h_full().radius(4.0).fill(*color))),
+                .child(
+                    el().w_full()
+                        .h(8.0)
+                        .radius(4.0)
+                        .fill(c.rule)
+                        .child(el().key("fill").w_frac(f).h_full().radius(4.0).fill(*color)),
+                ),
         );
     }
     list
@@ -124,9 +137,7 @@ pub fn area(key: &str, values: &[i64], c: &Colors, height: f32) -> El {
             s = s.line([0.0, gy], [w, gy], 1.0, LineCap::Butt, grid);
         }
         let last = pts[pts.len() - 1];
-        s.fill_path(&path, fill)
-            .stroke(pts, 2.0, line)
-            .fill(circle(last, 4.0), line)
+        s.fill_path(&path, fill).stroke(pts, 2.0, line).fill(circle(last, 4.0), line)
     })
     .key(key.to_string())
     .w_full()
@@ -134,11 +145,12 @@ pub fn area(key: &str, values: &[i64], c: &Colors, height: f32) -> El {
 }
 
 fn circle(center: [f32; 2], r: f32) -> Vec<[f32; 2]> {
-    (0..20).map(|i| {
-        let a = i as f32 / 20.0 * std::f32::consts::TAU;
-        [center[0] + a.cos() * r, center[1] + a.sin() * r]
-    })
-    .collect()
+    (0..20)
+        .map(|i| {
+            let a = i as f32 / 20.0 * std::f32::consts::TAU;
+            [center[0] + a.cos() * r, center[1] + a.sin() * r]
+        })
+        .collect()
 }
 
 /// A donut of shares, biggest first, with a total in the middle.
@@ -165,17 +177,13 @@ pub fn donut(key: &str, parts: &[(f32, Color)], center_value: String, center_lab
     })
     .size(size, size)
     .a11y_hidden();
-    el().key(key.to_string())
-        .size(size, size)
-        .center()
-        .child(ring.absolute(0.0, 0.0))
-        .child(
-            col()
-                .items_center()
-                .gap(2.0)
-                .child(text(center_value).font(ty::FIGURE_L).color(c.ink))
-                .child(text(center_label.to_string()).font(ty::SMALL).color(c.ink_faint)),
-        )
+    el().key(key.to_string()).size(size, size).center().child(ring.absolute(0.0, 0.0)).child(
+        col()
+            .items_center()
+            .gap(2.0)
+            .child(text(center_value).font(ty::FIGURE_L).color(c.ink))
+            .child(text(center_label.to_string()).font(ty::SMALL).color(c.ink_faint)),
+    )
 }
 
 fn ring_path(cx: f32, cy: f32, ro: f32, ri: f32, t0: f32, t1: f32) -> Path {

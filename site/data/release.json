@@ -1,0 +1,48 @@
+{
+  "version": "1.0.0",
+  "date": "2026-12-01",
+  "prerelease": true,
+  "repo": "nearbycoder/copperwick-site",
+  "assets": [
+    {
+      "platform": "macos",
+      "label": "macOS (Apple silicon & Intel)",
+      "kind": "dmg",
+      "name": "Copperwick-1.0.0-macos-universal.dmg",
+      "size": 0,
+      "sha256": ""
+    },
+    {
+      "platform": "windows",
+      "label": "Windows 10/11 (x64) installer",
+      "kind": "exe",
+      "name": "Copperwick-1.0.0-windows-x64-setup.exe",
+      "size": 0,
+      "sha256": ""
+    },
+    {
+      "platform": "windows",
+      "label": "Windows portable (zip)",
+      "kind": "zip",
+      "name": "Copperwick-1.0.0-windows-x64-portable.zip",
+      "size": 0,
+      "sha256": ""
+    },
+    {
+      "platform": "linux",
+      "label": "Linux AppImage (x86_64)",
+      "kind": "appimage",
+      "name": "Copperwick-1.0.0-linux-x86_64.AppImage",
+      "size": 0,
+      "sha256": ""
+    },
+    {
+      "platform": "linux",
+      "label": "Debian/Ubuntu (.deb)",
+      "kind": "deb",
+      "name": "copperwick_1.0.0_amd64.deb",
+      "size": 0,
+      "sha256": ""
+    }
+  ]
+}

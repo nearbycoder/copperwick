@@ -26,7 +26,13 @@ fn setting_row(title: &str, detail: &str, control: El, c: &Colors) -> El {
         .gap(16.0)
         .center_y()
         .justify_between()
-        .child(col().gap(2.0).shrink().child(text(title.to_string()).font(ty::BODY_MEDIUM).color(c.ink)).child(w::small(detail.to_string(), c).wrap()))
+        .child(
+            col()
+                .gap(2.0)
+                .shrink()
+                .child(text(title.to_string()).font(ty::BODY_MEDIUM).color(c.ink))
+                .child(w::small(detail.to_string(), c).wrap()),
+        )
         .child(control)
 }
 
@@ -46,14 +52,31 @@ fn license_section(s: &App, k: &Kit, c: &Colors) -> El {
         }
         other => {
             let msg = match other {
-                Entitlement::Trial { days_left, ends } => format!("Free trial: {days_left} day{} left (ends {}). Everything works until then.", if *days_left == 1 { "" } else { "s" }, ends.format("%b %-d, %Y")),
-                _ => "Your trial has ended. Copperwick is read-only: viewing, reports, Ask and export still work.".to_string(),
+                Entitlement::Trial { days_left, ends } => format!(
+                    "Free trial: {days_left} day{} left (ends {}). Everything works until then.",
+                    if *days_left == 1 { "" } else { "s" },
+                    ends.format("%b %-d, %Y")
+                ),
+                _ => "Your trial has ended. Copperwick is read-only: viewing, reports, Ask and export still work."
+                    .to_string(),
             };
             sec = sec.child(w::body(msg, c)).child(
                 row()
                     .gap(10.0)
-                    .child(Button::new("Buy Copperwick — $39").variant(ButtonVariant::Contrast).on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::open_buy(s, tx)).build(k).key("set-buy"))
-                    .child(Button::new("Enter license key").variant(ButtonVariant::Neutral).on_press(|s: &mut App| s.dialog = Some(Dialog::License(Default::default()))).build(k).key("set-enter-key")),
+                    .child(
+                        Button::new("Buy Copperwick — $39")
+                            .variant(ButtonVariant::Contrast)
+                            .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::open_buy(s, tx))
+                            .build(k)
+                            .key("set-buy"),
+                    )
+                    .child(
+                        Button::new("Enter license key")
+                            .variant(ButtonVariant::Neutral)
+                            .on_press(|s: &mut App| s.dialog = Some(Dialog::License(Default::default())))
+                            .build(k)
+                            .key("set-enter-key"),
+                    ),
             );
             if let Some(e) = &s.license.stored_key_error {
                 sec = sec.child(text(format!("The saved key didn't verify: {e}")).font(ty::SMALL).color(c.rose).wrap());
@@ -77,36 +100,77 @@ fn ai_section(s: &App, k: &Kit, c: &Colors) -> El {
         if installed {
             right = right.child(w::pill("Installed", c.sage, c.sage_soft));
             if !is_chosen {
-                right = right.child(Button::new("Use").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(move |s: &mut App| {
-                    s.settings.model = Some(id.to_string());
-                    s.save_settings();
-                    s.ai = AiStatus::Loading;
-                    if let Some(spec) = cw_llm::spec(id) {
-                        s.worker.send(Job::LoadModel { path: cw_llm::model_path(&s.paths.models(), spec), gpu: s.settings.use_gpu });
-                    }
-                }).build(k));
+                right = right.child(
+                    Button::new("Use")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Small)
+                        .on_press(move |s: &mut App| {
+                            s.settings.model = Some(id.to_string());
+                            s.save_settings();
+                            s.ai = AiStatus::Loading;
+                            if let Some(spec) = cw_llm::spec(id) {
+                                s.worker.send(Job::LoadModel {
+                                    path: cw_llm::model_path(&s.paths.models(), spec),
+                                    gpu: s.settings.use_gpu,
+                                });
+                            }
+                        })
+                        .build(k),
+                );
             }
-            right = right.child(Button::new("Remove").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(move |s: &mut App| {
-                if let Some(spec) = cw_llm::spec(id) {
-                    cw_llm::remove(&s.paths.models(), spec);
-                    if crate::boot::chosen_model(&s.paths, &s.settings).id == id {
-                        s.ai = AiStatus::Missing;
-                    }
-                    s.toast(format!("Removed {}", spec.name), ToastKind::Info);
-                }
-            }).build(k).key(format!("rm-model-{id}")));
+            right = right.child(
+                Button::new("Remove")
+                    .variant(ButtonVariant::Ghost)
+                    .control_size(ControlSize::Small)
+                    .on_press(move |s: &mut App| {
+                        if let Some(spec) = cw_llm::spec(id) {
+                            cw_llm::remove(&s.paths.models(), spec);
+                            if crate::boot::chosen_model(&s.paths, &s.settings).id == id {
+                                s.ai = AiStatus::Missing;
+                            }
+                            s.toast(format!("Removed {}", spec.name), ToastKind::Info);
+                        }
+                    })
+                    .build(k)
+                    .key(format!("rm-model-{id}")),
+            );
         } else {
-            right = right.child(Button::new("Download").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).disabled(matches!(s.ai, AiStatus::Downloading { .. })).on_press(move |s: &mut App| {
-                s.settings.model = Some(id.to_string());
-                s.save_settings();
-                super::ask::start_download(s);
-            }).build(k).key(format!("dl-model-{id}")));
+            right = right.child(
+                Button::new("Download")
+                    .variant(ButtonVariant::Neutral)
+                    .control_size(ControlSize::Small)
+                    .disabled(matches!(s.ai, AiStatus::Downloading { .. }))
+                    .on_press(move |s: &mut App| {
+                        s.settings.model = Some(id.to_string());
+                        s.save_settings();
+                        super::ask::start_download(s);
+                    })
+                    .build(k)
+                    .key(format!("dl-model-{id}")),
+            );
         }
         sec = sec.child(w::ledger_line(
             col()
                 .gap(2.0)
-                .child(row().gap(8.0).center_y().child(text(m.name.to_string()).font(ty::BODY_MEDIUM).color(c.ink)).child(if m.id == recommended.id { w::pill("Recommended for this computer", c.copper, c.copper_soft) } else { el() }))
-                .child(w::small(format!("{} parameters · {} download · {} license{}", m.params, m.size_label(), m.license, if is_chosen { " · selected" } else { "" }), c)),
+                .child(
+                    row().gap(8.0).center_y().child(text(m.name.to_string()).font(ty::BODY_MEDIUM).color(c.ink)).child(
+                        if m.id == recommended.id {
+                            w::pill("Recommended for this computer", c.copper, c.copper_soft)
+                        } else {
+                            el()
+                        },
+                    ),
+                )
+                .child(w::small(
+                    format!(
+                        "{} parameters · {} download · {} license{}",
+                        m.params,
+                        m.size_label(),
+                        m.license,
+                        if is_chosen { " · selected" } else { "" }
+                    ),
+                    c,
+                )),
             right,
             c,
         ));
@@ -115,37 +179,61 @@ fn ai_section(s: &App, k: &Kit, c: &Colors) -> El {
         AiStatus::Ready(d) => format!("Ready: {d}."),
         AiStatus::Loading => "Loading…".into(),
         AiStatus::Downloading { done, total, verifying, .. } => {
-            if *verifying { "Verifying the checksum…".into() } else { format!("Downloading: {:.0}%", *done as f64 * 100.0 / (*total).max(1) as f64) }
+            if *verifying {
+                "Verifying the checksum…".into()
+            } else {
+                format!("Downloading: {:.0}%", *done as f64 * 100.0 / (*total).max(1) as f64)
+            }
         }
         AiStatus::Missing => "Not downloaded. The built-in parser answers common questions.".into(),
         AiStatus::Failed(e) => format!("Problem: {e}"),
     };
     sec = sec.child(w::small(status, c));
     if matches!(s.ai, AiStatus::Downloading { .. }) {
-        sec = sec.child(Button::new("Cancel download").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(|s: &mut App| s.worker.cancel_download.store(true, std::sync::atomic::Ordering::SeqCst)).build(k).key("cancel-dl"));
+        sec = sec.child(
+            Button::new("Cancel download")
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Small)
+                .on_press(|s: &mut App| s.worker.cancel_download.store(true, std::sync::atomic::Ordering::SeqCst))
+                .build(k)
+                .key("cancel-dl"),
+        );
     }
     sec.child(setting_row(
         "Use the graphics card",
-        if cfg!(target_os = "macos") { "Metal on Apple silicon. Turn off to use only the CPU." } else { "Vulkan when your graphics driver supports it, otherwise the CPU." },
-        Switch::new(s.settings.use_gpu).label("Use the graphics card").on_toggle(|s: &mut App| {
-            s.settings.use_gpu = !s.settings.use_gpu;
-            s.save_settings();
-            s.toast("Takes effect the next time Copperwick opens.", ToastKind::Info);
-        }).build(k),
+        if cfg!(target_os = "macos") {
+            "Metal on Apple silicon. Turn off to use only the CPU."
+        } else {
+            "Vulkan when your graphics driver supports it, otherwise the CPU."
+        },
+        Switch::new(s.settings.use_gpu)
+            .label("Use the graphics card")
+            .on_toggle(|s: &mut App| {
+                s.settings.use_gpu = !s.settings.use_gpu;
+                s.save_settings();
+                s.toast("Takes effect the next time Copperwick opens.", ToastKind::Info);
+            })
+            .build(k),
         c,
     ))
     .child(setting_row(
         "Use a model file you already have",
         "For computers without internet: pick a copy of one of the files above; it's checked against its checksum.",
-        Button::new("Choose file…").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press_tx(|s: &mut App, tx: &mut Tx| {
-            let opts = rune::FileDialogOptions { title: "Choose a model file".into(), ..Default::default() }.filter("GGUF model", &["gguf"]);
-            tx.open_file(opts, |s: &mut App, r, _: &mut Tx| {
-                if let Ok(Some(p)) = r {
-                    s.ai = AiStatus::Downloading { done: 0, total: 1, rate: 0.0, verifying: true };
-                    s.worker.send(Job::ImportModel { src: p, dir: s.paths.models() });
-                }
-            });
-        }).build(k).key("import-model"),
+        Button::new("Choose file…")
+            .variant(ButtonVariant::Neutral)
+            .control_size(ControlSize::Small)
+            .on_press_tx(|_: &mut App, tx: &mut Tx| {
+                let opts = rune::FileDialogOptions { title: "Choose a model file".into(), ..Default::default() }
+                    .filter("GGUF model", &["gguf"]);
+                tx.open_file(opts, |s: &mut App, r, _: &mut Tx| {
+                    if let Ok(Some(p)) = r {
+                        s.ai = AiStatus::Downloading { done: 0, total: 1, rate: 0.0, verifying: true };
+                        s.worker.send(Job::ImportModel { src: p, dir: s.paths.models() });
+                    }
+                });
+            })
+            .build(k)
+            .key("import-model"),
         c,
     ))
 }
@@ -153,29 +241,48 @@ fn ai_section(s: &App, k: &Kit, c: &Colors) -> El {
 fn security_section(s: &App, k: &Kit, c: &Colors) -> El {
     let mode = KeyInfo::read(&s.paths.keyinfo()).map(|i| i.mode);
     let desc = match mode {
-        Some(KeyMode::Passphrase) => "Encrypted with your passphrase (Argon2id + AES-256). You'll enter it each time Copperwick opens.",
-        Some(KeyMode::Keychain) => "Encrypted (AES-256). The key is in your system keychain, so anyone signed in as you can open it. Add a passphrase for more protection.",
-        Some(KeyMode::KeyFile) => "Encrypted (AES-256). The key is in a private file next to the ledger. Add a passphrase for more protection.",
+        Some(KeyMode::Passphrase) => {
+            "Encrypted with your passphrase (Argon2id + AES-256). You'll enter it each time Copperwick opens."
+        }
+        Some(KeyMode::Keychain) => {
+            "Encrypted (AES-256). The key is in your system keychain, so anyone signed in as you can open it. Add a passphrase for more protection."
+        }
+        Some(KeyMode::KeyFile) => {
+            "Encrypted (AES-256). The key is in a private file next to the ledger. Add a passphrase for more protection."
+        }
         None => "Encrypted (AES-256).",
     };
     let has = mode == Some(KeyMode::Passphrase);
-    section("set-security", "Security", c)
-        .child(w::body(desc, c))
-        .child(row().gap(10.0).child(
-            Button::new(if has { "Change passphrase" } else { "Add a passphrase" }).variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(|s: &mut App| {
-                if s.can_edit() {
-                    s.dialog = Some(Dialog::Passphrase(PassForm::default()));
-                }
-            }).build(k).key("set-passphrase"),
-        ).child(if has {
-            Button::new("Remove passphrase").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(|s: &mut App| {
-                if s.can_edit() {
-                    s.dialog = Some(Dialog::Passphrase(PassForm { remove: true, ..Default::default() }));
-                }
-            }).build(k).key("remove-passphrase")
-        } else {
-            el()
-        }))
+    section("set-security", "Security", c).child(w::body(desc, c)).child(
+        row()
+            .gap(10.0)
+            .child(
+                Button::new(if has { "Change passphrase" } else { "Add a passphrase" })
+                    .variant(ButtonVariant::Neutral)
+                    .control_size(ControlSize::Small)
+                    .on_press(|s: &mut App| {
+                        if s.can_edit() {
+                            s.dialog = Some(Dialog::Passphrase(PassForm::default()));
+                        }
+                    })
+                    .build(k)
+                    .key("set-passphrase"),
+            )
+            .child(if has {
+                Button::new("Remove passphrase")
+                    .variant(ButtonVariant::Ghost)
+                    .control_size(ControlSize::Small)
+                    .on_press(|s: &mut App| {
+                        if s.can_edit() {
+                            s.dialog = Some(Dialog::Passphrase(PassForm { remove: true, ..Default::default() }));
+                        }
+                    })
+                    .build(k)
+                    .key("remove-passphrase")
+            } else {
+                el()
+            }),
+    )
 }
 
 fn backups_section(s: &App, k: &Kit, c: &Colors) -> El {
@@ -198,12 +305,19 @@ fn backups_section(s: &App, k: &Kit, c: &Colors) -> El {
     for b in s.backups.iter().take(8) {
         let p = b.path.clone();
         sec = sec.child(w::ledger_line(
-            col().gap(2.0).child(text(b.taken.format("%b %-d, %Y at %H:%M").to_string()).font(ty::BODY).color(c.ink)).child(w::small(format!("{} · {:.1} MB", b.reason, b.bytes as f64 / 1e6), c)),
-            Button::new("Restore").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(move |s: &mut App| {
-                if s.can_edit() {
-                    s.dialog = Some(Dialog::Confirm(Confirm::Restore(p.clone())));
-                }
-            }).build(k),
+            col()
+                .gap(2.0)
+                .child(text(b.taken.format("%b %-d, %Y at %H:%M").to_string()).font(ty::BODY).color(c.ink))
+                .child(w::small(format!("{} · {:.1} MB", b.reason, b.bytes as f64 / 1e6), c)),
+            Button::new("Restore")
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Small)
+                .on_press(move |s: &mut App| {
+                    if s.can_edit() {
+                        s.dialog = Some(Dialog::Confirm(Confirm::Restore(p.clone())));
+                    }
+                })
+                .build(k),
             c,
         ));
     }
@@ -221,15 +335,28 @@ fn currency_section(s: &App, k: &Kit, c: &Colors) -> El {
         let cur2 = cur.clone();
         let today = s.today;
         sec = sec.child(w::ledger_line(
-            col().gap(2.0).child(text(cur.clone()).font(ty::BODY_MEDIUM).color(c.ink)).child(w::small(match &latest {
-                Some(r) => format!("1 {cur} = {:.4} {base} since {}", r.rate, r.date.format("%b %-d, %Y")),
-                None => "No rate yet: transactions in this currency are left out of totals.".into(),
-            }, c)),
-            Button::new("Set rate").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(move |s: &mut App| {
-                if s.can_edit() {
-                    s.dialog = Some(Dialog::Rate(RateForm { currency: cur2.clone(), date: TextEdit::new(today.format("%Y-%m-%d").to_string()), rate: TextEdit::new(""), error: None }));
-                }
-            }).build(k).key(format!("rate-{cur}")),
+            col().gap(2.0).child(text(cur.clone()).font(ty::BODY_MEDIUM).color(c.ink)).child(w::small(
+                match &latest {
+                    Some(r) => format!("1 {cur} = {:.4} {base} since {}", r.rate, r.date.format("%b %-d, %Y")),
+                    None => "No rate yet: transactions in this currency are left out of totals.".into(),
+                },
+                c,
+            )),
+            Button::new("Set rate")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Small)
+                .on_press(move |s: &mut App| {
+                    if s.can_edit() {
+                        s.dialog = Some(Dialog::Rate(RateForm {
+                            currency: cur2.clone(),
+                            date: TextEdit::new(today.format("%Y-%m-%d").to_string()),
+                            rate: TextEdit::new(""),
+                            error: None,
+                        }));
+                    }
+                })
+                .build(k)
+                .key(format!("rate-{cur}")),
             c,
         ));
     }
@@ -237,11 +364,14 @@ fn currency_section(s: &App, k: &Kit, c: &Colors) -> El {
 }
 
 pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
-    let appearance = SegmentedControl::new(&["System", "Light", "Dark"], Some(match s.settings.appearance {
-        Appearance::System => 0,
-        Appearance::Light => 1,
-        Appearance::Dark => 2,
-    }))
+    let appearance = SegmentedControl::new(
+        &["System", "Light", "Dark"],
+        Some(match s.settings.appearance {
+            Appearance::System => 0,
+            Appearance::Light => 1,
+            Appearance::Dark => 2,
+        }),
+    )
     .label("Appearance")
     .on_pick(|s: &mut App, i: usize, tx: &mut Tx| {
         s.settings.appearance = match i {
@@ -262,17 +392,24 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         .child(setting_row(
             "Notifications",
             "Bills due tomorrow, finished imports and the end of the trial.",
-            Switch::new(s.settings.notifications).label("Notifications").on_toggle(|s: &mut App| {
-                s.settings.notifications = !s.settings.notifications;
-                s.save_settings();
-            }).build(k),
+            Switch::new(s.settings.notifications)
+                .label("Notifications")
+                .on_toggle(|s: &mut App| {
+                    s.settings.notifications = !s.settings.notifications;
+                    s.save_settings();
+                })
+                .build(k),
             c,
         ));
     let update_status = match &s.update {
         UpdateState::Idle => "Not checked yet.".to_string(),
         UpdateState::Checking => "Checking…".into(),
         UpdateState::UpToDate => format!("You have the latest version ({}).", env!("CARGO_PKG_VERSION")),
-        UpdateState::Available(m) => format!("Copperwick {} is available{}.", m.version, if m.notes.is_empty() { String::new() } else { format!(": {}", m.notes) }),
+        UpdateState::Available(m) => format!(
+            "Copperwick {} is available{}.",
+            m.version,
+            if m.notes.is_empty() { String::new() } else { format!(": {}", m.notes) }
+        ),
         UpdateState::Failed(e) => format!("Couldn't check: {e}"),
     };
     let mut updates = section("set-updates", "Updates", c)
@@ -290,10 +427,21 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
             s.worker.send(Job::CheckUpdate { url: crate::boot::UPDATE_URL.into() });
         }).build(k).key("check-updates")));
     if let UpdateState::Available(m) = &s.update {
-        let url = if m.download_page.is_empty() { "https://nearbycoder.github.io/copperwick-site/download/".to_string() } else { m.download_page.clone() };
-        updates = updates.child(Button::new("Get the update").variant(ButtonVariant::Contrast).control_size(ControlSize::Small).on_press_tx(move |_: &mut App, tx: &mut Tx| {
-            let _ = tx.open_url(&url);
-        }).build(k).key("get-update"));
+        let url = if m.download_page.is_empty() {
+            "https://nearbycoder.github.io/copperwick-site/download/".to_string()
+        } else {
+            m.download_page.clone()
+        };
+        updates = updates.child(
+            Button::new("Get the update")
+                .variant(ButtonVariant::Contrast)
+                .control_size(ControlSize::Small)
+                .on_press_tx(move |_: &mut App, tx: &mut Tx| {
+                    let _ = tx.open_url(&url);
+                })
+                .build(k)
+                .key("get-update"),
+        );
     }
     let export = section("set-export", "Your data", c)
         .child(w::body("Export works any time, even after the trial. CSV opens in any spreadsheet; JSON holds everything, for moving to another app.", c))
@@ -320,7 +468,13 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
 
 fn rate_edit(s: &mut App, which: u8) -> &mut TextEdit {
     match &mut s.dialog {
-        Some(Dialog::Rate(f)) => if which == 0 { &mut f.date } else { &mut f.rate },
+        Some(Dialog::Rate(f)) => {
+            if which == 0 {
+                &mut f.date
+            } else {
+                &mut f.rate
+            }
+        }
         Some(Dialog::Passphrase(f)) => match which {
             2 => &mut f.current,
             3 => &mut f.new,
@@ -354,12 +508,36 @@ pub fn rate_form(_s: &App, f: &RateForm, k: &Kit, c: &Colors) -> El {
     let mut form = col()
         .w_full()
         .gap(12.0)
-        .child(Field::new().label("From").control(TextInput::new(&f.date).label("Date").width(None).on_edit(|s: &mut App| rate_edit(s, 0)).build(k)).build(k))
-        .child(Field::new().label("Rate").control(TextInput::new(&f.rate).label("Rate").placeholder("1.0800").width(None).on_edit(|s: &mut App| rate_edit(s, 1)).on_submit(|s: &mut App, _: &mut Tx| save_rate(s)).build(k).key("rate-value")).build(k));
+        .child(
+            Field::new()
+                .label("From")
+                .control(
+                    TextInput::new(&f.date).label("Date").width(None).on_edit(|s: &mut App| rate_edit(s, 0)).build(k),
+                )
+                .build(k),
+        )
+        .child(
+            Field::new()
+                .label("Rate")
+                .control(
+                    TextInput::new(&f.rate)
+                        .label("Rate")
+                        .placeholder("1.0800")
+                        .width(None)
+                        .on_edit(|s: &mut App| rate_edit(s, 1))
+                        .on_submit(|s: &mut App, _: &mut Tx| save_rate(s))
+                        .build(k)
+                        .key("rate-value"),
+                )
+                .build(k),
+        );
     if let Some(e) = error_line(&f.error, c) {
         form = form.child(e);
     }
-    form.child(buttons(vec![Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k), Button::new("Save").variant(ButtonVariant::Contrast).on_press(save_rate).build(k).key("rate-save")]))
+    form.child(buttons(vec![
+        Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k),
+        Button::new("Save").variant(ButtonVariant::Contrast).on_press(save_rate).build(k).key("rate-save"),
+    ]))
 }
 
 fn save_passphrase(s: &mut App) {
@@ -375,7 +553,12 @@ fn save_passphrase(s: &mut App) {
     if let Some(i) = &info
         && i.mode == KeyMode::Passphrase
     {
-        let ok = i.kdf.as_ref().and_then(|kdf| cw_core::DbKey::from_passphrase(&f.current.text, kdf).ok()).map(|k| Some(cw_core::keys::key_check(&k)) == i.check).unwrap_or(false);
+        let ok = i
+            .kdf
+            .as_ref()
+            .and_then(|kdf| cw_core::DbKey::from_passphrase(&f.current.text, kdf).ok())
+            .map(|k| Some(cw_core::keys::key_check(&k)) == i.check)
+            .unwrap_or(false);
         if !ok {
             return err(s, "The current passphrase isn't right.");
         }
@@ -403,21 +586,76 @@ pub fn passphrase_form(s: &App, f: &PassForm, k: &Kit, c: &Colors) -> El {
     let has = KeyInfo::read(&s.paths.keyinfo()).is_some_and(|i| i.mode == KeyMode::Passphrase);
     let mut form = col().w_full().gap(12.0);
     if has {
-        form = form.child(Field::new().label("Current passphrase").control(TextInput::new(&f.current).label("Current passphrase").secure().width(None).on_edit(|s: &mut App| rate_edit(s, 2)).build(k).key("pass-current")).build(k));
+        form = form.child(
+            Field::new()
+                .label("Current passphrase")
+                .control(
+                    TextInput::new(&f.current)
+                        .label("Current passphrase")
+                        .secure()
+                        .width(None)
+                        .on_edit(|s: &mut App| rate_edit(s, 2))
+                        .build(k)
+                        .key("pass-current"),
+                )
+                .build(k),
+        );
     }
     if f.remove {
-        form = form.child(w::body("Copperwick will keep the ledger encrypted with a random key stored in your system keychain instead.", c));
+        form = form.child(w::body(
+            "Copperwick will keep the ledger encrypted with a random key stored in your system keychain instead.",
+            c,
+        ));
     } else {
         form = form
-            .child(Field::new().label("New passphrase").control(TextInput::new(&f.new).label("New passphrase").secure().width(None).on_edit(|s: &mut App| rate_edit(s, 3)).build(k).key("pass-new")).build(k))
-            .child(Field::new().label("Confirm").control(TextInput::new(&f.confirm).label("Confirm passphrase").secure().width(None).on_edit(|s: &mut App| rate_edit(s, 4)).on_submit(|s: &mut App, _: &mut Tx| save_passphrase(s)).build(k).key("pass-confirm")).suffix("There's no way to recover a forgotten passphrase.").build(k));
+            .child(
+                Field::new()
+                    .label("New passphrase")
+                    .control(
+                        TextInput::new(&f.new)
+                            .label("New passphrase")
+                            .secure()
+                            .width(None)
+                            .on_edit(|s: &mut App| rate_edit(s, 3))
+                            .build(k)
+                            .key("pass-new"),
+                    )
+                    .build(k),
+            )
+            .child(
+                Field::new()
+                    .label("Confirm")
+                    .control(
+                        TextInput::new(&f.confirm)
+                            .label("Confirm passphrase")
+                            .secure()
+                            .width(None)
+                            .on_edit(|s: &mut App| rate_edit(s, 4))
+                            .on_submit(|s: &mut App, _: &mut Tx| save_passphrase(s))
+                            .build(k)
+                            .key("pass-confirm"),
+                    )
+                    .suffix("There's no way to recover a forgotten passphrase.")
+                    .build(k),
+            );
     }
     if let Some(e) = error_line(&f.error, c) {
         form = form.child(e);
     }
     form.child(buttons(vec![
         Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k),
-        Button::new(if f.busy { "Re-encrypting…" } else if f.remove { "Remove passphrase" } else { "Save passphrase" }).variant(ButtonVariant::Contrast).disabled(f.busy).on_press(save_passphrase).build(k).key("pass-save"),
+        Button::new(if f.busy {
+            "Re-encrypting…"
+        } else if f.remove {
+            "Remove passphrase"
+        } else {
+            "Save passphrase"
+        })
+        .variant(ButtonVariant::Contrast)
+        .disabled(f.busy)
+        .on_press(save_passphrase)
+        .build(k)
+        .key("pass-save"),
     ]))
 }
 

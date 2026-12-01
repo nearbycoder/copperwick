@@ -16,10 +16,10 @@ pub mod settings;
 pub mod transactions;
 pub mod widgets;
 
-use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
-use rune_kit::shell::{SidebarToggle, Sidebar, SidebarRow, SplitView, Toolbar};
-use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 use cw_license::Entitlement;
+use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
+use rune_kit::shell::{Sidebar, SidebarRow, SidebarToggle, SplitView, Toolbar};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 
 use crate::state::{App, Dialog, Phase, Screen, ToastKind};
 use crate::theme::{self, Colors, ty};
@@ -44,7 +44,15 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
 }
 
 fn splash(c: &Colors) -> El {
-    col().key("splash").w_full().h_full().center().gap(14.0).fill(c.paper).child(widgets::receipt_mark(c)).child(text("Copperwick").font(ty::DISPLAY).color(c.ink))
+    col()
+        .key("splash")
+        .w_full()
+        .h_full()
+        .center()
+        .gap(14.0)
+        .fill(c.paper)
+        .child(widgets::receipt_mark(c))
+        .child(text("Copperwick").font(ty::DISPLAY).color(c.ink))
 }
 
 fn nav_icon(sc: Screen) -> &'static rune::Icon {
@@ -65,7 +73,10 @@ fn nav_icon(sc: Screen) -> &'static rune::Icon {
 fn sidebar(s: &App, k: &Kit, c: &Colors) -> El {
     let mut sb = Sidebar::new().label("Navigation").row_gap(2.0).header_padding(0.0, 12.0).header(brand(c));
     for sc in Screen::NAV {
-        let mut r = SidebarRow::new(sc.title()).icon(nav_icon(sc)).selected(s.screen == sc).on_select(move |s: &mut App, _: &mut Tx| s.go(sc));
+        let mut r = SidebarRow::new(sc.title())
+            .icon(nav_icon(sc))
+            .selected(s.screen == sc)
+            .on_select(move |s: &mut App, _: &mut Tx| s.go(sc));
         if sc == Screen::Transactions && s.d.uncategorized > 0 {
             r = r.badge(s.d.uncategorized.to_string());
         }
@@ -131,7 +142,9 @@ fn widgets_circle(center: [f32; 2], r: f32) -> Vec<[f32; 2]> {
 fn license_row(s: &App, k: &Kit, c: &Colors) -> El {
     let (label, color) = match &s.ent {
         Entitlement::Licensed(_) => ("Licensed".to_string(), c.sage),
-        Entitlement::Trial { days_left, .. } => (format!("Trial · {days_left} day{} left", if *days_left == 1 { "" } else { "s" }), c.copper),
+        Entitlement::Trial { days_left, .. } => {
+            (format!("Trial · {days_left} day{} left", if *days_left == 1 { "" } else { "s" }), c.copper)
+        }
         Entitlement::Expired { .. } => ("Trial ended · read-only".to_string(), c.rose),
     };
     SidebarRow::new(label)
@@ -215,7 +228,13 @@ fn banners(s: &App, k: &Kit, c: &Colors) -> El {
         Entitlement::Trial { days_left, .. } if *days_left <= 3 => {
             col_ = col_.child(widgets::banner(
                 "banner-trial",
-                text(format!("{days_left} day{} left in your trial. Buy once and keep everything; no subscription.", if *days_left == 1 { "" } else { "s" })).font(ty::BODY).color(c.ink).wrap(),
+                text(format!(
+                    "{days_left} day{} left in your trial. Buy once and keep everything; no subscription.",
+                    if *days_left == 1 { "" } else { "s" }
+                ))
+                .font(ty::BODY)
+                .color(c.ink)
+                .wrap(),
                 Some(
                     Button::new("Buy")
                         .variant(ButtonVariant::Contrast)
@@ -264,15 +283,30 @@ fn shell(s: &App, cx: &mut Cx<App>, k: &Kit, c: &Colors, layer: &mut Vec<El>) ->
     };
     // Transactions brings its own scrolling table; everything else scrolls as a page.
     let page = if s.screen == Screen::Transactions {
-        col().key("page").w_full().h_full().min_h(0.0).px(24.0).pt(8.0).pb(16.0).gap(12.0).child(banners(s, k, c)).child(content.grow(1.0).min_h(0.0))
-    } else {
         col()
-            .key("page-scroll")
+            .key("page")
             .w_full()
             .h_full()
             .min_h(0.0)
-            .scroll(ScrollSpec::default())
-            .child(col().key("page").w_full().max_w(1180.0).px(28.0).pt(8.0).pb(36.0).gap(16.0).child(banners(s, k, c)).child(content))
+            .px(24.0)
+            .pt(8.0)
+            .pb(16.0)
+            .gap(12.0)
+            .child(banners(s, k, c))
+            .child(content.grow(1.0).min_h(0.0))
+    } else {
+        col().key("page-scroll").w_full().h_full().min_h(0.0).scroll(ScrollSpec::default()).child(
+            col()
+                .key("page")
+                .w_full()
+                .max_w(1180.0)
+                .px(28.0)
+                .pt(8.0)
+                .pb(36.0)
+                .gap(16.0)
+                .child(banners(s, k, c))
+                .child(content),
+        )
     };
     let main = col().key("main").w_full().h_full().min_h(0.0).fill(c.paper).child(page);
     SplitView::new(main)
@@ -291,7 +325,12 @@ fn toasts(s: &App, k: &Kit, c: &Colors) -> Option<El> {
     if s.toasts.is_empty() {
         return None;
     }
-    let mut stack = col().key("toasts").gap(8.0).items_end().pin(None, None, Some(20.0), Some(20.0)).live_region(rune::LiveRegion::Polite);
+    let mut stack = col()
+        .key("toasts")
+        .gap(8.0)
+        .items_end()
+        .pin(None, None, Some(20.0), Some(20.0))
+        .live_region(rune::LiveRegion::Polite);
     for t in &s.toasts {
         let (accent, bg) = match t.kind {
             ToastKind::Info => (c.blue, c.card),

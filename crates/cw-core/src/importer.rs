@@ -121,8 +121,15 @@ pub fn map_bank_category(book: &Book, hint: &str) -> Option<Id> {
 }
 
 /// Build the plan for importing `parsed` into `account_id`.
-pub fn plan(book: &Book, categorizer: &Categorizer, parsed: &ParsedFile, account_id: Id, file_name: &str) -> ImportPlan {
-    let existing: Vec<LedgerTxn> = book.txns.iter().filter(|t| t.account_id == account_id).map(|t| ledger_txn(book, t)).collect();
+pub fn plan(
+    book: &Book,
+    categorizer: &Categorizer,
+    parsed: &ParsedFile,
+    account_id: Id,
+    file_name: &str,
+) -> ImportPlan {
+    let existing: Vec<LedgerTxn> =
+        book.txns.iter().filter(|t| t.account_id == account_id).map(|t| ledger_txn(book, t)).collect();
     let dups = cw_import::find_duplicates(account_id, &existing, &parsed.txns);
     let currency = book.account_currency(account_id).to_string();
 
@@ -243,7 +250,12 @@ pub fn plan(book: &Book, categorizer: &Categorizer, parsed: &ParsedFile, account
             _ => continue,
         };
         let row = (-new_side - 1) as usize;
-        transfers.push(PlannedTransfer { row, other_id: other, confidence: p.confidence, include: p.confidence >= 0.6 });
+        transfers.push(PlannedTransfer {
+            row,
+            other_id: other,
+            confidence: p.confidence,
+            include: p.confidence >= 0.6,
+        });
     }
 
     let balance_check = parsed.account.balance.map(|(stated, on)| {
@@ -292,13 +304,15 @@ impl ImportPlan {
             let payee_id = if r.payee.trim().is_empty() {
                 None
             } else {
-                book.payee_named(&r.payee).or_else(|| new_payees.iter().find(|p| p.name.eq_ignore_ascii_case(r.payee.trim())).map(|p| p.id)).or_else(|| {
-                    let p = Payee { id: next_payee, name: r.payee.trim().to_string() };
-                    next_payee += 1;
-                    new_payees.push(p.clone());
-                    cs.push(Change::Payee(p.clone()));
-                    Some(p.id)
-                })
+                book.payee_named(&r.payee)
+                    .or_else(|| new_payees.iter().find(|p| p.name.eq_ignore_ascii_case(r.payee.trim())).map(|p| p.id))
+                    .or_else(|| {
+                        let p = Payee { id: next_payee, name: r.payee.trim().to_string() };
+                        next_payee += 1;
+                        new_payees.push(p.clone());
+                        cs.push(Change::Payee(p.clone()));
+                        Some(p.id)
+                    })
             };
             let splits = r
                 .raw

@@ -5,11 +5,8 @@ use chrono::NaiveDate;
 use crate::amounts::parse_amount;
 use crate::dates::parse_date;
 use crate::delimited::{Record, split};
-use crate::text::{collapse_ws, currency_static, digits_for, fold_key, mask_account};
-use crate::{
-    AccountHint, CsvLayout, FileFormat, ImportError, ImportWarning, ParsedFile, RawTxn,
-    SignConvention,
-};
+use crate::text::{collapse_ws, currency_static, digits_for, fold_key, mask_account, mask_name};
+use crate::{AccountHint, CsvLayout, FileFormat, ImportError, ImportWarning, ParsedFile, RawTxn, SignConvention};
 
 /// Most per-line warnings kept; the rest are summarised in one line.
 const MAX_WARNINGS: usize = 200;
@@ -32,28 +29,19 @@ fn text(rec: &Record, col: Option<usize>) -> Option<String> {
 }
 
 /// Convert one data row. `file_currency` applies when the row has no currency column.
-pub(crate) fn convert_row(
-    rec: &Record,
-    layout: &CsvLayout,
-    file_currency: Option<&str>,
-) -> RowOutcome {
+pub(crate) fn convert_row(rec: &Record, layout: &CsvLayout, file_currency: Option<&str>) -> RowOutcome {
     if rec.is_blank() {
         return RowOutcome::Blank;
     }
     let m = &layout.mapping;
     let date_cell = cell(rec, m.date);
-    let date = parse_date(date_cell, &layout.date_format).or_else(|| {
-        m.alt_date
-            .and_then(|c| parse_date(rec.get(c), &layout.date_format))
-    });
+    let date = parse_date(date_cell, &layout.date_format)
+        .or_else(|| m.alt_date.and_then(|c| parse_date(rec.get(c), &layout.date_format)));
     let Some(date) = date else {
         return RowOutcome::Skip(if date_cell.is_empty() {
             "Skipped a line with no date.".to_string()
         } else {
-            format!(
-                "Skipped a line: the date \u{201c}{}\u{201d} couldn't be read.",
-                short(date_cell)
-            )
+            format!("Skipped a line: the date \u{201c}{}\u{201d} couldn't be read.", short(date_cell))
         });
     };
     let row_currency = currency_static(cell(rec, m.currency));
@@ -66,10 +54,7 @@ pub(crate) fn convert_row(
     let mut payee = text(rec, m.payee);
     let mut memo = text(rec, m.memo);
     if payee.is_none() {
-        payee = memo
-            .take()
-            .or_else(|| text(rec, m.kind))
-            .or_else(|| text(rec, m.category));
+        payee = memo.take().or_else(|| text(rec, m.kind)).or_else(|| text(rec, m.category));
     }
     let payee = payee.unwrap_or_else(|| "(no description)".to_string());
     if memo.as_deref() == Some(payee.as_str()) {
@@ -114,20 +99,14 @@ fn row_amount(rec: &Record, layout: &CsvLayout, digits: u32) -> Result<i64, Stri
         }
         parse_amount(raw, layout.decimal, digits)
             .map(Some)
-            .ok_or_else(|| {
-                format!(
-                    "Skipped a line: the amount \u{201c}{}\u{201d} isn't a number.",
-                    short(raw)
-                )
-            })
+            .ok_or_else(|| format!("Skipped a line: the amount \u{201c}{}\u{201d} isn't a number.", short(raw)))
     };
     let missing = || "Skipped a line with no amount.".to_string();
     match &layout.sign {
         SignConvention::Standard | SignConvention::Inverted => {
             let a = parse(cell(rec, m.amount))?.ok_or_else(missing)?;
             let inverted = layout.sign == SignConvention::Inverted;
-            Ok(a.marked_value()
-                .unwrap_or(if inverted { -a.minor } else { a.minor }))
+            Ok(a.marked_value().unwrap_or(if inverted { -a.minor } else { a.minor }))
         }
         SignConvention::DebitCreditColumns => {
             let debit = parse(cell(rec, m.debit))?;
@@ -150,20 +129,12 @@ fn row_amount(rec: &Record, layout: &CsvLayout, digits: u32) -> Result<i64, Stri
             }
             let kind = cell(rec, m.kind);
             let folded = fold_key(kind);
-            let key = if folded.is_empty() {
-                kind.to_string()
-            } else {
-                folded
-            };
+            let key = if folded.is_empty() { kind.to_string() } else { folded };
             let is_debit = debit_values.iter().any(|d| {
                 let d = d.trim();
                 d.eq_ignore_ascii_case(kind) || fold_key(d) == key && !key.is_empty()
             });
-            Ok(if is_debit {
-                -a.minor.abs()
-            } else {
-                a.minor.abs()
-            })
+            Ok(if is_debit { -a.minor.abs() } else { a.minor.abs() })
         }
     }
 }
@@ -197,11 +168,7 @@ pub(crate) fn check_mapping(layout: &CsvLayout) -> Result<(), ImportError> {
     Ok(())
 }
 
-pub(crate) fn parse(
-    text: &str,
-    layout: &CsvLayout,
-    file_name_hint: Option<&str>,
-) -> Result<ParsedFile, ImportError> {
+pub(crate) fn parse(text: &str, layout: &CsvLayout, file_name_hint: Option<&str>) -> Result<ParsedFile, ImportError> {
     check_mapping(layout)?;
     let records = split(text, layout.delimiter, usize::MAX);
     let (start, end) = data_range(&records, layout);
@@ -215,10 +182,7 @@ pub(crate) fn parse(
             RowOutcome::Blank => {}
             RowOutcome::Skip(message) => {
                 if warnings.len() < MAX_WARNINGS {
-                    warnings.push(ImportWarning {
-                        line: rec.line,
-                        message,
-                    });
+                    warnings.push(ImportWarning { line: rec.line, message });
                 } else {
                     skipped_beyond_cap += 1;
                 }
@@ -226,18 +190,12 @@ pub(crate) fn parse(
         }
     }
     if skipped_beyond_cap > 0 {
-        warnings.push(ImportWarning {
-            line: 0,
-            message: format!("{skipped_beyond_cap} more lines were skipped."),
-        });
+        warnings.push(ImportWarning { line: 0, message: format!("{skipped_beyond_cap} more lines were skipped.") });
     }
     if txns.is_empty() {
         return Err(ImportError::NoTransactions);
     }
-    let mut account = account_hint(
-        &records[..layout.skip_rows.min(records.len())],
-        file_name_hint,
-    );
+    let mut account = account_hint(&records[..layout.skip_rows.min(records.len())], file_name_hint);
     if account.currency.is_none() {
         account.currency = layout.currency.clone().or_else(|| single_currency(&txns));
     }
@@ -253,9 +211,7 @@ pub(crate) fn parse(
 
 fn single_currency(txns: &[RawTxn]) -> Option<String> {
     let first = txns.first()?.currency.clone()?;
-    txns.iter()
-        .all(|t| t.currency.as_deref() == Some(first.as_str()))
-        .then_some(first)
+    txns.iter().all(|t| t.currency.as_deref() == Some(first.as_str())).then_some(first)
 }
 
 /// The running balance on the latest date (for newest-first files, the first such row).
@@ -337,6 +293,54 @@ const NUMBER_WORDS: &[&str] = &[
     "no",
 ];
 
+/// Preamble labels whose value is the account's name ("Account Name:,Everyday Checking").
+const NAME_LABELS: &[&str] = &[
+    "account name",
+    "account nickname",
+    "account description",
+    "account title",
+    "account",
+    "nickname",
+    "kontoname",
+    "kontobezeichnung",
+    "konto",
+    "nom du compte",
+    "intitule du compte",
+    "compte",
+    "nombre de la cuenta",
+    "nombre cuenta",
+    "cuenta",
+    "rekeningnaam",
+    "naam rekening",
+    "rekening",
+    "nome conto",
+    "conto",
+    "nome da conta",
+    "conta",
+];
+
+/// `label: value` from a preamble line, either as separate cells or one cell with a colon.
+fn label_value(rec: &Record) -> Option<(String, String)> {
+    let cells: Vec<&str> = rec.fields.iter().map(|f| f.trim()).filter(|f| !f.is_empty()).collect();
+    match cells.as_slice() {
+        [] => None,
+        [one] => one.split_once(':').map(|(l, v)| (l.to_string(), v.trim().to_string())),
+        [label, rest @ ..] => Some((label.to_string(), rest.join(" "))),
+    }
+}
+
+/// The account's name from a labelled preamble line, if it reads like a name rather than a number.
+fn name_in(rec: &Record) -> Option<String> {
+    let (label, value) = label_value(rec)?;
+    if !NAME_LABELS.contains(&fold_key(&label).as_str()) {
+        return None;
+    }
+    let value = collapse_ws(&value);
+    // A name has a real word in it; "000123456789" or an IBAN doesn't.
+    let wordy = value.split_whitespace().any(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 3);
+    (wordy && value.chars().count() <= 60).then(|| mask_name(&value))
+}
+
 /// What the preamble lines (and file name) say about the account.
 pub(crate) fn account_hint(preamble: &[Record], file_name: Option<&str>) -> AccountHint {
     let mut hint = AccountHint::default();
@@ -346,12 +350,11 @@ pub(crate) fn account_hint(preamble: &[Record], file_name: Option<&str>) -> Acco
         let folded = fold_key(&line);
         all_text.push(' ');
         all_text.push_str(&folded);
-        if hint.number_masked.is_none()
-            && NUMBER_WORDS
-                .iter()
-                .any(|w| crate::text::contains_words(&folded, w))
-        {
+        if hint.number_masked.is_none() && NUMBER_WORDS.iter().any(|w| crate::text::contains_words(&folded, w)) {
             hint.number_masked = number_in(&line).and_then(|n| mask_account(&n));
+        }
+        if hint.name.is_none() {
+            hint.name = name_in(rec);
         }
         if hint.currency.is_none()
             && (folded.contains("currency")
@@ -360,17 +363,11 @@ pub(crate) fn account_hint(preamble: &[Record], file_name: Option<&str>) -> Acco
                 || folded.contains("moneda")
                 || folded.contains("divisa"))
         {
-            hint.currency = line
-                .split(|c: char| !c.is_ascii_alphabetic())
-                .find_map(currency_static)
-                .map(str::to_string);
+            hint.currency =
+                line.split(|c: char| !c.is_ascii_alphabetic()).find_map(currency_static).map(str::to_string);
         }
     }
-    let has = |words: &[&str]| {
-        words
-            .iter()
-            .any(|w| crate::text::contains_words(&all_text, w))
-    };
+    let has = |words: &[&str]| words.iter().any(|w| crate::text::contains_words(&all_text, w));
     hint.kind = if has(CARD_WORDS) {
         Some("credit".into())
     } else if has(SAVINGS_WORDS) {
@@ -395,13 +392,9 @@ fn number_in(line: &str) -> Option<String> {
         current.clear();
         *digits = 0;
     };
-    for token in
-        line.split(|c: char| c.is_whitespace() || matches!(c, ':' | ',' | ';' | '(' | ')' | '"'))
-    {
+    for token in line.split(|c: char| c.is_whitespace() || matches!(c, ':' | ',' | ';' | '(' | ')' | '"')) {
         let numberish = !token.is_empty()
-            && token
-                .chars()
-                .all(|c| c.is_ascii_digit() || matches!(c, '-' | '*' | '•' | 'x' | 'X' | '#'))
+            && token.chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | '*' | '•' | 'x' | 'X' | '#'))
             || (token.len() >= 4
                 && token.chars().take(2).all(|c| c.is_ascii_uppercase())
                 && token.chars().skip(2).all(|c| c.is_ascii_digit()));
@@ -422,23 +415,30 @@ mod tests {
 
     #[test]
     fn preamble_numbers_are_masked() {
-        let recs = split(
-            "Account Name:,Everyday Checking\nAccount Number:,000123456789\nCurrency:,USD\n",
-            b',',
-            usize::MAX,
-        );
+        let recs =
+            split("Account Name:,Everyday Checking\nAccount Number:,000123456789\nCurrency:,USD\n", b',', usize::MAX);
         let hint = account_hint(&recs, None);
         assert_eq!(hint.number_masked.as_deref(), Some("••••6789"));
         assert_eq!(hint.kind.as_deref(), Some("checking"));
         assert_eq!(hint.currency.as_deref(), Some("USD"));
+        assert_eq!(hint.name.as_deref(), Some("Everyday Checking"));
         let recs = split("IBAN: DE00 0000 0000 0012 3456 78\n", b';', usize::MAX);
-        assert_eq!(
-            account_hint(&recs, None).number_masked.as_deref(),
-            Some("••••5678")
-        );
+        assert_eq!(account_hint(&recs, None).number_masked.as_deref(), Some("••••5678"));
         let recs = split("Card: XXXX-XXXX-XXXX-4821\n", b';', usize::MAX);
         let hint = account_hint(&recs, Some("statement.csv"));
         assert_eq!(hint.number_masked.as_deref(), Some("••••4821"));
         assert_eq!(hint.kind.as_deref(), Some("credit"));
+        assert_eq!(hint.name, None, "a card number is not a name");
+    }
+
+    #[test]
+    fn preamble_names_are_read_and_numbers_are_not_names() {
+        let name = |text: &str, delim: u8| account_hint(&split(text, delim, usize::MAX), None).name;
+        assert_eq!(name("Account Name:,Everyday Checking\n", b','), Some("Everyday Checking".into()));
+        assert_eq!(name("Kontoname: Girokonto Plus\n", b';'), Some("Girokonto Plus".into()));
+        assert_eq!(name("Account:,000123456789\n", b','), None);
+        assert_eq!(name("Konto;DE00 0000 0000 0012 3456 78\n", b';'), None);
+        assert_eq!(name("Account:,Rewards Visa 4111111111111111\n", b','), Some("Rewards Visa ••••1111".into()));
+        assert_eq!(name("Statement Period:,10/01/2026 - 10/31/2026\n", b','), None);
     }
 }

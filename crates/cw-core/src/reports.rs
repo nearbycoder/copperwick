@@ -273,7 +273,14 @@ pub fn trends(book: &Book, month: Month, window: i32) -> Vec<Trend> {
     for c in &before {
         if !seen.contains(&c.category_id) {
             let a = c.amount / window as i64;
-            out.push(Trend { category_id: c.category_id, name: c.name.clone(), this_month: 0, average: a, change: -a, change_pct: -100.0 });
+            out.push(Trend {
+                category_id: c.category_id,
+                name: c.name.clone(),
+                this_month: 0,
+                average: a,
+                change: -a,
+                change_pct: -100.0,
+            });
         }
     }
     out.sort_by(|a, b| b.change.abs().cmp(&a.change.abs()));

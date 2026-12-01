@@ -12,7 +12,10 @@ use std::process::ExitCode;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use cw_license::{LicensePayload, PRODUCT, UpdateArtifact, UpdateManifest, decode_signing_seed, sign_license, sign_manifest, verify_license};
+use cw_license::{
+    LicensePayload, PRODUCT, UpdateArtifact, UpdateManifest, decode_signing_seed, sign_license, sign_manifest,
+    verify_license,
+};
 use ed25519_dalek::SigningKey;
 use sha2::{Digest, Sha256};
 

@@ -36,18 +36,10 @@ pub(crate) struct ColumnStats {
 
 impl ColumnStats {
     fn ratio(&self, n: usize) -> f32 {
-        if self.non_empty == 0 {
-            0.0
-        } else {
-            n as f32 / self.non_empty as f32
-        }
+        if self.non_empty == 0 { 0.0 } else { n as f32 / self.non_empty as f32 }
     }
     pub fn fill(&self) -> f32 {
-        if self.rows == 0 {
-            0.0
-        } else {
-            self.non_empty as f32 / self.rows as f32
-        }
+        if self.rows == 0 { 0.0 } else { self.non_empty as f32 / self.rows as f32 }
     }
     pub fn date_ratio(&self) -> f32 {
         self.ratio(self.dates)
@@ -88,10 +80,7 @@ impl ColumnStats {
 
 /// Statistics for column `col` over `rows`.
 pub(crate) fn analyze(rows: &[&Record], col: usize) -> ColumnStats {
-    let mut s = ColumnStats {
-        rows: rows.len(),
-        ..ColumnStats::default()
-    };
+    let mut s = ColumnStats { rows: rows.len(), ..ColumnStats::default() };
     let mut seen: HashSet<&str> = HashSet::new();
     for rec in rows {
         let cell = rec.get(col).trim();
@@ -118,8 +107,7 @@ pub(crate) fn analyze(rows: &[&Record], col: usize) -> ColumnStats {
             s.dates += 1;
             continue;
         }
-        let parsed = parse_amount(cell, DecimalStyle::Dot, 2)
-            .or_else(|| parse_amount(cell, DecimalStyle::Comma, 2));
+        let parsed = parse_amount(cell, DecimalStyle::Dot, 2).or_else(|| parse_amount(cell, DecimalStyle::Comma, 2));
         if let Some(a) = parsed {
             s.amounts += 1;
             match a.marker {
@@ -148,19 +136,14 @@ fn has_decimal_part(cell: &str) -> bool {
     let head = &cell[..=end];
     let tail_digits = head.chars().rev().take_while(char::is_ascii_digit).count();
     let sep_pos = head.len() - tail_digits;
-    (1..=2).contains(&tail_digits)
-        && sep_pos > 0
-        && matches!(head.as_bytes()[sep_pos - 1], b'.' | b',')
+    (1..=2).contains(&tail_digits) && sep_pos > 0 && matches!(head.as_bytes()[sep_pos - 1], b'.' | b',')
 }
 
 /// How well column `bal` behaves as a running balance of `amounts` (already signed as the file
 /// writes them). Returns `(sign, share)`: `sign` is +1 when balances move with the amounts and −1
 /// when against them; `share` is the fraction of consecutive row pairs that agree. Handles both
 /// oldest-first and newest-first files.
-pub(crate) fn running_balance(
-    amounts: &[Option<i64>],
-    balances: &[Option<i64>],
-) -> Option<(i64, f32)> {
+pub(crate) fn running_balance(amounts: &[Option<i64>], balances: &[Option<i64>]) -> Option<(i64, f32)> {
     let n = amounts.len().min(balances.len());
     let mut best: Option<(i64, f32)> = None;
     for sign in [1i64, -1] {
@@ -222,10 +205,7 @@ mod tests {
     fn running_balance_both_orders() {
         let amounts = [Some(-350), Some(120_000), Some(-80_000)];
         let asc = [Some(10_000), Some(130_000), Some(50_000)];
-        assert_eq!(
-            running_balance(&amounts, &[Some(10_350 - 350), asc[1], asc[2]]).map(|r| r.0),
-            Some(1)
-        );
+        assert_eq!(running_balance(&amounts, &[Some(10_350 - 350), asc[1], asc[2]]).map(|r| r.0), Some(1));
         // Newest first: balance[i-1] = balance[i] + amount[i-1].
         let amounts_desc = [Some(-80_000), Some(120_000), Some(-350)];
         let desc = [Some(50_000), Some(130_000), Some(10_000)];

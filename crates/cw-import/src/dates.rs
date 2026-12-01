@@ -25,23 +25,20 @@ enum Tok {
 
 fn month_from_word(w: &str) -> Option<u32> {
     Some(match w {
-        "jan" | "january" | "januar" | "janner" | "janvier" | "janv" | "enero" | "ene"
-        | "januari" | "janeiro" | "gennaio" | "gen" => 1,
-        "feb" | "february" | "februar" | "fevrier" | "fevr" | "fev" | "febrero" | "februari"
-        | "fevereiro" | "febbraio" => 2,
+        "jan" | "january" | "januar" | "janner" | "janvier" | "janv" | "enero" | "ene" | "januari" | "janeiro"
+        | "gennaio" | "gen" => 1,
+        "feb" | "february" | "februar" | "fevrier" | "fevr" | "fev" | "febrero" | "februari" | "fevereiro"
+        | "febbraio" => 2,
         "mar" | "march" | "marz" | "mrz" | "mars" | "marzo" | "maart" | "mrt" | "marco" => 3,
         "apr" | "april" | "avril" | "avr" | "abril" | "abr" | "aprile" => 4,
         "may" | "mai" | "mayo" | "mei" | "maio" | "maggio" | "mag" => 5,
         "jun" | "june" | "juni" | "juin" | "junio" | "junho" | "giugno" | "giu" => 6,
         "jul" | "july" | "juli" | "juillet" | "juil" | "julio" | "julho" | "luglio" | "lug" => 7,
         "aug" | "august" | "aout" | "agosto" | "ago" | "augustus" => 8,
-        "sep" | "sept" | "september" | "septembre" | "septiembre" | "setiembre" | "set"
-        | "setembro" | "settembre" => 9,
-        "oct" | "october" | "okt" | "oktober" | "octobre" | "octubre" | "out" | "outubro"
-        | "ottobre" | "ott" => 10,
+        "sep" | "sept" | "september" | "septembre" | "septiembre" | "setiembre" | "set" | "setembro" | "settembre" => 9,
+        "oct" | "october" | "okt" | "oktober" | "octobre" | "octubre" | "out" | "outubro" | "ottobre" | "ott" => 10,
         "nov" | "november" | "novembre" | "noviembre" | "novembro" => 11,
-        "dec" | "december" | "dez" | "dezember" | "decembre" | "diciembre" | "dic" | "dezembro"
-        | "dicembre" => 12,
+        "dec" | "december" | "dez" | "dezember" | "decembre" | "diciembre" | "dic" | "dezembro" | "dicembre" => 12,
         _ => return None,
     })
 }
@@ -167,34 +164,13 @@ pub(crate) fn shape(s: &str) -> Option<Shape> {
         return None;
     }
     let toks = tokenize(s)?;
-    let months: Vec<u32> = toks
-        .iter()
-        .filter_map(|t| {
-            if let Tok::Month(m) = t {
-                Some(*m)
-            } else {
-                None
-            }
-        })
-        .collect();
-    let nums: Vec<(u32, usize)> = toks
-        .iter()
-        .filter_map(|t| {
-            if let Tok::Num(v, l) = t {
-                Some((*v, *l))
-            } else {
-                None
-            }
-        })
-        .collect();
+    let months: Vec<u32> = toks.iter().filter_map(|t| if let Tok::Month(m) = t { Some(*m) } else { None }).collect();
+    let nums: Vec<(u32, usize)> =
+        toks.iter().filter_map(|t| if let Tok::Num(v, l) = t { Some((*v, *l)) } else { None }).collect();
     let shape = match (months.as_slice(), nums.as_slice()) {
         ([m], [a, b]) => {
             // `Oct 5, 2026`, `05-Oct-26`, `2026-Oct-05`.
-            let (day, year) = if a.1 == 4 {
-                (b.0, expand_year(a.0, a.1)?)
-            } else {
-                (a.0, expand_year(b.0, b.1)?)
-            };
+            let (day, year) = if a.1 == 4 { (b.0, expand_year(a.0, a.1)?) } else { (a.0, expand_year(b.0, b.1)?) };
             Shape::Named(year, *m, day)
         }
         ([], [a, b, c]) => {
@@ -284,50 +260,27 @@ pub(crate) fn infer_format<'a>(
         return None;
     }
     if ymd >= named && ymd >= amb {
-        return Some(DateInference {
-            format: DateFormat::YearMonthDay,
-            confident: true,
-            note: None,
-        });
+        return Some(DateInference { format: DateFormat::YearMonthDay, confident: true, note: None });
     }
     if named >= amb {
-        return Some(DateInference {
-            format: DateFormat::Named,
-            confident: true,
-            note: None,
-        });
+        return Some(DateInference { format: DateFormat::Named, confident: true, note: None });
     }
-    let day_first_only = ambiguous
-        .iter()
-        .filter(|(a, b, _)| *a > 12 && *b <= 12)
-        .count();
-    let month_first_only = ambiguous
-        .iter()
-        .filter(|(a, b, _)| *b > 12 && *a <= 12)
-        .count();
-    let dmy = DateInference {
-        format: DateFormat::DayMonthYear,
-        confident: true,
-        note: None,
-    };
-    let mdy = DateInference {
-        format: DateFormat::MonthDayYear,
-        confident: true,
-        note: None,
-    };
+    let day_first_only = ambiguous.iter().filter(|(a, b, _)| *a > 12 && *b <= 12).count();
+    let month_first_only = ambiguous.iter().filter(|(a, b, _)| *b > 12 && *a <= 12).count();
+    let dmy = DateInference { format: DateFormat::DayMonthYear, confident: true, note: None };
+    let mdy = DateInference { format: DateFormat::MonthDayYear, confident: true, note: None };
     match (day_first_only > 0, month_first_only > 0) {
         (true, false) => return Some(dmy),
         (false, true) => return Some(mdy),
         (true, true) => {
-            let format = if day_first_only >= month_first_only {
-                DateFormat::DayMonthYear
-            } else {
-                DateFormat::MonthDayYear
-            };
+            let format =
+                if day_first_only >= month_first_only { DateFormat::DayMonthYear } else { DateFormat::MonthDayYear };
             return Some(DateInference {
                 format,
                 confident: false,
-                note: Some("Some dates only make sense as day/month and others as month/day. Check the date format.".into()),
+                note: Some(
+                    "Some dates only make sense as day/month and others as month/day. Check the date format.".into(),
+                ),
             });
         }
         (false, false) => {}
@@ -337,18 +290,13 @@ pub(crate) fn infer_format<'a>(
     let jumps = |day_first: bool| -> i64 {
         let dates: Vec<NaiveDate> = ambiguous
             .iter()
-            .filter_map(|&(a, b, y)| {
-                if day_first {
-                    NaiveDate::from_ymd_opt(y, b, a)
-                } else {
-                    NaiveDate::from_ymd_opt(y, a, b)
-                }
-            })
+            .filter_map(
+                |&(a, b, y)| {
+                    if day_first { NaiveDate::from_ymd_opt(y, b, a) } else { NaiveDate::from_ymd_opt(y, a, b) }
+                },
+            )
             .collect();
-        dates
-            .windows(2)
-            .map(|w| (w[1] - w[0]).num_days().abs())
-            .sum()
+        dates.windows(2).map(|w| (w[1] - w[0]).num_days().abs()).sum()
     };
     let day_first = if amb >= 3 {
         let (d, m) = (jumps(true), jumps(false));
@@ -386,70 +334,25 @@ mod tests {
 
     #[test]
     fn iso_and_compact() {
-        for s in [
-            "2026-10-05",
-            "2026/10/05",
-            "20261005",
-            "2026.10.05",
-            "2026-10-05T14:23:01Z",
-            "2026-10-05 14:23:01",
-        ] {
-            assert_eq!(
-                parse_date(s, &DateFormat::YearMonthDay),
-                d(2026, 10, 5),
-                "{s}"
-            );
-            assert_eq!(
-                parse_date(s, &DateFormat::MonthDayYear),
-                d(2026, 10, 5),
-                "{s}"
-            );
+        for s in ["2026-10-05", "2026/10/05", "20261005", "2026.10.05", "2026-10-05T14:23:01Z", "2026-10-05 14:23:01"] {
+            assert_eq!(parse_date(s, &DateFormat::YearMonthDay), d(2026, 10, 5), "{s}");
+            assert_eq!(parse_date(s, &DateFormat::MonthDayYear), d(2026, 10, 5), "{s}");
         }
-        assert_eq!(
-            parse_date("2026-10-05 9:05", &DateFormat::YearMonthDay),
-            d(2026, 10, 5)
-        );
+        assert_eq!(parse_date("2026-10-05 9:05", &DateFormat::YearMonthDay), d(2026, 10, 5));
         assert_eq!(parse_date("2026-02-30", &DateFormat::YearMonthDay), None);
     }
 
     #[test]
     fn numeric_orders() {
-        assert_eq!(
-            parse_date("10/05/2026", &DateFormat::MonthDayYear),
-            d(2026, 10, 5)
-        );
-        assert_eq!(
-            parse_date("10/5/26", &DateFormat::MonthDayYear),
-            d(2026, 10, 5)
-        );
-        assert_eq!(
-            parse_date("10-05-26", &DateFormat::MonthDayYear),
-            d(2026, 10, 5)
-        );
-        assert_eq!(
-            parse_date("05/10/2026", &DateFormat::DayMonthYear),
-            d(2026, 10, 5)
-        );
-        assert_eq!(
-            parse_date("05.10.2026", &DateFormat::DayMonthYear),
-            d(2026, 10, 5)
-        );
-        assert_eq!(
-            parse_date("5-10-26", &DateFormat::DayMonthYear),
-            d(2026, 10, 5)
-        );
-        assert_eq!(
-            parse_date("5.10.99", &DateFormat::DayMonthYear),
-            d(1999, 10, 5)
-        );
-        assert_eq!(
-            parse_date("10/05/2026 2:23 PM", &DateFormat::MonthDayYear),
-            d(2026, 10, 5)
-        );
-        assert_eq!(
-            parse_date("05.10.2026 14:23", &DateFormat::DayMonthYear),
-            d(2026, 10, 5)
-        );
+        assert_eq!(parse_date("10/05/2026", &DateFormat::MonthDayYear), d(2026, 10, 5));
+        assert_eq!(parse_date("10/5/26", &DateFormat::MonthDayYear), d(2026, 10, 5));
+        assert_eq!(parse_date("10-05-26", &DateFormat::MonthDayYear), d(2026, 10, 5));
+        assert_eq!(parse_date("05/10/2026", &DateFormat::DayMonthYear), d(2026, 10, 5));
+        assert_eq!(parse_date("05.10.2026", &DateFormat::DayMonthYear), d(2026, 10, 5));
+        assert_eq!(parse_date("5-10-26", &DateFormat::DayMonthYear), d(2026, 10, 5));
+        assert_eq!(parse_date("5.10.99", &DateFormat::DayMonthYear), d(1999, 10, 5));
+        assert_eq!(parse_date("10/05/2026 2:23 PM", &DateFormat::MonthDayYear), d(2026, 10, 5));
+        assert_eq!(parse_date("05.10.2026 14:23", &DateFormat::DayMonthYear), d(2026, 10, 5));
         assert_eq!(parse_date("13/13/2026", &DateFormat::DayMonthYear), None);
     }
 
@@ -474,26 +377,13 @@ mod tests {
             assert_eq!(parse_date(s, &DateFormat::Named), d(2026, 10, 5), "{s}");
         }
         assert_eq!(parse_date("5 Mär 2026", &DateFormat::Named), d(2026, 3, 5));
-        assert_eq!(
-            parse_date("5 déc. 2026", &DateFormat::Named),
-            d(2026, 12, 5)
-        );
+        assert_eq!(parse_date("5 déc. 2026", &DateFormat::Named), d(2026, 12, 5));
     }
 
     #[test]
     fn not_dates() {
-        for s in [
-            "",
-            "12.34",
-            "-1,234.56",
-            "1.234,56",
-            "Coffee",
-            "2026",
-            "12345",
-            "Oct 2026 Rent",
-            "99/99/9999",
-            "1/2",
-        ] {
+        for s in ["", "12.34", "-1,234.56", "1.234,56", "Coffee", "2026", "12345", "Oct 2026 Rent", "99/99/9999", "1/2"]
+        {
             assert_eq!(shape(s), None, "{s}");
         }
     }
@@ -515,11 +405,7 @@ mod tests {
     #[test]
     fn ambiguous_columns_use_cues() {
         // Day-first reading: Oct 1, 2, 3, 4 (tight). Month-first: Jan 10, Feb 10, Mar 10, Apr 10.
-        let tight = infer_format(
-            ["01/10/2026", "02/10/2026", "03/10/2026", "04/10/2026"],
-            false,
-        )
-        .unwrap();
+        let tight = infer_format(["01/10/2026", "02/10/2026", "03/10/2026", "04/10/2026"], false).unwrap();
         assert_eq!(tight.format, DateFormat::DayMonthYear);
         assert!(!tight.confident);
         assert!(tight.note.is_some());

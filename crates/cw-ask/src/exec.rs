@@ -78,7 +78,14 @@ pub fn validate(mut plan: Plan, ctx: &Context) -> (Plan, Vec<String>) {
 }
 
 /// Run `plan` on a read-only connection (see `cw_core::Db::open_read_only`).
-pub fn run(conn: &Connection, question: &str, plan: &Plan, currency: &str, interpreted_by: &str, notes: Vec<String>) -> Result<Answer, AskError> {
+pub fn run(
+    conn: &Connection,
+    question: &str,
+    plan: &Plan,
+    currency: &str,
+    interpreted_by: &str,
+    notes: Vec<String>,
+) -> Result<Answer, AskError> {
     if plan.periods.is_empty() {
         return Err(AskError::NoPeriod);
     }
@@ -96,7 +103,12 @@ pub fn run(conn: &Connection, question: &str, plan: &Plan, currency: &str, inter
             if plan.group_by.is_some() {
                 let it = st
                     .query_map(params_from_iter(to_values(params)), |r| {
-                        Ok(AnswerRow { period: period.label.clone(), key: r.get::<_, Option<String>>(0)?.unwrap_or_default(), value: r.get(1)?, count: r.get(2)? })
+                        Ok(AnswerRow {
+                            period: period.label.clone(),
+                            key: r.get::<_, Option<String>>(0)?.unwrap_or_default(),
+                            value: r.get(1)?,
+                            count: r.get(2)?,
+                        })
                     })
                     .map_err(|e| AskError::Sql(e.to_string()))?;
                 for row in it {
@@ -107,7 +119,9 @@ pub fn run(conn: &Connection, question: &str, plan: &Plan, currency: &str, inter
                 values.push(PeriodValue { label: period.label.clone(), value: total, count, unconverted: 0 });
             } else {
                 let (mut value, count, unconverted): (i64, i64, i64) = st
-                    .query_row(params_from_iter(to_values(params)), |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, Option<i64>>(2)?.unwrap_or(0))))
+                    .query_row(params_from_iter(to_values(params)), |r| {
+                        Ok((r.get(0)?, r.get(1)?, r.get::<_, Option<i64>>(2)?.unwrap_or(0)))
+                    })
                     .map_err(|e| AskError::Sql(e.to_string()))?;
                 if plan.measure == Measure::AveragePerMonth {
                     value /= months_in(period.start, period.end);
@@ -195,7 +209,11 @@ mod tests {
         assert_eq!(a.details.len(), 1, "{:?}", a.details);
         assert!(!a.transactions.is_empty());
         assert!(a.transactions.iter().all(|t| t.category == "Groceries"));
-        assert!(a.sql.iter().any(|s| s.contains("qa_transactions") && s.contains("'groceries'") || s.contains("'Groceries'")));
+        assert!(
+            a.sql
+                .iter()
+                .any(|s| s.contains("qa_transactions") && s.contains("'groceries'") || s.contains("'Groceries'"))
+        );
     }
 
     #[test]

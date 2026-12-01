@@ -6,7 +6,7 @@
 //! model instead when it understood too little.
 
 use chrono::{Datelike, Duration, NaiveDate};
-use cw_core::{Book, Month, MONTH_NAMES};
+use cw_core::{Book, MONTH_NAMES, Month};
 
 use crate::{Filters, GroupBy, Measure, Period, Plan, Sort};
 
@@ -51,28 +51,298 @@ pub struct Parsed {
 }
 
 const STOP: &[&str] = &[
-    "a", "an", "the", "i", "me", "my", "we", "our", "us", "you", "your", "did", "do", "does", "have", "has", "had", "was", "were",
-    "is", "are", "be", "been", "what", "whats", "what's", "how", "much", "many", "in", "on", "at", "for", "of", "to", "from",
-    "with", "by", "and", "or", "vs", "versus", "compared", "compare", "comparison", "against", "than", "this", "that", "these",
-    "those", "spend", "spent", "spending", "pay", "paid", "paying", "cost", "costs", "money", "total", "totals", "amount",
-    "show", "list", "give", "tell", "please", "can", "could", "would", "all", "each", "every", "per", "month", "months",
-    "monthly", "year", "years", "week", "weeks", "day", "days", "last", "past", "previous", "prior", "since", "during", "so",
-    "far", "between", "up", "until", "till", "it", "its", "there", "any", "some", "about", "around", "out", "go", "went",
-    "transactions", "transaction", "purchases", "purchase", "charges", "charge", "where", "which", "who", "when", "top",
-    "biggest", "largest", "most", "average", "avg", "typical", "usually", "number", "count", "times", "income", "earn",
-    "earned", "make", "made", "net", "save", "saved", "savings", "rate", "cash", "flow", "by", "category", "categories",
-    "merchant", "merchants", "store", "stores", "shop", "shops", "account", "accounts", "over", "under", "above", "below",
-    "more", "less", "greater", "at least", "least", "ytd", "today", "yesterday", "date", "q1", "q2", "q3", "q4", "quarter",
-    "spend?", "get", "got", "bring", "brought", "breakdown", "break", "down", "trend", "trends", "overall", "biggest?",
-    "expenses", "expense", "outgoings", "bills", "bill", "same", "time", "versus?", "ago", "these", "recent", "recently",
-    "lately", "then", "now", "current", "currently", "so far", "were", "being", "via", "into", "out?", "like", "just", "only",
-    "buy", "bought", "buying", "everything", "anything", "stuff", "things", "thing", "blow", "blew", "spend?", "dropped",
-    "went", "goes", "going", "come", "came", "coming", "got", "getting", "put", "much?", "lot", "lots", "whole", "entire",
-    "really", "actually", "roughly", "approximately", "exactly", "think", "know", "see", "look", "looking", "happen", "happened",
-    "both", "either", "also", "too", "again", "earlier", "later", "before", "after", "since?", "season", "quarter?", "weekend",
-    "spent?", "costs?", "did?", "much", "compare?", "differ", "difference", "change", "changed", "increase", "increased",
-    "decrease", "decreased", "rise", "rose", "fall?", "fell", "higher", "lower", "less?", "more?", "up?", "down?", "go?", "we",
-    "us?", "our?", "household", "family", "trend?", "pattern", "history", "habits", "budget?", "much?",
+    "a",
+    "an",
+    "the",
+    "i",
+    "me",
+    "my",
+    "we",
+    "our",
+    "us",
+    "you",
+    "your",
+    "did",
+    "do",
+    "does",
+    "have",
+    "has",
+    "had",
+    "was",
+    "were",
+    "is",
+    "are",
+    "be",
+    "been",
+    "what",
+    "whats",
+    "what's",
+    "how",
+    "much",
+    "many",
+    "in",
+    "on",
+    "at",
+    "for",
+    "of",
+    "to",
+    "from",
+    "with",
+    "by",
+    "and",
+    "or",
+    "vs",
+    "versus",
+    "compared",
+    "compare",
+    "comparison",
+    "against",
+    "than",
+    "this",
+    "that",
+    "these",
+    "those",
+    "spend",
+    "spent",
+    "spending",
+    "pay",
+    "paid",
+    "paying",
+    "cost",
+    "costs",
+    "money",
+    "total",
+    "totals",
+    "amount",
+    "show",
+    "list",
+    "give",
+    "tell",
+    "please",
+    "can",
+    "could",
+    "would",
+    "all",
+    "each",
+    "every",
+    "per",
+    "month",
+    "months",
+    "monthly",
+    "year",
+    "years",
+    "week",
+    "weeks",
+    "day",
+    "days",
+    "last",
+    "past",
+    "previous",
+    "prior",
+    "since",
+    "during",
+    "so",
+    "far",
+    "between",
+    "up",
+    "until",
+    "till",
+    "it",
+    "its",
+    "there",
+    "any",
+    "some",
+    "about",
+    "around",
+    "out",
+    "go",
+    "went",
+    "transactions",
+    "transaction",
+    "purchases",
+    "purchase",
+    "charges",
+    "charge",
+    "where",
+    "which",
+    "who",
+    "when",
+    "top",
+    "biggest",
+    "largest",
+    "most",
+    "average",
+    "avg",
+    "typical",
+    "usually",
+    "number",
+    "count",
+    "times",
+    "income",
+    "earn",
+    "earned",
+    "make",
+    "made",
+    "net",
+    "save",
+    "saved",
+    "savings",
+    "rate",
+    "cash",
+    "flow",
+    "by",
+    "category",
+    "categories",
+    "merchant",
+    "merchants",
+    "store",
+    "stores",
+    "shop",
+    "shops",
+    "account",
+    "accounts",
+    "over",
+    "under",
+    "above",
+    "below",
+    "more",
+    "less",
+    "greater",
+    "at least",
+    "least",
+    "ytd",
+    "today",
+    "yesterday",
+    "date",
+    "q1",
+    "q2",
+    "q3",
+    "q4",
+    "quarter",
+    "spend?",
+    "get",
+    "got",
+    "bring",
+    "brought",
+    "breakdown",
+    "break",
+    "down",
+    "trend",
+    "trends",
+    "overall",
+    "biggest?",
+    "expenses",
+    "expense",
+    "outgoings",
+    "bills",
+    "bill",
+    "same",
+    "time",
+    "versus?",
+    "ago",
+    "these",
+    "recent",
+    "recently",
+    "lately",
+    "then",
+    "now",
+    "current",
+    "currently",
+    "so far",
+    "were",
+    "being",
+    "via",
+    "into",
+    "out?",
+    "like",
+    "just",
+    "only",
+    "buy",
+    "bought",
+    "buying",
+    "everything",
+    "anything",
+    "stuff",
+    "things",
+    "thing",
+    "blow",
+    "blew",
+    "spend?",
+    "dropped",
+    "went",
+    "goes",
+    "going",
+    "come",
+    "came",
+    "coming",
+    "got",
+    "getting",
+    "put",
+    "much?",
+    "lot",
+    "lots",
+    "whole",
+    "entire",
+    "really",
+    "actually",
+    "roughly",
+    "approximately",
+    "exactly",
+    "think",
+    "know",
+    "see",
+    "look",
+    "looking",
+    "happen",
+    "happened",
+    "both",
+    "either",
+    "also",
+    "too",
+    "again",
+    "earlier",
+    "later",
+    "before",
+    "after",
+    "since?",
+    "season",
+    "quarter?",
+    "weekend",
+    "spent?",
+    "costs?",
+    "did?",
+    "much",
+    "compare?",
+    "differ",
+    "difference",
+    "change",
+    "changed",
+    "increase",
+    "increased",
+    "decrease",
+    "decreased",
+    "rise",
+    "rose",
+    "fall?",
+    "fell",
+    "higher",
+    "lower",
+    "less?",
+    "more?",
+    "up?",
+    "down?",
+    "go?",
+    "we",
+    "us?",
+    "our?",
+    "household",
+    "family",
+    "trend?",
+    "pattern",
+    "history",
+    "habits",
+    "budget?",
+    "much?",
 ];
 
 pub(crate) fn norm(q: &str) -> String {
@@ -179,7 +449,11 @@ fn number_word(w: &str) -> Option<i64> {
 
 fn month_period(m: Month, today: NaiveDate) -> Period {
     let end = m.last_day().min(today.max(m.first_day()));
-    Period { label: m.label(), start: m.first_day(), end: if m == Month::of(today) { today } else { end.max(m.last_day()) } }
+    Period {
+        label: m.label(),
+        start: m.first_day(),
+        end: if m == Month::of(today) { today } else { end.max(m.last_day()) },
+    }
 }
 
 /// The most recent `month` (1-12) not after today's month.
@@ -253,7 +527,11 @@ fn periods(s: &mut String, today: NaiveDate) -> (Vec<Period>, Vec<String>) {
                 }
                 _ => {
                     let this_monday = today - Duration::days(today.weekday().num_days_from_monday() as i64);
-                    Period { label: "Last week".into(), start: this_monday - Duration::days(7), end: this_monday - Duration::days(1) }
+                    Period {
+                        label: "Last week".into(),
+                        start: this_monday - Duration::days(7),
+                        end: this_monday - Duration::days(1),
+                    }
                 }
             };
             found.push((pos, p));
@@ -262,18 +540,22 @@ fn periods(s: &mut String, today: NaiveDate) -> (Vec<Period>, Vec<String>) {
             continue;
         }
         // "last/past N days|weeks|months|years"
-        if matches!(w, "last" | "past" | "previous") && let Some(n) = number_word(next) {
+        if matches!(w, "last" | "past" | "previous")
+            && let Some(n) = number_word(next)
+        {
             let unit = next2.trim_end_matches('s');
             let start = match unit {
                 "day" => Some(today - Duration::days(n - 1)),
                 "week" => Some(today - Duration::days(n * 7 - 1)),
-                "month" => Some(Month::of(today).add(-(n as i32)).first_day().max(NaiveDate::MIN) + Duration::days(0)).map(|_| {
-                    // Same day n months ago, plus one.
-                    let m = Month::of(today).add(-(n as i32));
-                    let d = today.day().min(m.last_day().day());
-                    NaiveDate::from_ymd_opt(m.year, m.month, d).expect("date") + Duration::days(1)
-                }),
-                "year" => NaiveDate::from_ymd_opt(today.year() - n as i32, today.month(), today.day().min(28)).map(|d| d + Duration::days(1)),
+                "month" => Some(Month::of(today).add(-(n as i32)).first_day().max(NaiveDate::MIN) + Duration::days(0))
+                    .map(|_| {
+                        // Same day n months ago, plus one.
+                        let m = Month::of(today).add(-(n as i32));
+                        let d = today.day().min(m.last_day().day());
+                        NaiveDate::from_ymd_opt(m.year, m.month, d).expect("date") + Duration::days(1)
+                    }),
+                "year" => NaiveDate::from_ymd_opt(today.year() - n as i32, today.month(), today.day().min(28))
+                    .map(|d| d + Duration::days(1)),
                 _ => None,
             };
             if let Some(start) = start {
@@ -287,7 +569,11 @@ fn periods(s: &mut String, today: NaiveDate) -> (Vec<Period>, Vec<String>) {
         if w == "ytd" || (w == "year" && next == "to" && next2 == "date") {
             found.push((
                 pos,
-                Period { label: format!("{} so far", today.year()), start: NaiveDate::from_ymd_opt(today.year(), 1, 1).expect("date"), end: today },
+                Period {
+                    label: format!("{} so far", today.year()),
+                    start: NaiveDate::from_ymd_opt(today.year(), 1, 1).expect("date"),
+                    end: today,
+                },
             ));
             let span = if w == "ytd" { 1 } else { 3 };
             mark(&mut used, i, i + span);
@@ -334,7 +620,10 @@ fn periods(s: &mut String, today: NaiveDate) -> (Vec<Period>, Vec<String>) {
             continue;
         }
         // Quarters: "q3", "q3 2025", "third quarter"
-        if w.len() == 2 && w.starts_with('q') && let Some(q) = w[1..].parse::<u32>().ok().filter(|q| (1..=4).contains(q)) {
+        if w.len() == 2
+            && w.starts_with('q')
+            && let Some(q) = w[1..].parse::<u32>().ok().filter(|q| (1..=4).contains(q))
+        {
             let (year, span) = match year_of(next) {
                 Some(y) => (y, 2),
                 None => {
@@ -351,7 +640,9 @@ fn periods(s: &mut String, today: NaiveDate) -> (Vec<Period>, Vec<String>) {
         // "may" only counts as a month when a year follows or it's preceded by in/for/during.
         if let Some(mi) = month_index(w) {
             let prev = if i > 0 { words[i - 1].1.as_str() } else { "" };
-            let is_may_verb = w == "may" && year_of(next).is_none() && !matches!(prev, "in" | "for" | "during" | "since" | "vs" | "and" | "to");
+            let is_may_verb = w == "may"
+                && year_of(next).is_none()
+                && !matches!(prev, "in" | "for" | "during" | "since" | "vs" | "and" | "to");
             let is_march_verb = w == "march" && false;
             if !is_may_verb && !is_march_verb {
                 let (m, span) = if let Some(y) = year_of(next) {
@@ -370,7 +661,14 @@ fn periods(s: &mut String, today: NaiveDate) -> (Vec<Period>, Vec<String>) {
         // A bare year: "in 2025".
         if let Some(y) = year_of(w) {
             let end = if y == today.year() { today } else { NaiveDate::from_ymd_opt(y, 12, 31).expect("date") };
-            found.push((pos, Period { label: if y == today.year() { format!("{y} so far") } else { y.to_string() }, start: NaiveDate::from_ymd_opt(y, 1, 1).expect("date"), end }));
+            found.push((
+                pos,
+                Period {
+                    label: if y == today.year() { format!("{y} so far") } else { y.to_string() },
+                    start: NaiveDate::from_ymd_opt(y, 1, 1).expect("date"),
+                    end,
+                },
+            ));
             mark(&mut used, i, i + 1);
             i += 1;
             continue;
@@ -384,7 +682,11 @@ fn periods(s: &mut String, today: NaiveDate) -> (Vec<Period>, Vec<String>) {
         let p = &found[0].1;
         let label = format!("Since {}", p.label);
         found[0].1 = Period { label, start: p.start, end: today };
-    } else if found.len() == 2 && (text.contains(" between ") || (text.contains(" from ") && (text.contains(" to ") || text.contains(" through ") || text.contains(" until ")))) {
+    } else if found.len() == 2
+        && (text.contains(" between ")
+            || (text.contains(" from ")
+                && (text.contains(" to ") || text.contains(" through ") || text.contains(" until "))))
+    {
         let (a, b) = (&found[0].1, &found[1].1);
         let (start, end) = (a.start.min(b.start), a.end.max(b.end));
         found = vec![(found[0].0, Period { label: format!("{} – {}", a.label, b.label), start, end })];
@@ -437,7 +739,22 @@ pub(crate) fn variants(name: &str) -> Vec<String> {
 /// Everyday words for the default categories (only used when the ledger has that category).
 pub(crate) const SYNONYMS: &[(&str, &[&str])] = &[
     ("Groceries", &["grocery", "groceries", "supermarket", "supermarkets", "food shopping", "grocery store"]),
-    ("Restaurants", &["restaurant", "restaurants", "dining", "dining out", "eating out", "eat out", "takeout", "take out", "takeaway", "food delivery", "delivery"]),
+    (
+        "Restaurants",
+        &[
+            "restaurant",
+            "restaurants",
+            "dining",
+            "dining out",
+            "eating out",
+            "eat out",
+            "takeout",
+            "take out",
+            "takeaway",
+            "food delivery",
+            "delivery",
+        ],
+    ),
     ("Coffee", &["coffee", "coffees", "cafe", "cafes", "café"]),
     ("Fuel", &["gas", "fuel", "petrol", "gasoline"]),
     ("Rent & mortgage", &["rent", "mortgage", "housing"]),
@@ -548,26 +865,73 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
     let mut measure = Measure::Spending;
     if has("how many") || has("number of") || has("count") || has("how often") {
         measure = Measure::Count;
-    } else if has("average") || has("avg") || has("typical") || has("per month") || has("a month") || has("monthly average") {
+    } else if has("average")
+        || has("avg")
+        || has("typical")
+        || has("per month")
+        || has("a month")
+        || has("monthly average")
+    {
         measure = Measure::AveragePerMonth;
     } else if has("net") || has("save") || has("saved") || has("cash flow") || has("savings rate") || has("left over") {
         measure = Measure::Net;
-    } else if has("income") || has("earn") || has("earned") || has("make") || has("made") || has("paid me") || has("receive") || has("received") || has("came in") || has("come in") || has("comes in") || has("brought in") {
+    } else if has("income")
+        || has("earn")
+        || has("earned")
+        || has("make")
+        || has("made")
+        || has("paid me")
+        || has("receive")
+        || has("received")
+        || has("came in")
+        || has("come in")
+        || has("comes in")
+        || has("brought in")
+    {
         measure = Measure::Income;
-    } else if has("list") || has("show me") || has("which transactions") || has("what transactions") || has("transactions") || has("purchases") || has("charges") {
+    } else if has("list")
+        || has("show me")
+        || has("which transactions")
+        || has("what transactions")
+        || has("transactions")
+        || has("purchases")
+        || has("charges")
+    {
         measure = Measure::Transactions;
     }
     let mut group_by = None;
-    if has("by category") || has("categories") || has("which category") || has("what category") || has("breakdown") || has("break down") {
+    if has("by category")
+        || has("categories")
+        || has("which category")
+        || has("what category")
+        || has("breakdown")
+        || has("break down")
+    {
         group_by = Some(GroupBy::Category);
-    } else if has("by merchant") || has("merchants") || has("which merchant") || has("which store") || has("stores") || has("where do") || has("where did") || has("where am") || has("payees") {
+    } else if has("by merchant")
+        || has("merchants")
+        || has("which merchant")
+        || has("which store")
+        || has("stores")
+        || has("where do")
+        || has("where did")
+        || has("where am")
+        || has("payees")
+    {
         group_by = Some(GroupBy::Merchant);
-    } else if has("by month") || has("each month") || has("every month") || has("month by month") || has("per month") && measure != Measure::AveragePerMonth || has("trend") {
+    } else if has("by month")
+        || has("each month")
+        || has("every month")
+        || has("month by month")
+        || has("per month") && measure != Measure::AveragePerMonth
+        || has("trend")
+    {
         group_by = Some(GroupBy::Month);
     } else if has("by account") || has("each account") {
         group_by = Some(GroupBy::Account);
     }
-    if (has("biggest") || has("largest") || has("most expensive")) && group_by.is_none() && measure == Measure::Spending {
+    if (has("biggest") || has("largest") || has("most expensive")) && group_by.is_none() && measure == Measure::Spending
+    {
         measure = Measure::Transactions;
     }
     if group_by.is_some() && measure == Measure::Transactions {
@@ -592,7 +956,8 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
     phrases.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
 
     // Merchants: whole names first (longest first), then "at <word>" prefixes.
-    let mut merchant_phrases: Vec<(String, String)> = ctx.merchants.iter().map(|m| (m.to_lowercase().replace(['.', ','], ""), m.clone())).collect();
+    let mut merchant_phrases: Vec<(String, String)> =
+        ctx.merchants.iter().map(|m| (m.to_lowercase().replace(['.', ','], ""), m.clone())).collect();
     merchant_phrases.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
     for (p, name) in &merchant_phrases {
         if p.len() < 3 {
@@ -627,7 +992,9 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
                 if cand.len() < 3 || STOP.contains(&cand.as_str()) || cand.contains('\u{1}') {
                     continue;
                 }
-                if let Some((_, name)) = merchant_phrases.iter().find(|(p, _)| p.starts_with(&cand) || p.split(' ').any(|w| w == cand)) {
+                if let Some((_, name)) =
+                    merchant_phrases.iter().find(|(p, _)| p.starts_with(&cand) || p.split(' ').any(|w| w == cand))
+                {
                     if !filters.merchants.contains(name) {
                         filters.merchants.push(name.clone());
                     }
@@ -639,7 +1006,8 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
         }
     }
     // Accounts.
-    let mut account_phrases: Vec<(String, String)> = ctx.accounts.iter().map(|a| (a.to_lowercase(), a.clone())).collect();
+    let mut account_phrases: Vec<(String, String)> =
+        ctx.accounts.iter().map(|a| (a.to_lowercase(), a.clone())).collect();
     for a in &ctx.accounts {
         let l = a.to_lowercase();
         for kw in ["checking", "savings", "visa", "card", "credit card", "euro"] {
@@ -661,7 +1029,10 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
     // Income questions about an income category ("salary") stay income; spending questions about
     // an income category become income.
     let income_cats = ["paycheck", "interest & dividends", "other income"];
-    if measure == Measure::Spending && !filters.categories.is_empty() && filters.categories.iter().all(|c| income_cats.contains(&c.to_lowercase().as_str())) {
+    if measure == Measure::Spending
+        && !filters.categories.is_empty()
+        && filters.categories.iter().all(|c| income_cats.contains(&c.to_lowercase().as_str()))
+    {
         measure = Measure::Income;
     }
 
@@ -697,11 +1068,8 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
         .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string())
         .filter(|w| w.len() >= 3 && !STOP.contains(&w.as_str()) && w.parse::<f64>().is_err())
         .collect();
-    let content = original
-        .split(' ')
-        .filter(|w| w.len() >= 3 && !STOP.contains(w) && w.parse::<f64>().is_err())
-        .count()
-        .max(1);
+    let content =
+        original.split(' ').filter(|w| w.len() >= 3 && !STOP.contains(w) && w.parse::<f64>().is_err()).count().max(1);
     let confidence = (1.0 - unknown.len() as f32 / content as f32).clamp(0.0, 1.0);
     if !unknown.is_empty() {
         notes.push(format!("I didn't use: {}.", unknown.join(", ")));
@@ -722,11 +1090,23 @@ mod tests {
     fn ctx() -> Context {
         Context {
             today: NaiveDate::from_ymd_opt(2026, 11, 28).unwrap(),
-            categories: ["Groceries", "Restaurants", "Coffee", "Fuel", "Paycheck", "Rent & mortgage", "Travel", "Subscriptions", "Gifts & donations"]
+            categories: [
+                "Groceries",
+                "Restaurants",
+                "Coffee",
+                "Fuel",
+                "Paycheck",
+                "Rent & mortgage",
+                "Travel",
+                "Subscriptions",
+                "Gifts & donations",
+            ]
+            .map(String::from)
+            .to_vec(),
+            groups: ["Food", "Home", "Income"].map(String::from).to_vec(),
+            merchants: ["Fernwood Market", "Corner Grind Coffee", "Streamly", "Larkspur Bistro", "Halcyon Labs"]
                 .map(String::from)
                 .to_vec(),
-            groups: ["Food", "Home", "Income"].map(String::from).to_vec(),
-            merchants: ["Fernwood Market", "Corner Grind Coffee", "Streamly", "Larkspur Bistro", "Halcyon Labs"].map(String::from).to_vec(),
             accounts: ["Everyday Checking", "Rewards Visa", "Rainy Day Savings"].map(String::from).to_vec(),
         }
     }

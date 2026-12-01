@@ -36,8 +36,17 @@ pub fn balances(book: &Book, on: NaiveDate) -> Vec<AccountBalance> {
             let bal = book.balance_on(a.id, on);
             // Manual liabilities are entered as positive amounts owed.
             let signed = if a.kind == AccountKind::Liability { -bal.abs() } else { bal };
-            let base = book.rate_on(&a.currency, on).map(|r| crate::money::convert(signed, &a.currency, book.base_currency(), r));
-            AccountBalance { account_id: a.id, name: a.name.clone(), kind: a.kind, currency: a.currency.clone(), balance: signed, balance_base: base }
+            let base = book
+                .rate_on(&a.currency, on)
+                .map(|r| crate::money::convert(signed, &a.currency, book.base_currency(), r));
+            AccountBalance {
+                account_id: a.id,
+                name: a.name.clone(),
+                kind: a.kind,
+                currency: a.currency.clone(),
+                balance: signed,
+                balance_base: base,
+            }
         })
         .collect()
 }

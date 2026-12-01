@@ -10,8 +10,14 @@ use super::widgets as w;
 use crate::state::*;
 use crate::theme::{Colors, ty};
 
-const FIELDS: [(&str, MatchField); 3] = [("Payee", MatchField::Payee), ("Bank description", MatchField::Raw), ("Memo", MatchField::Memo)];
-const OPS: [(&str, MatchOp); 4] = [("contains", MatchOp::Contains), ("is", MatchOp::Equals), ("starts with", MatchOp::StartsWith), ("matches pattern", MatchOp::Regex)];
+const FIELDS: [(&str, MatchField); 3] =
+    [("Payee", MatchField::Payee), ("Bank description", MatchField::Raw), ("Memo", MatchField::Memo)];
+const OPS: [(&str, MatchOp); 4] = [
+    ("contains", MatchOp::Contains),
+    ("is", MatchOp::Equals),
+    ("starts with", MatchOp::StartsWith),
+    ("matches pattern", MatchOp::Regex),
+];
 
 pub fn new_rule(s: &mut App, value: &str, category: Option<Id>) {
     if !s.can_edit() {
@@ -19,7 +25,16 @@ pub fn new_rule(s: &mut App, value: &str, category: Option<Id>) {
     }
     let mut v = TextEdit::new(value);
     v.focused = value.is_empty();
-    s.dialog = Some(Dialog::Rule(RuleForm { id: None, field: MatchField::Payee, op: MatchOp::Contains, value: v, category, rename: TextEdit::new(""), apply_existing: true, error: None }));
+    s.dialog = Some(Dialog::Rule(RuleForm {
+        id: None,
+        field: MatchField::Payee,
+        op: MatchOp::Contains,
+        value: v,
+        category,
+        rename: TextEdit::new(""),
+        apply_existing: true,
+        error: None,
+    }));
 }
 
 fn edit_rule(s: &mut App, id: Id) {
@@ -109,7 +124,13 @@ fn regex_check(p: &str) -> Result<(), ()> {
 
 fn rule_edit(s: &mut App, which: u8) -> &mut TextEdit {
     match &mut s.dialog {
-        Some(Dialog::Rule(f)) => if which == 0 { &mut f.value } else { &mut f.rename },
+        Some(Dialog::Rule(f)) => {
+            if which == 0 {
+                &mut f.value
+            } else {
+                &mut f.rename
+            }
+        }
         Some(Dialog::Category(f)) => &mut f.name,
         _ => &mut s.ask.input,
     }
@@ -120,9 +141,14 @@ pub fn rule_form(s: &App, f: &RuleForm, k: &Kit, c: &Colors, sub: &mut Vec<El>) 
     let op_labels: Vec<&str> = OPS.iter().map(|x| x.0).collect();
     let fcur = FIELDS.iter().find(|x| x.1 == f.field).map(|x| x.0).unwrap_or("Payee");
     let ocur = OPS.iter().find(|x| x.1 == f.op).map(|x| x.0).unwrap_or("contains");
-    let cats: Vec<String> = std::iter::once("Don't change".to_string()).chain(s.book.categories_ordered().iter().filter(|c| !c.hidden).map(|c| c.name.clone())).collect();
-    let ccur = f.category.and_then(|id| s.book.category(id)).map(|c| c.name.clone()).unwrap_or_else(|| "Don't change".into());
-    let toggle = |key: &'static str| move |s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some(key) { None } else { Some(key.into()) };
+    let cats: Vec<String> = std::iter::once("Don't change".to_string())
+        .chain(s.book.categories_ordered().iter().filter(|c| !c.hidden).map(|c| c.name.clone()))
+        .collect();
+    let ccur =
+        f.category.and_then(|id| s.book.category(id)).map(|c| c.name.clone()).unwrap_or_else(|| "Don't change".into());
+    let toggle = |key: &'static str| {
+        move |s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some(key) { None } else { Some(key.into()) }
+    };
     let when = row()
         .w_full()
         .gap(8.0)
@@ -168,7 +194,15 @@ pub fn rule_form(s: &App, f: &RuleForm, k: &Kit, c: &Colors, sub: &mut Vec<El>) 
         .w_full()
         .gap(12.0)
         .child(when)
-        .child(TextInput::new(&f.value).label("Text to match").placeholder("e.g. FERNWOOD").width(None).on_edit(|s: &mut App| rule_edit(s, 0)).build(k).key("rule-value"))
+        .child(
+            TextInput::new(&f.value)
+                .label("Text to match")
+                .placeholder("e.g. FERNWOOD")
+                .width(None)
+                .on_edit(|s: &mut App| rule_edit(s, 0))
+                .build(k)
+                .key("rule-value"),
+        )
         .child(
             Field::new()
                 .label("Set category")
@@ -191,21 +225,53 @@ pub fn rule_form(s: &App, f: &RuleForm, k: &Kit, c: &Colors, sub: &mut Vec<El>) 
                 )
                 .build(k),
         )
-        .child(Field::new().label("Rename payee to (optional)").control(TextInput::new(&f.rename).label("New payee name").width(None).on_edit(|s: &mut App| rule_edit(s, 1)).build(k).key("rule-rename")).build(k));
+        .child(
+            Field::new()
+                .label("Rename payee to (optional)")
+                .control(
+                    TextInput::new(&f.rename)
+                        .label("New payee name")
+                        .width(None)
+                        .on_edit(|s: &mut App| rule_edit(s, 1))
+                        .build(k)
+                        .key("rule-rename"),
+                )
+                .build(k),
+        );
     if f.id.is_none() {
-        form = form.child(Checkbox::new(f.apply_existing).label("Also apply to transactions already in the ledger").on_toggle(|s: &mut App| {
-            if let Some(Dialog::Rule(f)) = &mut s.dialog {
-                f.apply_existing = !f.apply_existing;
-            }
-        }).build(k));
+        form = form.child(
+            Checkbox::new(f.apply_existing)
+                .label("Also apply to transactions already in the ledger")
+                .on_toggle(|s: &mut App| {
+                    if let Some(Dialog::Rule(f)) = &mut s.dialog {
+                        f.apply_existing = !f.apply_existing;
+                    }
+                })
+                .build(k),
+        );
     }
     // Live preview.
     if !f.value.text.trim().is_empty() {
         let probe = form_rule(f, 0);
         let (n, sample) = cw_core::rules::preview(&s.book, &probe, 4);
-        let mut p = col().gap(4.0).padding(12.0).radius(10.0).fill(c.well).child(w::label(format!("Matches {n} transaction{}", if n == 1 { "" } else { "s" }), c));
+        let mut p = col()
+            .gap(4.0)
+            .padding(12.0)
+            .radius(10.0)
+            .fill(c.well)
+            .child(w::label(format!("Matches {n} transaction{}", if n == 1 { "" } else { "s" }), c));
         for t in sample {
-            p = p.child(row().w_full().justify_between().child(text(s.book.payee_name(t).to_string()).font(ty::SMALL).color(c.ink).truncate()).child(text(format_minor(t.amount, s.book.account_currency(t.account_id))).font(ty::MONEY_SMALL).color(c.ink_soft)));
+            p = p.child(
+                row()
+                    .w_full()
+                    .justify_between()
+                    .child(text(s.book.payee_name(t).to_string()).font(ty::SMALL).color(c.ink).truncate())
+                    .child(
+                        text(format_minor(t.amount, s.book.account_currency(t.account_id)))
+                            .font(ty::MONEY_SMALL)
+                            .color(c.ink_soft),
+                    ),
+            );
         }
         form = form.child(p);
     }
@@ -214,7 +280,12 @@ pub fn rule_form(s: &App, f: &RuleForm, k: &Kit, c: &Colors, sub: &mut Vec<El>) 
     }
     let mut btns = vec![];
     if let Some(id) = f.id {
-        btns.push(Button::new("Delete").variant(ButtonVariant::Ghost).on_press(move |s: &mut App| s.dialog = Some(Dialog::Confirm(Confirm::DeleteRule(id)))).build(k));
+        btns.push(
+            Button::new("Delete")
+                .variant(ButtonVariant::Ghost)
+                .on_press(move |s: &mut App| s.dialog = Some(Dialog::Confirm(Confirm::DeleteRule(id))))
+                .build(k),
+        );
     }
     btns.push(el().grow(1.0));
     btns.push(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k));
@@ -245,41 +316,74 @@ pub fn category_form(s: &App, f: &NameForm, k: &Kit, c: &Colors, sub: &mut Vec<E
     let mut form = col().w_full().gap(12.0).child(
         Field::new()
             .label("Name")
-            .control(TextInput::new(&f.name).label("Category name").width(None).on_edit(|s: &mut App| rule_edit(s, 0)).on_submit(|s: &mut App, _: &mut Tx| save_category(s)).build(k).key("cat-name"))
+            .control(
+                TextInput::new(&f.name)
+                    .label("Category name")
+                    .width(None)
+                    .on_edit(|s: &mut App| rule_edit(s, 0))
+                    .on_submit(|s: &mut App, _: &mut Tx| save_category(s))
+                    .build(k)
+                    .key("cat-name"),
+            )
             .build(k),
     );
     if f.id.is_none() {
         let groups: Vec<String> = s.book.groups.iter().map(|g| g.name.clone()).collect();
         let current = f.group.and_then(|id| s.book.group(id)).map(|g| g.name.clone());
-        form = form.child(Field::new().label("Group").control(
-            Select::new("cat-group", &groups)
-                .current(current.as_deref())
-                .open(s.open_popup.as_deref() == Some("cat-group"))
-                .fill()
+        form = form.child(
+            Field::new()
                 .label("Group")
-                .on_toggle(|s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some("cat-group") { None } else { Some("cat-group".into()) })
-                .on_close(|s: &mut App| s.open_popup = None)
-                .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
-                    let id = s.book.groups.iter().find(|g| g.name == v).map(|g| g.id);
-                    if let Some(Dialog::Category(f)) = &mut s.dialog {
-                        f.group = id;
-                    }
-                    s.open_popup = None;
-                })
-                .build(k, sub),
-        ).build(k));
+                .control(
+                    Select::new("cat-group", &groups)
+                        .current(current.as_deref())
+                        .open(s.open_popup.as_deref() == Some("cat-group"))
+                        .fill()
+                        .label("Group")
+                        .on_toggle(|s: &mut App| {
+                            s.open_popup = if s.open_popup.as_deref() == Some("cat-group") {
+                                None
+                            } else {
+                                Some("cat-group".into())
+                            }
+                        })
+                        .on_close(|s: &mut App| s.open_popup = None)
+                        .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
+                            let id = s.book.groups.iter().find(|g| g.name == v).map(|g| g.id);
+                            if let Some(Dialog::Category(f)) = &mut s.dialog {
+                                f.group = id;
+                            }
+                            s.open_popup = None;
+                        })
+                        .build(k, sub),
+                )
+                .build(k),
+        );
     }
     if let Some(e) = error_line(&f.error, c) {
         form = form.child(e);
     }
-    form.child(buttons(vec![Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k), Button::new("Save").variant(ButtonVariant::Contrast).on_press(save_category).build(k).key("cat-save")]))
+    form.child(buttons(vec![
+        Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k),
+        Button::new("Save").variant(ButtonVariant::Contrast).on_press(save_category).build(k).key("cat-save"),
+    ]))
 }
 
 pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
     // Categories by group, with how much each has in the last 3 months.
     let range = cw_core::reports::Range::new(cw_core::Month::of(s.today).add(-2).first_day(), s.today);
-    let spent: std::collections::HashMap<Option<Id>, (i64, usize)> = cw_core::reports::spending_by_category(&s.book, range).into_iter().map(|x| (x.category_id, (x.amount, x.count))).collect();
-    let mut cats = w::card(c).key("categories-card").child(row().w_full().justify_between().center_y().child(w::label("Categories", c)).child(w::small("Last 3 months", c)));
+    let spent: std::collections::HashMap<Option<Id>, (i64, usize)> =
+        cw_core::reports::spending_by_category(&s.book, range)
+            .into_iter()
+            .map(|x| (x.category_id, (x.amount, x.count)))
+            .collect();
+    let mut cats = w::card(c).key("categories-card").child(
+        row()
+            .w_full()
+            .justify_between()
+            .center_y()
+            .child(w::label("Categories", c))
+            .child(w::small("Last 3 months", c)),
+    );
     for g in &s.book.groups {
         let gid = g.id;
         cats = cats.child(
@@ -291,13 +395,21 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                 .center_y()
                 .border_sides([0.0, 0.0, 1.0, 0.0], c.rule_strong)
                 .child(text(g.name.clone()).font(ty::HEADING).color(c.ink))
-                .child(Button::new("Add").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(move |s: &mut App| {
-                    if s.can_edit() {
-                        let mut name = TextEdit::new("");
-                        name.focused = true;
-                        s.dialog = Some(Dialog::Category(NameForm { id: None, group: Some(gid), name, error: None }));
-                    }
-                }).build(k).key(format!("add-cat-{gid}"))),
+                .child(
+                    Button::new("Add")
+                        .variant(ButtonVariant::Ghost)
+                        .control_size(ControlSize::Small)
+                        .on_press(move |s: &mut App| {
+                            if s.can_edit() {
+                                let mut name = TextEdit::new("");
+                                name.focused = true;
+                                s.dialog =
+                                    Some(Dialog::Category(NameForm { id: None, group: Some(gid), name, error: None }));
+                            }
+                        })
+                        .build(k)
+                        .key(format!("add-cat-{gid}")),
+                ),
         );
         for cat in s.book.categories.iter().filter(|c| c.group_id == g.id) {
             let id = cat.id;
@@ -307,24 +419,55 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                 row()
                     .gap(10.0)
                     .center_y()
-                    .child(w::small(if n > 0 { format!("{} · {n}×", format_minor(amt, s.currency())) } else { String::new() }, c))
-                    .child(Button::new("Rename").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(move |s: &mut App| {
-                        if s.can_edit() {
-                            let name = s.book.category(id).map(|c| c.name.clone()).unwrap_or_default();
-                            s.dialog = Some(Dialog::Category(NameForm { id: Some(id), group: None, name: TextEdit::new(name), error: None }));
-                        }
-                    }).build(k).key(format!("rename-cat-{id}")))
-                    .child(Button::new("Delete").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(move |s: &mut App| {
-                        if s.can_edit() {
-                            s.dialog = Some(Dialog::Confirm(Confirm::DeleteCategory(id)));
-                        }
-                    }).build(k).key(format!("delete-cat-{id}"))),
+                    .child(w::small(
+                        if n > 0 { format!("{} · {n}×", format_minor(amt, s.currency())) } else { String::new() },
+                        c,
+                    ))
+                    .child(
+                        Button::new("Rename")
+                            .variant(ButtonVariant::Ghost)
+                            .control_size(ControlSize::Small)
+                            .on_press(move |s: &mut App| {
+                                if s.can_edit() {
+                                    let name = s.book.category(id).map(|c| c.name.clone()).unwrap_or_default();
+                                    s.dialog = Some(Dialog::Category(NameForm {
+                                        id: Some(id),
+                                        group: None,
+                                        name: TextEdit::new(name),
+                                        error: None,
+                                    }));
+                                }
+                            })
+                            .build(k)
+                            .key(format!("rename-cat-{id}")),
+                    )
+                    .child(
+                        Button::new("Delete")
+                            .variant(ButtonVariant::Ghost)
+                            .control_size(ControlSize::Small)
+                            .on_press(move |s: &mut App| {
+                                if s.can_edit() {
+                                    s.dialog = Some(Dialog::Confirm(Confirm::DeleteCategory(id)));
+                                }
+                            })
+                            .build(k)
+                            .key(format!("delete-cat-{id}")),
+                    ),
                 c,
             ));
         }
     }
 
-    let mut rules = w::card(c).key("rules-card").child(row().w_full().justify_between().center_y().child(w::label("Rules", c)).child(Button::new("New rule").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(|s: &mut App| new_rule(s, "", None)).build(k).key("new-rule")));
+    let mut rules = w::card(c).key("rules-card").child(
+        row().w_full().justify_between().center_y().child(w::label("Rules", c)).child(
+            Button::new("New rule")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Small)
+                .on_press(|s: &mut App| new_rule(s, "", None))
+                .build(k)
+                .key("new-rule"),
+        ),
+    );
     if s.book.rules.is_empty() {
         rules = rules.child(w::body("Rules categorize or rename matching transactions on every import, before the on-device categorizer. Most people need only a few.", c));
     }
@@ -341,8 +484,16 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         }
         let (n, _) = cw_core::rules::preview(&s.book, r, 0);
         rules = rules.child(w::ledger_line(
-            col().gap(2.0).child(text(format!("{field} {op} “{}”", r.value)).font(ty::BODY_MEDIUM).color(c.ink)).child(w::small(format!("then {} · matches {n}", then.join(" and ")), c)),
-            Button::new("Edit").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(move |s: &mut App| edit_rule(s, id)).build(k).key(format!("edit-rule-{id}")),
+            col()
+                .gap(2.0)
+                .child(text(format!("{field} {op} “{}”", r.value)).font(ty::BODY_MEDIUM).color(c.ink))
+                .child(w::small(format!("then {} · matches {n}", then.join(" and ")), c)),
+            Button::new("Edit")
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Small)
+                .on_press(move |s: &mut App| edit_rule(s, id))
+                .build(k)
+                .key(format!("edit-rule-{id}")),
             c,
         ));
     }
@@ -367,5 +518,12 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
             }
         }).build(k).key("recheck")));
 
-    col().key("organize").w_full().gap(16.0).child(row().w_full().gap(16.0).items_start().child(cats.grow(1.2).min_w(0.0)).child(col().grow(1.0).min_w(0.0).gap(16.0).child(rules).child(learn)))
+    col().key("organize").w_full().gap(16.0).child(
+        row()
+            .w_full()
+            .gap(16.0)
+            .items_start()
+            .child(cats.grow(1.2).min_w(0.0))
+            .child(col().grow(1.0).min_w(0.0).gap(16.0).child(rules).child(learn)),
+    )
 }

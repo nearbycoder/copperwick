@@ -91,9 +91,9 @@ const PREFIXES: &[&str] = &[
 
 /// Payment processors written before a `*`: what follows is the real merchant.
 const PROCESSORS: &[&str] = &[
-    "SQ", "SQU", "TST", "PAYPAL", "PP", "SP", "IN", "WPY", "PY", "BT", "DD", "EB", "GOOGLE",
-    "GOOG", "APL", "FSP", "CKE", "PAR", "ZTL", "SMK", "PMT", "CLR", "IZ", "SUMUP", "IC", "LS",
-    "PLI", "EVT", "TOAST", "SQSP", "STRIPE", "UEP", "BEA", "MSFT",
+    "SQ", "SQU", "TST", "PAYPAL", "PP", "SP", "IN", "WPY", "PY", "BT", "DD", "EB", "GOOGLE", "GOOG", "APL", "FSP",
+    "CKE", "PAR", "ZTL", "SMK", "PMT", "CLR", "IZ", "SUMUP", "IC", "LS", "PLI", "EVT", "TOAST", "SQSP", "STRIPE",
+    "UEP", "BEA", "MSFT",
 ];
 
 /// Trailing words that aren't part of the name.
@@ -162,32 +162,30 @@ const LEGAL: &[&str] = &[
 ];
 
 const STATES: &[&str] = &[
-    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS",
-    "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY",
-    "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
-    "WI", "WY", "DC", "AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT",
-    "US", "USA", "GB", "GBR", "UK", "DEU", "FR", "FRA", "NLD", "IE", "IRL", "SE", "SWE", "LU",
-    "LUX", "ES", "ESP", "IT", "ITA", "PT", "PRT", "BE", "BEL", "CH", "CHE", "AT", "AUT", "AU",
-    "AUS", "NZ", "NZL", "CAN", "DK", "DNK", "NO", "NOR", "FI", "FIN", "PL", "POL", "CZ", "JP",
-    "JPN", "MX", "MEX", "BR", "BRA",
+    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME",
+    "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA",
+    "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY", "DC", "AB", "BC", "MB", "NB", "NL", "NS",
+    "NT", "NU", "ON", "PE", "QC", "SK", "YT", "US", "USA", "GB", "GBR", "UK", "DEU", "FR", "FRA", "NLD", "IE", "IRL",
+    "SE", "SWE", "LU", "LUX", "ES", "ESP", "IT", "ITA", "PT", "PRT", "BE", "BEL", "CH", "CHE", "AT", "AUT", "AU",
+    "AUS", "NZ", "NZL", "CAN", "DK", "DNK", "NO", "NOR", "FI", "FIN", "PL", "POL", "CZ", "JP", "JPN", "MX", "MEX",
+    "BR", "BRA",
 ];
 
 const CITY_PREFIXES: &[&str] = &[
-    "SAN", "LOS", "LAS", "NEW", "SANTA", "ST", "SAINT", "FORT", "FT", "PORT", "EL", "LA", "PALO",
-    "MOUNTAIN", "SALT", "LONG", "KANSAS", "OKLAHOMA", "CARSON", "JERSEY", "MENLO", "REDWOOD",
-    "DALY", "SOUTH", "NORTH", "EAST", "WEST", "BATON", "CORPUS", "COLORADO", "GRAND", "VIRGINIA",
-    "PALM", "BEVERLY", "CULVER", "FOSTER", "UNION", "DEL", "SIOUX", "IOWA", "RIO",
+    "SAN", "LOS", "LAS", "NEW", "SANTA", "ST", "SAINT", "FORT", "FT", "PORT", "EL", "LA", "PALO", "MOUNTAIN", "SALT",
+    "LONG", "KANSAS", "OKLAHOMA", "CARSON", "JERSEY", "MENLO", "REDWOOD", "DALY", "SOUTH", "NORTH", "EAST", "WEST",
+    "BATON", "CORPUS", "COLORADO", "GRAND", "VIRGINIA", "PALM", "BEVERLY", "CULVER", "FOSTER", "UNION", "DEL", "SIOUX",
+    "IOWA", "RIO",
 ];
 
 const TLDS: &[&str] = &[
-    "COM", "NET", "ORG", "CO", "UK", "DE", "FR", "ES", "IT", "NL", "IO", "CA", "AU", "US", "EU",
-    "BE", "CH", "AT", "IE", "SE", "NO", "DK", "FI", "PT", "BR", "MX", "JP", "INFO", "BIZ", "APP",
-    "TV", "ME", "LY", "WWW",
+    "COM", "NET", "ORG", "CO", "UK", "DE", "FR", "ES", "IT", "NL", "IO", "CA", "AU", "US", "EU", "BE", "CH", "AT",
+    "IE", "SE", "NO", "DK", "FI", "PT", "BR", "MX", "JP", "INFO", "BIZ", "APP", "TV", "ME", "LY", "WWW",
 ];
 
 const SMALL_WORDS: &[&str] = &[
-    "OF", "AND", "THE", "DE", "LA", "DU", "DES", "VAN", "DER", "DEN", "DI", "DA", "DO", "DOS", "Y",
-    "E", "AT", "FOR", "VON", "LE", "DEL",
+    "OF", "AND", "THE", "DE", "LA", "DU", "DES", "VAN", "DER", "DEN", "DI", "DA", "DO", "DOS", "Y", "E", "AT", "FOR",
+    "VON", "LE", "DEL",
 ];
 
 /// Well-known merchants: leading tokens → usual spelling.
@@ -298,22 +296,13 @@ pub fn normalize_merchant(raw: &str) -> String {
         return trimmed;
     }
     // Descriptors are short; a runaway field (an unterminated quote) shouldn't cost more.
-    let head = raw
-        .char_indices()
-        .nth(MAX_INPUT_CHARS)
-        .map_or(raw, |(i, _)| &raw[..i]);
+    let head = raw.char_indices().nth(MAX_INPUT_CHARS).map_or(raw, |(i, _)| &raw[..i]);
     let cleaned = clean(head);
-    if cleaned.trim().is_empty() {
-        trimmed
-    } else {
-        cleaned
-    }
+    if cleaned.trim().is_empty() { trimmed } else { cleaned }
 }
 
 fn is_numberish(t: &str) -> bool {
-    t.bytes().any(|b| b.is_ascii_digit())
-        && t.bytes()
-            .all(|b| b.is_ascii_digit() || b"#-/.:()+*".contains(&b))
+    t.bytes().any(|b| b.is_ascii_digit()) && t.bytes().all(|b| b.is_ascii_digit() || b"#-/.:()+*".contains(&b))
 }
 
 /// Store codes and references: `F12345`, `2K4LM0PQ1`, `S586278657789512`, `XXXX1234`.
@@ -344,10 +333,7 @@ fn domain_name(t: &str) -> Option<String> {
     if !has_tld {
         return None;
     }
-    let name = labels
-        .iter()
-        .rev()
-        .find(|l| !TLDS.contains(l) && l.len() > 1)?;
+    let name = labels.iter().rev().find(|l| !TLDS.contains(l) && l.len() > 1)?;
     Some((*name).to_string())
 }
 
@@ -358,8 +344,7 @@ fn tokenize(s: &str) -> Vec<String> {
             out.push(raw.to_string());
             continue;
         }
-        let t =
-            raw.trim_matches(|c: char| matches!(c, ',' | ';' | '"' | '(' | ')' | '[' | ']' | '\''));
+        let t = raw.trim_matches(|c: char| matches!(c, ',' | ';' | '"' | '(' | ')' | '[' | ']' | '\''));
         if t.is_empty() {
             continue;
         }
@@ -397,10 +382,7 @@ fn strip_prefixes(tokens: &mut Vec<String>) {
             }
         }
         // Leading dates, numbers, card masks and separators.
-        while tokens
-            .first()
-            .is_some_and(|t| is_numberish(t) || is_reference(t) || is_punct(t) || t == "ON")
-        {
+        while tokens.first().is_some_and(|t| is_numberish(t) || is_reference(t) || is_punct(t) || t == "ON") {
             tokens.remove(0);
             changed = true;
         }
@@ -418,16 +400,10 @@ fn split_star(s: &str) -> String {
         let left = s[..pos].trim();
         let right = s[pos + 1..].trim_start_matches('*').trim();
         let left_last = left.rsplit(' ').next().unwrap_or("");
-        if PROCESSORS.contains(&left)
-            || (left.split(' ').count() <= 3 && PROCESSORS.contains(&left_last))
-        {
+        if PROCESSORS.contains(&left) || (left.split(' ').count() <= 3 && PROCESSORS.contains(&left_last)) {
             let keep: Vec<&str> = left.split(' ').collect();
             let before = keep[..keep.len().saturating_sub(1)].join(" ");
-            s = if PROCESSORS.contains(&left) {
-                right.to_string()
-            } else {
-                format!("{before} {right}")
-            };
+            s = if PROCESSORS.contains(&left) { right.to_string() } else { format!("{before} {right}") };
         } else if left.chars().filter(|c| c.is_alphabetic()).count() >= 2 {
             s = left.to_string();
         } else {
@@ -443,9 +419,7 @@ fn canonical(tokens: &[String]) -> Option<&'static str> {
     CANONICAL
         .iter()
         .find(|(key, _)| {
-            let starts = |s: &str| {
-                s == *key || s.starts_with(key) && s.as_bytes().get(key.len()) == Some(&b' ')
-            };
+            let starts = |s: &str| s == *key || s.starts_with(key) && s.as_bytes().get(key.len()) == Some(&b' ');
             starts(&joined) || starts(&squeezed)
         })
         .map(|(_, name)| *name)
@@ -454,10 +428,8 @@ fn canonical(tokens: &[String]) -> Option<&'static str> {
 fn clean(raw: &str) -> String {
     // In fixed-width layouts (name, city, state) runs of 2+ spaces separate the fields: mark them
     // when the text ends with a state or country code.
-    let fixed_width = raw
-        .split_whitespace()
-        .next_back()
-        .is_some_and(|last| STATES.contains(&last.to_uppercase().as_str()));
+    let fixed_width =
+        raw.split_whitespace().next_back().is_some_and(|last| STATES.contains(&last.to_uppercase().as_str()));
     let mut marked = String::with_capacity(raw.len());
     let mut spaces = 0;
     for c in raw.trim().chars() {
@@ -489,6 +461,7 @@ fn clean(raw: &str) -> String {
         tokens = tokenize(&split_star(&tokens.join(" ")));
         strip_prefixes(&mut tokens);
     }
+    strip_check_number(&mut tokens);
     if let Some(name) = canonical(&tokens) {
         return name.to_string();
     }
@@ -517,11 +490,7 @@ fn clean(raw: &str) -> String {
             name.pop();
             if name.len() >= 2 {
                 name.pop();
-                if name.len() >= 2
-                    && name
-                        .last()
-                        .is_some_and(|t| CITY_PREFIXES.contains(&t.as_str()))
-                {
+                if name.len() >= 2 && name.last().is_some_and(|t| CITY_PREFIXES.contains(&t.as_str())) {
                     name.pop();
                 }
             }
@@ -537,6 +506,26 @@ fn clean(raw: &str) -> String {
         return found.to_string();
     }
     title_case(&name)
+}
+
+/// `CHECK #1042, LINDEN DENTAL` → `LINDEN DENTAL`. A check with no payee written after its
+/// number stays a plain `CHECK`, so checks group together instead of one payee per number.
+fn strip_check_number(tokens: &mut Vec<String>) {
+    const CHECK_WORDS: &[&str] = &["CHECK", "CHEQUE", "CHK", "CHQ", "SCHECK"];
+    let is_number_part = |t: &str| is_numberish(t) || is_punct(t) || matches!(t, "NO" | "NR" | "NUMBER" | "NUM");
+    if tokens.len() < 2
+        || !CHECK_WORDS.contains(&tokens[0].as_str())
+        || !tokens[1..].iter().take(2).any(|t| is_numberish(t))
+        || !is_number_part(&tokens[1])
+    {
+        return;
+    }
+    let rest = 1 + tokens[1..].iter().take_while(|t| is_number_part(t)).count();
+    if rest < tokens.len() {
+        tokens.drain(..rest);
+    } else {
+        tokens.truncate(1);
+    }
 }
 
 fn title_case(tokens: &[String]) -> String {

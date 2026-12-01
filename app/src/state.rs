@@ -271,7 +271,12 @@ pub enum Dialog {
 pub enum AiStatus {
     /// No model on disk.
     Missing,
-    Downloading { done: u64, total: u64, rate: f64, verifying: bool },
+    Downloading {
+        done: u64,
+        total: u64,
+        rate: f64,
+        verifying: bool,
+    },
     Loading,
     Ready(String),
     Failed(String),
@@ -330,7 +335,14 @@ pub enum ReportRange {
 }
 
 impl ReportRange {
-    pub const ALL: [ReportRange; 6] = [ReportRange::ThisMonth, ReportRange::LastMonth, ReportRange::Last3, ReportRange::Last6, ReportRange::Last12, ReportRange::ThisYear];
+    pub const ALL: [ReportRange; 6] = [
+        ReportRange::ThisMonth,
+        ReportRange::LastMonth,
+        ReportRange::Last3,
+        ReportRange::Last6,
+        ReportRange::Last12,
+        ReportRange::ThisYear,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             ReportRange::ThisMonth => "This month",
@@ -576,7 +588,8 @@ impl App {
         }
         let b = &self.book;
         let m = self.month;
-        let this_range = if m == Month::of(self.today) { Range::new(m.first_day(), self.today) } else { Range::month(m) };
+        let this_range =
+            if m == Month::of(self.today) { Range::new(m.first_day(), self.today) } else { Range::month(m) };
         self.d = Derived {
             version: b.version,
             month: Some(m),
@@ -591,7 +604,11 @@ impl App {
         };
         if let Some(t) = &self.tray {
             t.set_menu(crate::tray::menu(self));
-            t.set_tooltip(format!("Copperwick · {} spent in {}", self.money(self.d.this_month.spending), self.month.label()));
+            t.set_tooltip(format!(
+                "Copperwick · {} spent in {}",
+                self.money(self.d.this_month.spending),
+                self.month.label()
+            ));
         }
     }
 
@@ -625,7 +642,10 @@ impl App {
             let o = match col.as_str() {
                 "payee" => b.payee_name(a).to_lowercase().cmp(&b.payee_name(c).to_lowercase()),
                 "category" => b.category_name(a.category_id).cmp(b.category_name(c.category_id)),
-                "account" => b.account(a.account_id).map(|x| x.name.as_str()).cmp(&b.account(c.account_id).map(|x| x.name.as_str())),
+                "account" => b
+                    .account(a.account_id)
+                    .map(|x| x.name.as_str())
+                    .cmp(&b.account(c.account_id).map(|x| x.name.as_str())),
                 "amount" => a.amount_base.unwrap_or(a.amount).cmp(&c.amount_base.unwrap_or(c.amount)),
                 _ => a.date.cmp(&c.date).then(a.id.cmp(&c.id)),
             };
@@ -689,10 +709,14 @@ impl App {
             Ok(l) => {
                 self.save_license();
                 self.dialog = None;
-                self.toast(format!("Copperwick is activated. Thank you, {}!", l.name().unwrap_or(l.email())), ToastKind::Success);
+                self.toast(
+                    format!("Copperwick is activated. Thank you, {}!", l.name().unwrap_or(l.email())),
+                    ToastKind::Success,
+                );
             }
             Err(e) => {
-                self.dialog = Some(Dialog::License(LicenseForm { key: TextEdit::new(key), error: Some(e.to_string()) }));
+                self.dialog =
+                    Some(Dialog::License(LicenseForm { key: TextEdit::new(key), error: Some(e.to_string()) }));
             }
         }
     }

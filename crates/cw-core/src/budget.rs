@@ -33,11 +33,7 @@ impl BudgetRow {
     /// 0.0 = nothing spent; 1.0 = all of it; above 1.0 = over.
     pub fn progress(&self) -> f64 {
         let base = self.budgeted + self.carried;
-        if base <= 0 {
-            if self.spent > 0 { 1.5 } else { 0.0 }
-        } else {
-            self.spent as f64 / base as f64
-        }
+        if base <= 0 { if self.spent > 0 { 1.5 } else { 0.0 } } else { self.spent as f64 / base as f64 }
     }
     pub fn is_over(&self) -> bool {
         self.remaining < 0
@@ -169,7 +165,15 @@ pub fn month(book: &Book, month: Month) -> BudgetMonth {
                     (available.get(&c.id).copied().unwrap_or(0), carried_in.get(&c.id).copied().unwrap_or(0))
                 }
             };
-            rows.push(BudgetRow { category_id: c.id, name: c.name.clone(), group_id: g.id, budgeted, spent, remaining, carried });
+            rows.push(BudgetRow {
+                category_id: c.id,
+                name: c.name.clone(),
+                group_id: g.id,
+                budgeted,
+                spent,
+                remaining,
+                carried,
+            });
         }
         if rows.is_empty() {
             continue;
@@ -179,7 +183,14 @@ pub fn month(book: &Book, month: Month) -> BudgetMonth {
         let r: i64 = rows.iter().map(|r| r.remaining).sum();
         totals.0 += b;
         totals.1 += s;
-        groups.push(BudgetGroupRows { group_id: g.id, name: g.name.clone(), rows, budgeted: b, spent: s, remaining: r });
+        groups.push(BudgetGroupRows {
+            group_id: g.id,
+            name: g.name.clone(),
+            rows,
+            budgeted: b,
+            spent: s,
+            remaining: r,
+        });
     }
 
     BudgetMonth {
@@ -261,7 +272,8 @@ mod tests {
     #[test]
     fn monthly_mode_tracks_limits() {
         let (mut b, acct, groceries, _) = setup();
-        b.apply(Command::SetBudget { month: Month::new(2026, 3), category_id: groceries, amount: Some(40_000) }).unwrap();
+        b.apply(Command::SetBudget { month: Month::new(2026, 3), category_id: groceries, amount: Some(40_000) })
+            .unwrap();
         add(&mut b, acct, d(3, 2), -12_000, groceries);
         add(&mut b, acct, d(3, 20), -33_000, groceries);
         add(&mut b, acct, d(3, 21), 2_000, groceries); // a refund
@@ -278,12 +290,15 @@ mod tests {
         let (mut b, acct, groceries, paycheck) = setup();
         b.apply(Command::SetBudgetMode(BudgetMode::Envelope)).unwrap();
         add(&mut b, acct, d(1, 1), 300_000, paycheck);
-        b.apply(Command::SetBudget { month: Month::new(2026, 1), category_id: groceries, amount: Some(50_000) }).unwrap();
+        b.apply(Command::SetBudget { month: Month::new(2026, 1), category_id: groceries, amount: Some(50_000) })
+            .unwrap();
         add(&mut b, acct, d(1, 10), -30_000, groceries);
 
         let jan = month(&b, Month::new(2026, 1));
         assert_eq!(jan.left_to_assign, 250_000);
-        let row = |m: &BudgetMonth| m.groups.iter().flat_map(|g| &g.rows).find(|r| r.category_id == groceries).unwrap().clone();
+        let row = |m: &BudgetMonth| {
+            m.groups.iter().flat_map(|g| &g.rows).find(|r| r.category_id == groceries).unwrap().clone()
+        };
         assert_eq!(row(&jan).remaining, 20_000);
 
         // February: nothing assigned, 20k carried, 35k spent -> 15k overspent.

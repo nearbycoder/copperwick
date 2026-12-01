@@ -4,10 +4,7 @@ use cw_import::normalize_merchant;
 
 const CASES: &[(&str, &str)] = &[
     // Processor prefixes and store numbers.
-    (
-        "SQ *BLUE BOTTLE COFFEE 0123 OAKLAND CA",
-        "Blue Bottle Coffee",
-    ),
+    ("SQ *BLUE BOTTLE COFFEE 0123 OAKLAND CA", "Blue Bottle Coffee"),
     ("TST* JOES PIZZA 44", "Joes Pizza"),
     ("AMZN Mktp US*2K4LM0PQ1", "Amazon"),
     ("PAYPAL *SPOTIFY 4029357733", "Spotify"),
@@ -42,19 +39,10 @@ const CASES: &[(&str, &str)] = &[
     ("PP*EBAY ITEM 1234", "eBay"),
     ("AIRBNB * HMQ2X3Y4Z", "Airbnb"),
     ("DROPBOX*7GHS2 DROPBOX.COM CA", "Dropbox"),
-    (
-        "PURCHASE AUTHORIZED ON 10/05 CHIPOTLE 1234 SEATTLE WA S586278657789512 CARD 1234",
-        "Chipotle",
-    ),
-    (
-        "DEBIT CARD PURCHASE - BLUE BOTTLE COFFEE OAKLAND CA",
-        "Blue Bottle Coffee",
-    ),
+    ("PURCHASE AUTHORIZED ON 10/05 CHIPOTLE 1234 SEATTLE WA S586278657789512 CARD 1234", "Chipotle"),
+    ("DEBIT CARD PURCHASE - BLUE BOTTLE COFFEE OAKLAND CA", "Blue Bottle Coffee"),
     ("VISA DEBIT 05/10 TESCO STORES 3456 LONDON GB", "Tesco"),
-    (
-        "CARD PAYMENT TO SAINSBURYS S/MKT ON 05-10-2026",
-        "Sainsbury's",
-    ),
+    ("CARD PAYMENT TO SAINSBURYS S/MKT ON 05-10-2026", "Sainsbury's"),
     ("H&M 0123 NEW YORK NY", "H&M"),
     ("AT&T*BILL PAYMENT 800-331-0500 TX", "AT&T"),
     ("T-MOBILE*AUTO PAY", "T-Mobile"),
@@ -90,15 +78,9 @@ const CASES: &[(&str, &str)] = &[
     ("ATM WITHDRAWAL 10/05 MAIN ST BRANCH", "ATM Withdrawal"),
     // European formats.
     ("KARTENZAHLUNG REWE Markt GmbH Berlin", "REWE"),
-    (
-        "SEPA-LASTSCHRIFT Stadtwerke Lindenau GmbH",
-        "Stadtwerke Lindenau",
-    ),
+    ("SEPA-LASTSCHRIFT Stadtwerke Lindenau GmbH", "Stadtwerke Lindenau"),
     ("Lastschrift Spotify AB Stockholm", "Spotify"),
-    (
-        "PAIEMENT PAR CARTE 05/10 CARREFOUR MARKET PARIS 15",
-        "Carrefour",
-    ),
+    ("PAIEMENT PAR CARTE 05/10 CARREFOUR MARKET PARIS 15", "Carrefour"),
     ("PRLV SEPA FREE MOBILE", "Free Mobile"),
     ("COMPRA EN MERCADONA VALENCIA, TARJ. :*1234", "Mercadona"),
     ("BEA   ALBERT HEIJN 1234,PAS123", "Albert Heijn"),
@@ -107,14 +89,16 @@ const CASES: &[(&str, &str)] = &[
     ("ALDI 64012 MUNICH DE", "Aldi"),
     ("LIDL DIENSTLEISTUNG GMBH", "Lidl"),
     ("GIROCARD BÄCKEREI MÜLLER 0815 LINDENAU", "Bäckerei Müller"),
+    // Checks: the payee written after the number, otherwise a plain "Check".
+    ("CHECK #1042, LINDEN DENTAL", "Linden Dental"),
+    ("CHECK 1043", "Check"),
+    ("CHEQUE NO 000231 CITY OF OTTAWA", "City of Ottawa"),
+    ("CHECKCARD 1015 TRADER JOE S #123 OAKLAND CA", "Trader Joe's"),
     // Already clean, odd spacing, no false brand matches, fallbacks.
     ("Blue Bottle Coffee", "Blue Bottle Coffee"),
     ("  joe's   diner  ", "Joe's Diner"),
     ("SHELLYS BAKERY 12 MAIN", "Shellys Bakery"),
-    (
-        "TARGETED MARKETING SOLUTIONS",
-        "Targeted Marketing Solutions",
-    ),
+    ("TARGETED MARKETING SOLUTIONS", "Targeted Marketing Solutions"),
     ("12345", "12345"),
     ("SQ *", "SQ *"),
     ("", ""),
@@ -123,11 +107,7 @@ const CASES: &[(&str, &str)] = &[
 
 #[test]
 fn descriptor_table() {
-    assert!(
-        CASES.len() >= 60,
-        "need at least 60 cases, have {}",
-        CASES.len()
-    );
+    assert!(CASES.len() >= 60, "need at least 60 cases, have {}", CASES.len());
     let mut failures = Vec::new();
     for (raw, want) in CASES {
         let got = normalize_merchant(raw);
@@ -135,13 +115,7 @@ fn descriptor_table() {
             failures.push(format!("{raw:?}: got {got:?}, want {want:?}"));
         }
     }
-    assert!(
-        failures.is_empty(),
-        "{} of {} cases failed:\n{}",
-        failures.len(),
-        CASES.len(),
-        failures.join("\n")
-    );
+    assert!(failures.is_empty(), "{} of {} cases failed:\n{}", failures.len(), CASES.len(), failures.join("\n"));
 }
 
 #[test]
@@ -153,17 +127,7 @@ fn never_empty_and_deterministic() {
             assert!(!a.trim().is_empty(), "{raw:?} became empty");
         }
     }
-    for odd in [
-        "*",
-        "#",
-        "---",
-        "|||",
-        "(())",
-        "** **",
-        "\u{a0}x\u{a0}",
-        "€",
-        "日本の店 東京",
-    ] {
+    for odd in ["*", "#", "---", "|||", "(())", "** **", "\u{a0}x\u{a0}", "€", "日本の店 東京"] {
         assert!(!normalize_merchant(odd).is_empty(), "{odd:?}");
     }
 }

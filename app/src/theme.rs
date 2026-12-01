@@ -13,7 +13,6 @@ pub fn register_fonts() {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Colors {
-    pub dark: bool,
     /// Window background: paper.
     pub paper: Color,
     /// Cards and panes.
@@ -41,7 +40,6 @@ pub struct Colors {
 pub fn colors(dark: bool) -> Colors {
     if dark {
         Colors {
-            dark,
             paper: oklch(0.205, 0.012, 60.0),
             card: oklch(0.245, 0.013, 60.0),
             well: oklch(0.225, 0.012, 60.0),
@@ -71,7 +69,6 @@ pub fn colors(dark: bool) -> Colors {
         }
     } else {
         Colors {
-            dark,
             paper: oklch(0.962, 0.016, 85.0),
             card: oklch(0.992, 0.006, 85.0),
             well: oklch(0.938, 0.018, 82.0),
@@ -152,9 +149,4 @@ pub mod ty {
     pub const MONEY: TextStyle = figures(13.0, 500.0);
     pub const MONEY_STRONG: TextStyle = figures(13.0, 650.0);
     pub const MONEY_SMALL: TextStyle = figures(11.5, 500.0);
-}
-
-/// Money in, money out, nothing: sage, ink, faint.
-pub fn amount_color(c: &Colors, minor: i64) -> Color {
-    if minor > 0 { c.sage } else { c.ink }
 }

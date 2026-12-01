@@ -6,10 +6,10 @@ use crate::{ImportError, TextEncoding};
 /// Windows-1252 code points for bytes 0x80–0x9F. The five undefined bytes map to the matching C1
 /// control characters, as browsers do.
 const CP1252_HIGH: [char; 32] = [
-    '\u{20AC}', '\u{0081}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',
-    '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{008D}', '\u{017D}', '\u{008F}',
-    '\u{0090}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}',
-    '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{009D}', '\u{017E}', '\u{0178}',
+    '\u{20AC}', '\u{0081}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}', '\u{02C6}',
+    '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{008D}', '\u{017D}', '\u{008F}', '\u{0090}', '\u{2018}',
+    '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}', '\u{02DC}', '\u{2122}', '\u{0161}',
+    '\u{203A}', '\u{0153}', '\u{009D}', '\u{017E}', '\u{0178}',
 ];
 
 /// Detect the encoding of `bytes`.
@@ -26,11 +26,7 @@ pub(crate) fn detect(bytes: &[u8]) -> TextEncoding {
     if let Some(enc) = sniff_utf16(bytes) {
         return enc;
     }
-    if std::str::from_utf8(bytes).is_ok() {
-        TextEncoding::Utf8
-    } else {
-        TextEncoding::Windows1252
-    }
+    if std::str::from_utf8(bytes).is_ok() { TextEncoding::Utf8 } else { TextEncoding::Windows1252 }
 }
 
 /// BOM-less UTF-16: mostly-ASCII text has a NUL in every other byte.
@@ -68,12 +64,8 @@ pub(crate) fn decode(bytes: &[u8], encoding: TextEncoding) -> String {
             let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
             String::from_utf8_lossy(body).into_owned()
         }
-        TextEncoding::Utf16Le => {
-            decode_utf16(bytes.strip_prefix(&[0xFF, 0xFE]).unwrap_or(bytes), true)
-        }
-        TextEncoding::Utf16Be => {
-            decode_utf16(bytes.strip_prefix(&[0xFE, 0xFF]).unwrap_or(bytes), false)
-        }
+        TextEncoding::Utf16Le => decode_utf16(bytes.strip_prefix(&[0xFF, 0xFE]).unwrap_or(bytes), true),
+        TextEncoding::Utf16Be => decode_utf16(bytes.strip_prefix(&[0xFE, 0xFF]).unwrap_or(bytes), false),
         TextEncoding::Windows1252 => bytes.iter().map(|&b| cp1252_char(b)).collect(),
     }
 }
@@ -86,16 +78,12 @@ fn cp1252_char(b: u8) -> char {
 }
 
 fn decode_utf16(bytes: &[u8], little_endian: bool) -> String {
-    let units = bytes.as_chunks::<2>().0.iter().map(|p| {
-        if little_endian {
-            u16::from_le_bytes([p[0], p[1]])
-        } else {
-            u16::from_be_bytes([p[0], p[1]])
-        }
-    });
-    let mut out: String = char::decode_utf16(units)
-        .map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER))
-        .collect();
+    let units = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| if little_endian { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) });
+    let mut out: String = char::decode_utf16(units).map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER)).collect();
     if out.starts_with('\u{FEFF}') {
         out.remove(0);
     }
@@ -156,10 +144,7 @@ mod tests {
         let without = utf16le(text, false);
         assert_eq!(detect(&without), TextEncoding::Utf16Le);
         assert_eq!(decode(&without, TextEncoding::Utf16Le), text);
-        let be: Vec<u8> = [0xFE, 0xFF]
-            .into_iter()
-            .chain(text.encode_utf16().flat_map(|u| u.to_be_bytes()))
-            .collect();
+        let be: Vec<u8> = [0xFE, 0xFF].into_iter().chain(text.encode_utf16().flat_map(|u| u.to_be_bytes())).collect();
         assert_eq!(detect(&be), TextEncoding::Utf16Be);
         assert_eq!(decode(&be, TextEncoding::Utf16Be), text);
         // An odd trailing byte (truncated file) is dropped, not a panic.
@@ -172,10 +157,7 @@ mod tests {
     fn windows_1252_fallback() {
         let bytes = b"Empf\xe4nger;Betrag \x80;Caf\xe9;\x93quoted\x94";
         assert_eq!(detect(bytes), TextEncoding::Windows1252);
-        assert_eq!(
-            decode(bytes, TextEncoding::Windows1252),
-            "Empfänger;Betrag €;Café;\u{201c}quoted\u{201d}"
-        );
+        assert_eq!(decode(bytes, TextEncoding::Windows1252), "Empfänger;Betrag €;Café;\u{201c}quoted\u{201d}");
         assert_eq!(decode(b"\xa3 12.00", TextEncoding::Windows1252), "£ 12.00");
     }
 

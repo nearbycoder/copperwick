@@ -76,16 +76,15 @@ pub enum LicenseError {
     WrongProduct,
     #[error("This key uses a newer format. Update Copperwick to use it.")]
     UnsupportedVersion,
-    #[error("This license covers Copperwick {license_major}.x; this is version {app_major}. Upgrade pricing is on the website.")]
+    #[error(
+        "This license covers Copperwick {license_major}.x; this is version {app_major}. Upgrade pricing is on the website."
+    )]
     WrongMajor { license_major: u32, app_major: u32 },
 }
 
 /// Strip whitespace, line breaks, quotes and `<`/`>` an email client may wrap a key in.
 pub fn normalize_key(input: &str) -> String {
-    input
-        .chars()
-        .filter(|c| !c.is_whitespace() && !matches!(c, '"' | '\'' | '<' | '>' | '`'))
-        .collect()
+    input.chars().filter(|c| !c.is_whitespace() && !matches!(c, '"' | '\'' | '<' | '>' | '`')).collect()
 }
 
 /// Verify `input` against the keys this build trusts, for app major version `app_major`.
@@ -279,7 +278,10 @@ mod tests {
         );
         let mut p = payload();
         p.v = 2;
-        assert_eq!(verify_license_with(&sign_license(&p, &signer), 1, &trusted()), Err(LicenseError::UnsupportedVersion));
+        assert_eq!(
+            verify_license_with(&sign_license(&p, &signer), 1, &trusted()),
+            Err(LicenseError::UnsupportedVersion)
+        );
     }
 
     #[test]

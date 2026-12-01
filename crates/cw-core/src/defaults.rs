@@ -26,7 +26,13 @@ pub fn new_book_changes(base_currency: &str, created: &str) -> ChangeSet {
     let mut cat_id = 1;
     for (gi, (group, income, cats)) in DEFAULT_CATEGORIES.iter().enumerate() {
         let gid = gi as Id + 1;
-        cs.push(Change::Group(CategoryGroup { id: gid, name: (*group).into(), sort: gi as i64, is_income: *income, hidden: false }));
+        cs.push(Change::Group(CategoryGroup {
+            id: gid,
+            name: (*group).into(),
+            sort: gi as i64,
+            is_income: *income,
+            hidden: false,
+        }));
         for (ci, c) in cats.iter().enumerate() {
             cs.push(Change::Category(Category {
                 id: cat_id,

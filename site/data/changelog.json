@@ -1,0 +1,25 @@
+{
+  "releases": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-01",
+      "title": "First release",
+      "summary": "Copperwick 1.0 is here: a private budgeting app for macOS, Windows and Linux that keeps your finances on your own computer.",
+      "sections": [
+        {
+          "heading": "New",
+          "items": [
+            "Import bank and credit-card files in CSV, OFX, QFX and QIF formats, with an import wizard that recognises common layouts, remembers column mappings per bank, flags duplicates and matches transfers between accounts.",
+            "Automatic categorisation by an on-device AI model that learns from your corrections, plus rules for payees and categories.",
+            "Monthly category budgets, or optional envelope (zero-based) budgeting.",
+            "Recurring bills, savings goals and net worth.",
+            "Reports: spending by category, by merchant and over time, cash flow and trends.",
+            "Ask questions in plain English. Copperwick shows the read-only query it ran and the matching transactions.",
+            "Encrypted database with an optional passphrase, automatic local backups, and CSV and JSON export.",
+            "Sample-data mode, multiple currencies, dark and light themes, keyboard navigation and screen-reader support."
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -20,7 +20,11 @@ fn category_mentioned(q: &str, name: &str) -> bool {
     if variants(name).iter().any(|v| mentions(q, v)) {
         return true;
     }
-    SYNONYMS.iter().filter(|(n, _)| n.eq_ignore_ascii_case(name)).flat_map(|(_, syns)| syns.iter()).any(|s| mentions(q, s))
+    SYNONYMS
+        .iter()
+        .filter(|(n, _)| n.eq_ignore_ascii_case(name))
+        .flat_map(|(_, syns)| syns.iter())
+        .any(|s| mentions(q, s))
 }
 
 fn merchant_mentioned(q: &str, name: &str) -> bool {
@@ -35,14 +39,29 @@ fn account_mentioned(q: &str, name: &str) -> bool {
         return true;
     }
     let lower = name.to_lowercase();
-    ["checking", "savings", "visa", "credit card", "card", "euro", "cash"].iter().any(|kw| lower.contains(kw) && mentions(q, kw))
+    ["checking", "savings", "visa", "credit card", "card", "euro", "cash"]
+        .iter()
+        .any(|kw| lower.contains(kw) && mentions(q, kw))
         || norm(name).split_whitespace().filter(|w| w.len() >= 5).any(|w| mentions(q, w))
 }
 
 fn asks_for_grouping(q: &str) -> bool {
     [
-        " by ", " each ", " per ", " which ", " top ", " most ", " breakdown", " break down", " where ", " what categories",
-        " what merchants", " what stores", " what shops", " month by month", " trend",
+        " by ",
+        " each ",
+        " per ",
+        " which ",
+        " top ",
+        " most ",
+        " breakdown",
+        " break down",
+        " where ",
+        " what categories",
+        " what merchants",
+        " what stores",
+        " what shops",
+        " month by month",
+        " trend",
     ]
     .iter()
     .any(|w| q.contains(w))
@@ -65,7 +84,10 @@ pub fn ground(plan: Plan, question: &str, ctx: &Context) -> (Plan, Vec<String>) 
             notes.push(format!("Ignored the {what} “{x}”, which the question doesn't mention."));
         }
     }
-    if plan.measure != Measure::Transactions && plan.group_by.is_some() && (!asks_for_grouping(&q) || plan.periods.len() > 1 && plan.group_by == Some(GroupBy::Month)) {
+    if plan.measure != Measure::Transactions
+        && plan.group_by.is_some()
+        && (!asks_for_grouping(&q) || plan.periods.len() > 1 && plan.group_by == Some(GroupBy::Month))
+    {
         plan.group_by = None;
         plan.limit = None;
     }
@@ -88,7 +110,11 @@ pub fn ground(plan: Plan, question: &str, ctx: &Context) -> (Plan, Vec<String>) 
     }
     if plan.periods.is_empty() {
         let today = ctx.today;
-        plan.periods.push(crate::Period { label: "Last 30 days".into(), start: today - Duration::days(29), end: today });
+        plan.periods.push(crate::Period {
+            label: "Last 30 days".into(),
+            start: today - Duration::days(29),
+            end: today,
+        });
         notes.push("The model didn't give a period, so this covers the last 30 days.".into());
     }
     (plan, notes)
@@ -104,7 +130,9 @@ mod tests {
     fn ctx() -> Context {
         Context {
             today: NaiveDate::from_ymd_opt(2026, 11, 28).unwrap(),
-            categories: ["Groceries", "Restaurants", "Utilities", "Paycheck", "Other income", "Shopping", "Travel"].map(String::from).to_vec(),
+            categories: ["Groceries", "Restaurants", "Utilities", "Paycheck", "Other income", "Shopping", "Travel"]
+                .map(String::from)
+                .to_vec(),
             groups: vec!["Food".into()],
             merchants: ["Metro Transit", "Parcel & Co.", "Brightline Energy"].map(String::from).to_vec(),
             accounts: vec!["Everyday Checking".into()],
@@ -120,7 +148,11 @@ mod tests {
     fn drops_filters_the_question_never_mentions() {
         let plan = Plan {
             measure: Measure::Spending,
-            filters: Filters { categories: vec!["Utilities".into()], merchants: vec!["Metro Transit".into()], ..Default::default() },
+            filters: Filters {
+                categories: vec!["Utilities".into()],
+                merchants: vec!["Metro Transit".into()],
+                ..Default::default()
+            },
             periods: vec![period(9), period(3)],
             group_by: Some(GroupBy::Month),
             limit: Some(1),
@@ -137,7 +169,11 @@ mod tests {
     fn keeps_mentioned_merchants_and_fixes_lists_and_since() {
         let plan = Plan {
             measure: Measure::Transactions,
-            filters: Filters { categories: vec!["Other income".into()], merchants: vec!["Parcel & Co.".into()], ..Default::default() },
+            filters: Filters {
+                categories: vec!["Other income".into()],
+                merchants: vec!["Parcel & Co.".into()],
+                ..Default::default()
+            },
             periods: vec![period(10)],
             group_by: None,
             limit: None,
@@ -146,7 +182,14 @@ mod tests {
         let (p, _) = ground(plan, "Show me everything I bought at Parcel & Co. in October", &ctx());
         assert_eq!(p.filters.merchants, vec!["Parcel & Co."]);
         assert!(p.filters.categories.is_empty());
-        let plan = Plan { measure: Measure::Spending, filters: Filters::default(), periods: vec![period(8)], group_by: Some(GroupBy::Merchant), limit: Some(5), sort: Sort::AmountDesc };
+        let plan = Plan {
+            measure: Measure::Spending,
+            filters: Filters::default(),
+            periods: vec![period(8)],
+            group_by: Some(GroupBy::Merchant),
+            limit: Some(5),
+            sort: Sort::AmountDesc,
+        };
         let (p, _) = ground(plan, "Which shops got the most of my money since August?", &ctx());
         assert_eq!(p.periods[0].end, NaiveDate::from_ymd_opt(2026, 11, 28).unwrap());
         assert_eq!(p.group_by, Some(GroupBy::Merchant));

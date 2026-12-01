@@ -45,11 +45,13 @@ pub fn start_fresh(s: &mut App) {
 }
 
 fn promise(title_s: &str, body_s: &str, c: &Colors) -> El {
-    row()
-        .gap(12.0)
-        .items_start()
-        .child(el().mt(6.0).size(7.0, 7.0).radius(4.0).fill(c.copper))
-        .child(col().gap(2.0).shrink().child(text(title_s.to_string()).font(ty::BODY_MEDIUM).color(c.ink)).child(w::body(body_s, c)))
+    row().gap(12.0).items_start().child(el().mt(6.0).size(7.0, 7.0).radius(4.0).fill(c.copper)).child(
+        col()
+            .gap(2.0)
+            .shrink()
+            .child(text(title_s.to_string()).font(ty::BODY_MEDIUM).color(c.ink))
+            .child(w::body(body_s, c)),
+    )
 }
 
 pub fn welcome(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
@@ -58,14 +60,32 @@ pub fn welcome(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
         .key("welcome-story")
         .w(380.0)
         .gap(22.0)
-        .child(row().gap(10.0).center_y().child(super::coin(c, 34.0)).child(text("Copperwick").font(ty::DISPLAY).color(c.ink)))
+        .child(
+            row()
+                .gap(10.0)
+                .center_y()
+                .child(super::coin(c, 34.0))
+                .child(text("Copperwick").font(ty::DISPLAY).color(c.ink)),
+        )
         .child(text("A private ledger that lives on this computer.").font(ty::FIGURE_L).color(c.ink).wrap())
         .child(
             col()
                 .gap(14.0)
-                .child(promise("Nothing leaves your machine", "No account, no bank login, no telemetry. Import the files your bank already gives you.", c))
-                .child(promise("Locked like a vault", "Your ledger is encrypted on disk. Add a passphrase if you like.", c))
-                .child(promise("Answers that show their work", "Ask in plain English; see the query and every matching transaction.", c)),
+                .child(promise(
+                    "Nothing leaves your machine",
+                    "No account, no bank login, no telemetry. Import the files your bank already gives you.",
+                    c,
+                ))
+                .child(promise(
+                    "Locked like a vault",
+                    "Your ledger is encrypted on disk. Add a passphrase if you like.",
+                    c,
+                ))
+                .child(promise(
+                    "Answers that show their work",
+                    "Ask in plain English; see the query and every matching transaction.",
+                    c,
+                )),
         );
 
     let currency_names: Vec<String> = CURRENCIES.iter().map(|c| format!("{} — {}", c.code, c.name)).collect();
@@ -78,7 +98,10 @@ pub fn welcome(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                 .open(s.open_popup.as_deref() == Some("currency"))
                 .fill()
                 .label("Main currency")
-                .on_toggle(|s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some("currency") { None } else { Some("currency".into()) })
+                .on_toggle(|s: &mut App| {
+                    s.open_popup =
+                        if s.open_popup.as_deref() == Some("currency") { None } else { Some("currency".into()) }
+                })
                 .on_close(|s: &mut App| s.open_popup = None)
                 .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
                     s.welcome.currency = v.split(' ').next().unwrap_or("USD").to_string();
@@ -137,7 +160,14 @@ pub fn welcome(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
             );
     }
     if let Some(e) = &wv.error {
-        fresh = fresh.child(text(e.clone()).key("welcome-error").font(ty::BODY).color(c.rose).wrap().live_region(rune::LiveRegion::Assertive));
+        fresh = fresh.child(
+            text(e.clone())
+                .key("welcome-error")
+                .font(ty::BODY)
+                .color(c.rose)
+                .wrap()
+                .live_region(rune::LiveRegion::Assertive),
+        );
     }
     fresh = fresh.child(
         Button::new(if wv.busy { "Setting up…" } else { "Create my ledger" })
@@ -166,7 +196,16 @@ pub fn welcome(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                 .key("start-sample"),
         );
 
-    let right = col().key("welcome-actions").w(400.0).gap(18.0).padding(24.0).radius(16.0).fill(c.card).border(1.0, c.rule).child(sample).child(fresh);
+    let right = col()
+        .key("welcome-actions")
+        .w(400.0)
+        .gap(18.0)
+        .padding(24.0)
+        .radius(16.0)
+        .fill(c.card)
+        .border(1.0, c.rule)
+        .child(sample)
+        .child(fresh);
 
     col()
         .key("welcome")
@@ -214,7 +253,14 @@ pub fn unlock(s: &App, k: &Kit, c: &Colors) -> El {
                 .key("unlock-input"),
         );
     if let Some(e) = &u.error {
-        card = card.child(text(e.clone()).key("unlock-error").font(ty::BODY).color(c.rose).wrap().live_region(rune::LiveRegion::Assertive));
+        card = card.child(
+            text(e.clone())
+                .key("unlock-error")
+                .font(ty::BODY)
+                .color(c.rose)
+                .wrap()
+                .live_region(rune::LiveRegion::Assertive),
+        );
     }
     card = card.child(
         Button::new(if u.busy { "Unlocking…" } else { "Unlock" })
@@ -238,10 +284,14 @@ pub fn vault_dial(c: &Colors, size: f32) -> El {
         let cx = w / 2.0;
         let cy = h / 2.0;
         let r = w.min(h) / 2.0 - 2.0;
-        let circle = |rr: f32, x: f32, y: f32| (0..48).map(|i| {
-            let a = i as f32 / 48.0 * std::f32::consts::TAU;
-            [x + a.cos() * rr, y + a.sin() * rr]
-        }).collect::<Vec<_>>();
+        let circle = |rr: f32, x: f32, y: f32| {
+            (0..48)
+                .map(|i| {
+                    let a = i as f32 / 48.0 * std::f32::consts::TAU;
+                    [x + a.cos() * rr, y + a.sin() * rr]
+                })
+                .collect::<Vec<_>>()
+        };
         let mut shape = rune::Shape::new().fill(circle(r, cx, cy), rim).fill(circle(r * 0.86, cx, cy), face);
         for i in 0..8 {
             let a = i as f32 / 8.0 * std::f32::consts::TAU;
@@ -250,7 +300,14 @@ pub fn vault_dial(c: &Colors, size: f32) -> El {
         shape = shape.fill(circle(r * 0.36, cx, cy), rim).fill(circle(r * 0.28, cx, cy), face);
         for i in 0..12 {
             let a = i as f32 / 12.0 * std::f32::consts::TAU;
-            shape = shape.stroke(vec![[cx + a.cos() * r * 0.29, cy + a.sin() * r * 0.29], [cx + a.cos() * r * 0.34, cy + a.sin() * r * 0.34]], 1.2, tick);
+            shape = shape.stroke(
+                vec![
+                    [cx + a.cos() * r * 0.29, cy + a.sin() * r * 0.29],
+                    [cx + a.cos() * r * 0.34, cy + a.sin() * r * 0.34],
+                ],
+                1.2,
+                tick,
+            );
         }
         shape.stroke(vec![[cx, cy], [cx + r * 0.18, cy - r * 0.18]], 2.0, rim)
     })

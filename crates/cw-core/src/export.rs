@@ -32,7 +32,10 @@ pub fn transactions_csv(book: &Book) -> String {
         let lines: Vec<(Option<Id>, i64, String)> = if t.splits.is_empty() {
             vec![(t.category_id, t.amount, t.memo.clone())]
         } else {
-            t.splits.iter().map(|s| (s.category_id, s.amount, if s.memo.is_empty() { t.memo.clone() } else { s.memo.clone() })).collect()
+            t.splits
+                .iter()
+                .map(|s| (s.category_id, s.amount, if s.memo.is_empty() { t.memo.clone() } else { s.memo.clone() }))
+                .collect()
         };
         for (cat, amount, memo) in lines {
             let category = cat.and_then(|c| book.category(c));
@@ -40,7 +43,9 @@ pub fn transactions_csv(book: &Book) -> String {
             let amount_base = if t.splits.is_empty() {
                 t.amount_base
             } else {
-                t.amount_base.filter(|_| t.amount != 0).map(|b| ((amount as f64) * (b as f64) / (t.amount as f64)).round() as i64)
+                t.amount_base
+                    .filter(|_| t.amount != 0)
+                    .map(|b| ((amount as f64) * (b as f64) / (t.amount as f64)).round() as i64)
             };
             let row = [
                 t.date.format("%Y-%m-%d").to_string(),
@@ -111,7 +116,12 @@ pub fn everything_json(book: &Book, exported_at: &str) -> String {
         budgets: book
             .budgets
             .iter()
-            .map(|((m, c), a)| BudgetEntry { month: m.key(), category_id: *c, category: book.category_name(Some(*c)), amount: *a })
+            .map(|((m, c), a)| BudgetEntry {
+                month: m.key(),
+                category_id: *c,
+                category: book.category_name(Some(*c)),
+                amount: *a,
+            })
             .collect(),
         rules: &book.rules,
         goals: &book.goals,

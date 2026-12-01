@@ -2,8 +2,8 @@
 
 use chrono::NaiveDate;
 use cw_core::model::*;
-use cw_core::{Command, NewAccount, format_compact, format_minor, parse_amount};
 use cw_core::money::CURRENCIES;
+use cw_core::{Command, NewAccount, format_compact, format_minor, parse_amount};
 use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Field, Kit, Select, Switch, TextInput};
 
@@ -42,7 +42,11 @@ fn edit_account(s: &mut App, id: Id) {
         kind: a.kind,
         currency: a.currency.clone(),
         institution: TextEdit::new(a.institution.clone().unwrap_or_default()),
-        opening: TextEdit::new(if a.opening_balance == 0 { String::new() } else { format!("{:.*}", digits as usize, a.opening_balance as f64 / 10f64.powi(digits as i32)) }),
+        opening: TextEdit::new(if a.opening_balance == 0 {
+            String::new()
+        } else {
+            format!("{:.*}", digits as usize, a.opening_balance as f64 / 10f64.powi(digits as i32))
+        }),
         on_budget: a.on_budget,
         error: None,
     }));
@@ -62,7 +66,15 @@ fn save_account(s: &mut App) {
     let ok = match f.id {
         Some(id) => {
             let Some(a) = s.book.account(id).cloned() else { return };
-            s.exec(Command::UpdateAccount(Account { name: f.name.text.trim().to_string(), kind: f.kind, currency: f.currency.clone(), institution: inst, opening_balance: opening, on_budget: f.on_budget, ..a }))
+            s.exec(Command::UpdateAccount(Account {
+                name: f.name.text.trim().to_string(),
+                kind: f.kind,
+                currency: f.currency.clone(),
+                institution: inst,
+                opening_balance: opening,
+                on_budget: f.on_budget,
+                ..a
+            }))
         }
         None => s.exec(Command::AddAccount(NewAccount {
             name: f.name.text.trim().to_string(),
@@ -98,7 +110,9 @@ fn form_edit(s: &mut App, which: u8) -> &mut TextEdit {
 pub fn account_form(s: &App, f: &AccountForm, k: &Kit, c: &Colors, sub: &mut Vec<El>) -> El {
     let kinds: Vec<&str> = AccountKind::ALL.iter().map(|k| k.label()).collect();
     let currencies: Vec<String> = CURRENCIES.iter().map(|c| c.code.to_string()).collect();
-    let toggle = |key: &'static str| move |s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some(key) { None } else { Some(key.into()) };
+    let toggle = |key: &'static str| {
+        move |s: &mut App| s.open_popup = if s.open_popup.as_deref() == Some(key) { None } else { Some(key.into()) }
+    };
     let mut form = col()
         .w_full()
         .gap(12.0)
@@ -173,7 +187,13 @@ pub fn account_form(s: &App, f: &AccountForm, k: &Kit, c: &Colors, sub: &mut Vec
     }
     let mut btns = vec![];
     if let Some(id) = f.id {
-        btns.push(Button::new("Remove").variant(ButtonVariant::Ghost).on_press(move |s: &mut App| s.dialog = Some(Dialog::Confirm(Confirm::RemoveAccount(id)))).build(k).key("acct-remove"));
+        btns.push(
+            Button::new("Remove")
+                .variant(ButtonVariant::Ghost)
+                .on_press(move |s: &mut App| s.dialog = Some(Dialog::Confirm(Confirm::RemoveAccount(id))))
+                .build(k)
+                .key("acct-remove"),
+        );
     }
     btns.push(el().grow(1.0));
     btns.push(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k));
@@ -205,12 +225,42 @@ pub fn value_form(_s: &App, f: &ValueForm, k: &Kit, c: &Colors) -> El {
     let mut form = col()
         .w_full()
         .gap(12.0)
-        .child(Field::new().label("As of").control(TextInput::new(&f.date).label("Date").placeholder("YYYY-MM-DD").width(None).on_edit(|s: &mut App| form_edit(s, 3)).build(k).key("val-date")).build(k))
-        .child(Field::new().label("Value").control(TextInput::new(&f.value).label("Value").placeholder("0.00").width(None).on_edit(|s: &mut App| form_edit(s, 4)).on_submit(|s: &mut App, _: &mut Tx| save_value(s)).build(k).key("val-value")).build(k));
+        .child(
+            Field::new()
+                .label("As of")
+                .control(
+                    TextInput::new(&f.date)
+                        .label("Date")
+                        .placeholder("YYYY-MM-DD")
+                        .width(None)
+                        .on_edit(|s: &mut App| form_edit(s, 3))
+                        .build(k)
+                        .key("val-date"),
+                )
+                .build(k),
+        )
+        .child(
+            Field::new()
+                .label("Value")
+                .control(
+                    TextInput::new(&f.value)
+                        .label("Value")
+                        .placeholder("0.00")
+                        .width(None)
+                        .on_edit(|s: &mut App| form_edit(s, 4))
+                        .on_submit(|s: &mut App, _: &mut Tx| save_value(s))
+                        .build(k)
+                        .key("val-value"),
+                )
+                .build(k),
+        );
     if let Some(e) = error_line(&f.error, c) {
         form = form.child(e);
     }
-    form.child(buttons(vec![Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k), Button::new("Save").variant(ButtonVariant::Contrast).on_press(save_value).build(k).key("val-save")]))
+    form.child(buttons(vec![
+        Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k),
+        Button::new("Save").variant(ButtonVariant::Contrast).on_press(save_value).build(k).key("val-save"),
+    ]))
 }
 
 pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
@@ -232,20 +282,55 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
     }
     let hero = w::card(c)
         .key("networth-card")
-        .child(row().w_full().justify_between().items_end().child(
-            col().gap(4.0).child(w::label("Net worth", c)).child(text(format_minor(last.map(|p| p.net).unwrap_or(0), &cur)).key("networth-value").font(ty::FIGURE_XL).color(c.ink)).child(
-                text(format!("{} {} over 12 months", if change >= 0 { "▲" } else { "▼" }, format_minor(change.abs(), &cur))).font(ty::MONEY_SMALL).color(if change >= 0 { c.sage } else { c.rose }),
-            ),
-        ).child(
+        .child(
             row()
-                .gap(22.0)
-                .child(col().gap(2.0).child(w::label("Assets", c)).child(text(format_compact(last.map(|p| p.assets).unwrap_or(0), &cur)).font(ty::FIGURE_L).color(c.ink)))
-                .child(col().gap(2.0).child(w::label("Owed", c)).child(text(format_compact(last.map(|p| p.liabilities).unwrap_or(0), &cur)).font(ty::FIGURE_L).color(c.ink))),
-        ))
+                .w_full()
+                .justify_between()
+                .items_end()
+                .child(
+                    col()
+                        .gap(4.0)
+                        .child(w::label("Net worth", c))
+                        .child(
+                            text(format_minor(last.map(|p| p.net).unwrap_or(0), &cur))
+                                .key("networth-value")
+                                .font(ty::FIGURE_XL)
+                                .color(c.ink),
+                        )
+                        .child(
+                            text(format!(
+                                "{} {} over 12 months",
+                                if change >= 0 { "▲" } else { "▼" },
+                                format_minor(change.abs(), &cur)
+                            ))
+                            .font(ty::MONEY_SMALL)
+                            .color(if change >= 0 { c.sage } else { c.rose }),
+                        ),
+                )
+                .child(
+                    row()
+                        .gap(22.0)
+                        .child(
+                            col().gap(2.0).child(w::label("Assets", c)).child(
+                                text(format_compact(last.map(|p| p.assets).unwrap_or(0), &cur))
+                                    .font(ty::FIGURE_L)
+                                    .color(c.ink),
+                            ),
+                        )
+                        .child(
+                            col().gap(2.0).child(w::label("Owed", c)).child(
+                                text(format_compact(last.map(|p| p.liabilities).unwrap_or(0), &cur))
+                                    .font(ty::FIGURE_L)
+                                    .color(c.ink),
+                            ),
+                        ),
+                ),
+        )
         .child(charts::area("networth-chart", &values, c, 150.0))
         .child(axis);
 
-    let mut groups: Vec<(&str, Vec<&cw_core::networth::AccountBalance>)> = vec![("Cash & cards", vec![]), ("Savings & investments", vec![]), ("Property & loans", vec![])];
+    let mut groups: Vec<(&str, Vec<&cw_core::networth::AccountBalance>)> =
+        vec![("Cash & cards", vec![]), ("Savings & investments", vec![]), ("Property & loans", vec![])];
     for b in &s.d.balances {
         let g = match b.kind {
             AccountKind::Checking | AccountKind::Credit | AccountKind::Cash | AccountKind::Other => 0,
@@ -267,7 +352,13 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
             {
                 right = right.child(w::small(format!("≈ {}", format_minor(bb, &cur)), c));
             }
-            right = right.child(text(format_minor(b.balance, &b.currency)).font(ty::MONEY_STRONG).color(if b.balance < 0 { c.rose } else { c.ink }));
+            right = right.child(
+                text(format_minor(b.balance, &b.currency)).font(ty::MONEY_STRONG).color(if b.balance < 0 {
+                    c.rose
+                } else {
+                    c.ink
+                }),
+            );
             if manual {
                 let today = s.today;
                 right = right.child(
@@ -276,15 +367,40 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                         .control_size(ControlSize::Small)
                         .on_press(move |s: &mut App| {
                             if s.can_edit() {
-                                s.dialog = Some(Dialog::Value(ValueForm { account: id, date: TextEdit::new(today.format("%Y-%m-%d").to_string()), value: TextEdit::new(""), error: None }));
+                                s.dialog = Some(Dialog::Value(ValueForm {
+                                    account: id,
+                                    date: TextEdit::new(today.format("%Y-%m-%d").to_string()),
+                                    value: TextEdit::new(""),
+                                    error: None,
+                                }));
                             }
                         })
                         .build(k)
                         .key(format!("value-{id}")),
                 );
             }
-            right = right.child(Button::new("Edit").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(move |s: &mut App| edit_account(s, id)).build(k).key(format!("edit-acct-{id}")));
-            let detail = acct.map(|a| [Some(a.kind.label().to_string()), a.institution.clone(), a.number_masked.clone(), if a.on_budget { None } else { Some("tracking only".into()) }].into_iter().flatten().collect::<Vec<_>>().join(" · ")).unwrap_or_default();
+            right = right.child(
+                Button::new("Edit")
+                    .variant(ButtonVariant::Ghost)
+                    .control_size(ControlSize::Small)
+                    .on_press(move |s: &mut App| edit_account(s, id))
+                    .build(k)
+                    .key(format!("edit-acct-{id}")),
+            );
+            let detail = acct
+                .map(|a| {
+                    [
+                        Some(a.kind.label().to_string()),
+                        a.institution.clone(),
+                        a.number_masked.clone(),
+                        if a.on_budget { None } else { Some("tracking only".into()) },
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+                })
+                .unwrap_or_default();
             card = card.child(w::ledger_line(
                 col()
                     .gap(2.0)
@@ -307,7 +423,12 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         list = list.child(card);
     }
     if s.d.balances.is_empty() {
-        list = list.child(w::empty("No accounts yet", "Add your checking, savings and cards, or import a file and Copperwick creates the account for you.", None, c));
+        list = list.child(w::empty(
+            "No accounts yet",
+            "Add your checking, savings and cards, or import a file and Copperwick creates the account for you.",
+            None,
+            c,
+        ));
     }
     col()
         .key("accounts")

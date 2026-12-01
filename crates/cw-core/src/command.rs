@@ -42,28 +42,64 @@ pub struct NewAccount {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Command {
-    SetCategory { txn_ids: Vec<Id>, category_id: Option<Id> },
+    SetCategory {
+        txn_ids: Vec<Id>,
+        category_id: Option<Id>,
+    },
     UpdateTxn(TxnEdit),
     AddTxn(NewTxn),
     DeleteTxns(Vec<Id>),
-    SetSplits { id: Id, splits: Vec<Split> },
-    LinkTransfer { a: Id, b: Id },
-    UnlinkTransfer { id: Id },
+    SetSplits {
+        id: Id,
+        splits: Vec<Split>,
+    },
+    LinkTransfer {
+        a: Id,
+        b: Id,
+    },
+    UnlinkTransfer {
+        id: Id,
+    },
     AddAccount(NewAccount),
     UpdateAccount(Account),
     /// Deletes an account with no transactions; otherwise closes it.
     RemoveAccount(Id),
-    AddGroup { name: String, is_income: bool },
+    AddGroup {
+        name: String,
+        is_income: bool,
+    },
     UpdateGroup(CategoryGroup),
-    DeleteGroup { id: Id, reassign_to: Option<Id> },
-    AddCategory { group_id: Id, name: String },
+    DeleteGroup {
+        id: Id,
+        reassign_to: Option<Id>,
+    },
+    AddCategory {
+        group_id: Id,
+        name: String,
+    },
     UpdateCategory(Category),
-    DeleteCategory { id: Id, reassign_to: Option<Id> },
-    RenamePayee { id: Id, name: String },
-    SetBudget { month: Month, category_id: Id, amount: Option<i64> },
-    CopyBudgets { from: Month, to: Month },
+    DeleteCategory {
+        id: Id,
+        reassign_to: Option<Id>,
+    },
+    RenamePayee {
+        id: Id,
+        name: String,
+    },
+    SetBudget {
+        month: Month,
+        category_id: Id,
+        amount: Option<i64>,
+    },
+    CopyBudgets {
+        from: Month,
+        to: Month,
+    },
     SetBudgetMode(BudgetMode),
-    SetMeta { key: String, value: Option<String> },
+    SetMeta {
+        key: String,
+        value: Option<String>,
+    },
     AddRule(Rule),
     UpdateRule(Rule),
     DeleteRule(Id),
@@ -72,14 +108,28 @@ pub enum Command {
     DeleteGoal(Id),
     UpsertRecurring(Recurring),
     DeleteRecurring(Id),
-    SetRate { currency: String, date: NaiveDate, rate: f64 },
-    DeleteRate { currency: String, date: NaiveDate },
-    AddValuation { account_id: Id, date: NaiveDate, value: i64 },
+    SetRate {
+        currency: String,
+        date: NaiveDate,
+        rate: f64,
+    },
+    DeleteRate {
+        currency: String,
+        date: NaiveDate,
+    },
+    AddValuation {
+        account_id: Id,
+        date: NaiveDate,
+        value: i64,
+    },
     DeleteValuation(Id),
     /// Remove every transaction an import added, and its record.
     UndoImport(Id),
     /// Pre-computed changes (imports, bulk categorisation, detected recurring bills).
-    Raw { label: String, changes: ChangeSet },
+    Raw {
+        label: String,
+        changes: ChangeSet,
+    },
 }
 
 impl Command {
@@ -227,7 +277,8 @@ impl Book {
                 t.memo = e.memo;
                 if category_changed {
                     t.category_id = e.category_id;
-                    t.category_source = if e.category_id.is_some() { CategorySource::User } else { CategorySource::None };
+                    t.category_source =
+                        if e.category_id.is_some() { CategorySource::User } else { CategorySource::None };
                     t.category_confidence = None;
                     t.splits.clear();
                 }
@@ -396,7 +447,8 @@ impl Book {
                     id: self.next_id(Table::Category),
                     group_id,
                     name,
-                    sort: self.categories.iter().filter(|c| c.group_id == group_id).map(|c| c.sort).max().unwrap_or(0) + 1,
+                    sort: self.categories.iter().filter(|c| c.group_id == group_id).map(|c| c.sort).max().unwrap_or(0)
+                        + 1,
                     hidden: false,
                     is_income: g.is_income,
                 }));
@@ -412,7 +464,11 @@ impl Book {
             }
             Command::DeleteCategory { id, reassign_to } => {
                 self.category(id).ok_or(CommandError::NoSuchCategory)?;
-                for t in self.txns.iter().filter(|t| t.category_id == Some(id) || t.splits.iter().any(|s| s.category_id == Some(id))) {
+                for t in self
+                    .txns
+                    .iter()
+                    .filter(|t| t.category_id == Some(id) || t.splits.iter().any(|s| s.category_id == Some(id)))
+                {
                     let mut t = t.clone();
                     if t.category_id == Some(id) {
                         t.category_id = reassign_to;
@@ -513,7 +569,9 @@ impl Book {
             }
             Command::DeleteRate { currency, date } => {
                 out.push(Change::RateDeleted { currency: currency.clone(), date });
-                out.extend(self.rebase(&currency, ChangeSet(vec![Change::RateDeleted { currency: currency.clone(), date }])));
+                out.extend(
+                    self.rebase(&currency, ChangeSet(vec![Change::RateDeleted { currency: currency.clone(), date }])),
+                );
             }
             Command::AddValuation { account_id, date, value } => {
                 self.account(account_id).ok_or(CommandError::NoSuchAccount)?;
@@ -530,7 +588,9 @@ impl Book {
             Command::UndoImport(import_id) => {
                 for t in self.txns.iter().filter(|t| t.import_id == Some(import_id)) {
                     if let Some(tid) = t.transfer_id {
-                        for o in self.txns.iter().filter(|o| o.transfer_id == Some(tid) && o.import_id != Some(import_id)) {
+                        for o in
+                            self.txns.iter().filter(|o| o.transfer_id == Some(tid) && o.import_id != Some(import_id))
+                        {
                             let mut o = o.clone();
                             o.transfer_id = None;
                             out.push(Change::Txn(Box::new(o)));
@@ -554,7 +614,8 @@ impl Book {
         tmp.accounts = self.accounts.clone();
         tmp.apply_changes(&rate_changes);
         let mut out = ChangeSet::default();
-        let accounts: Vec<Id> = self.accounts.iter().filter(|a| a.currency.eq_ignore_ascii_case(currency)).map(|a| a.id).collect();
+        let accounts: Vec<Id> =
+            self.accounts.iter().filter(|a| a.currency.eq_ignore_ascii_case(currency)).map(|a| a.id).collect();
         for t in self.txns.iter().filter(|t| accounts.contains(&t.account_id)) {
             let nb = tmp.base_amount(t.account_id, t.date, t.amount);
             if nb != t.amount_base {

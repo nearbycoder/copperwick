@@ -35,7 +35,13 @@ pub fn submit_question(s: &mut App, q: &str) {
             notes.push("Tip: download the on-device model in Settings to understand freer questions.".into());
         }
         s.ask.pending = Some(q.clone());
-        s.worker.send(Job::Ask { question: q, plan: parsed.plan, notes, interpreted_by: "Built-in question parser".into(), currency });
+        s.worker.send(Job::Ask {
+            question: q,
+            plan: parsed.plan,
+            notes,
+            interpreted_by: "Built-in question parser".into(),
+            currency,
+        });
     } else {
         s.ask.pending = Some(q.clone());
         s.ask.fallback = Some(parsed);
@@ -57,20 +63,38 @@ pub fn on_model_plan(s: &mut App, question: String, result: Result<String, Strin
         Ok(plan) => {
             let (plan, notes) = cw_ask::ground(plan, &question, &ctx);
             s.ask.fallback = None;
-            s.worker.send(Job::Ask { question, plan, notes, interpreted_by: format!("On-device model ({model}, {:.1} s)", ms as f64 / 1000.0), currency });
+            s.worker.send(Job::Ask {
+                question,
+                plan,
+                notes,
+                interpreted_by: format!("On-device model ({model}, {:.1} s)", ms as f64 / 1000.0),
+                currency,
+            });
         }
         Err(e) => {
             let fb = s.ask.fallback.take().unwrap_or_else(|| cw_ask::parse(&question, &ctx));
             let mut notes = fb.notes.clone();
             notes.push(format!("The on-device model couldn't help ({e}); this is the built-in parser's reading."));
-            s.worker.send(Job::Ask { question, plan: fb.plan, notes, interpreted_by: "Built-in question parser".into(), currency });
+            s.worker.send(Job::Ask {
+                question,
+                plan: fb.plan,
+                notes,
+                interpreted_by: "Built-in question parser".into(),
+                currency,
+            });
         }
     }
 }
 
 fn model_status(s: &App, k: &Kit, c: &Colors) -> El {
     let spec = crate::boot::chosen_model(&s.paths, &s.settings);
-    let line = |dot: rune::Color, msg: String| row().gap(8.0).center_y().child(el().size(7.0, 7.0).radius(4.0).fill(dot)).child(text(msg).font(ty::SMALL).color(c.ink_soft).wrap().shrink());
+    let line = |dot: rune::Color, msg: String| {
+        row()
+            .gap(8.0)
+            .center_y()
+            .child(el().size(7.0, 7.0).radius(4.0).fill(dot))
+            .child(text(msg).font(ty::SMALL).color(c.ink_soft).wrap().shrink())
+    };
     match &s.ai {
         AiStatus::Ready(d) => line(c.sage, format!("On-device model ready: {} ({d}). Your questions never leave this computer.", spec.name)),
         AiStatus::Loading => line(c.gold, format!("Loading {}…", spec.name)),
@@ -119,8 +143,21 @@ fn answer_card(s: &App, i: usize, a: &Answer, k: &Kit, c: &Colors) -> El {
     let money = |v: i64| format_minor(v, &cur);
     let mut card = w::card(c)
         .key(format!("answer-{i}"))
-        .child(row().gap(8.0).center_y().child(rune::icon(&super::icons::ASK, 13.0).color(c.ink_faint)).child(text(a.question.clone()).font(ty::SMALL_MEDIUM).color(c.ink_soft).wrap().shrink()))
-        .child(text(a.headline.clone()).key("headline").font(ty::TITLE).color(c.ink).wrap().live_region(rune::LiveRegion::Polite));
+        .child(
+            row()
+                .gap(8.0)
+                .center_y()
+                .child(rune::icon(&super::icons::ASK, 13.0).color(c.ink_faint))
+                .child(text(a.question.clone()).font(ty::SMALL_MEDIUM).color(c.ink_soft).wrap().shrink()),
+        )
+        .child(
+            text(a.headline.clone())
+                .key("headline")
+                .font(ty::TITLE)
+                .color(c.ink)
+                .wrap()
+                .live_region(rune::LiveRegion::Polite),
+        );
     for d in &a.details {
         card = card.child(text(d.clone()).font(ty::BODY).color(c.ink_soft).wrap());
     }
@@ -136,7 +173,15 @@ fn answer_card(s: &App, i: usize, a: &Answer, k: &Kit, c: &Colors) -> El {
                     .gap(10.0)
                     .center_y()
                     .child(row().w(140.0).child(text(v.label.clone()).font(ty::SMALL).color(c.ink_soft).truncate()))
-                    .child(el().grow(1.0).h(10.0).radius(5.0).fill(c.rule).child(el().key(format!("cmp-{j}")).w_frac((v.value.abs() as f32 / max).clamp(0.02, 1.0)).h_full().radius(5.0).fill(if j == 0 { c.copper } else { c.rule_strong })))
+                    .child(
+                        el().grow(1.0).h(10.0).radius(5.0).fill(c.rule).child(
+                            el().key(format!("cmp-{j}"))
+                                .w_frac((v.value.abs() as f32 / max).clamp(0.02, 1.0))
+                                .h_full()
+                                .radius(5.0)
+                                .fill(if j == 0 { c.copper } else { c.rule_strong }),
+                        ),
+                    )
                     .child(row().w(110.0).justify_end().child(text(shown).font(ty::MONEY).color(c.ink))),
             );
         }
@@ -145,10 +190,17 @@ fn answer_card(s: &App, i: usize, a: &Answer, k: &Kit, c: &Colors) -> El {
     if !a.rows.is_empty() {
         let mut list = col().w_full();
         for (j, r) in a.rows.iter().take(15).enumerate() {
-            let label = if a.plan.group_by == Some(cw_ask::GroupBy::Month) { cw_core::Month::parse(&r.key).map(|m| m.label()).unwrap_or(r.key.clone()) } else { r.key.clone() };
+            let label = if a.plan.group_by == Some(cw_ask::GroupBy::Month) {
+                cw_core::Month::parse(&r.key).map(|m| m.label()).unwrap_or(r.key.clone())
+            } else {
+                r.key.clone()
+            };
             let v = if a.plan.measure == Measure::Count { r.value.to_string() } else { money(r.value) };
             list = list.child(w::ledger_line(
-                row().gap(10.0).child(text(format!("{}.", j + 1)).font(ty::MONEY_SMALL).color(c.ink_faint)).child(text(label).font(ty::BODY).color(c.ink)),
+                row()
+                    .gap(10.0)
+                    .child(text(format!("{}.", j + 1)).font(ty::MONEY_SMALL).color(c.ink_faint))
+                    .child(text(label).font(ty::BODY).color(c.ink)),
                 row().gap(14.0).child(w::small(format!("{}×", r.count), c)).child(text(v).font(ty::MONEY).color(c.ink)),
                 c,
             ));
@@ -172,10 +224,17 @@ fn answer_card(s: &App, i: usize, a: &Answer, k: &Kit, c: &Colors) -> El {
             .child(text(format!("Plan: {}", a.plan.describe())).font(ty::SMALL).color(c.ink_soft).wrap())
             .child(w::small("Read-only queries on your local database (they can't change anything):", c));
         for sql in &a.sql {
-            work = work.child(text(sql.clone()).font(rune::tok::TextStyle { family: rune::tok::Family::SystemMono, ..ty::SMALL }).color(c.ink).selectable(true).wrap());
+            work = work.child(
+                text(sql.clone())
+                    .font(rune::tok::TextStyle { family: rune::tok::Family::SystemMono, ..ty::SMALL })
+                    .color(c.ink)
+                    .selectable(true)
+                    .wrap(),
+            );
         }
         let n = a.transactions.len();
-        work = work.child(w::label(format!("Matching transactions ({n}{})", if n >= 200 { "+, first 200" } else { "" }), c));
+        work = work
+            .child(w::label(format!("Matching transactions ({n}{})", if n >= 200 { "+, first 200" } else { "" }), c));
         let mut tl = col().w_full();
         for t in a.transactions.iter().take(40) {
             tl = tl.child(
@@ -184,10 +243,20 @@ fn answer_card(s: &App, i: usize, a: &Answer, k: &Kit, c: &Colors) -> El {
                     .py(4.0)
                     .gap(10.0)
                     .border_sides([0.0, 0.0, 1.0, 0.0], c.rule)
-                    .child(row().w(76.0).child(text(t.date.format("%b %-d").to_string()).font(ty::SMALL).color(c.ink_faint)))
+                    .child(
+                        row()
+                            .w(76.0)
+                            .child(text(t.date.format("%b %-d").to_string()).font(ty::SMALL).color(c.ink_faint)),
+                    )
                     .child(text(t.merchant.clone()).font(ty::SMALL).color(c.ink).truncate().grow(1.0))
                     .child(row().w(140.0).child(text(t.category.clone()).font(ty::SMALL).color(c.ink_soft).truncate()))
-                    .child(row().w(96.0).justify_end().child(text(format_minor(t.amount, &t.currency)).font(ty::MONEY_SMALL).color(if t.amount > 0 { c.sage } else { c.ink }))),
+                    .child(row().w(96.0).justify_end().child(
+                        text(format_minor(t.amount, &t.currency)).font(ty::MONEY_SMALL).color(if t.amount > 0 {
+                            c.sage
+                        } else {
+                            c.ink
+                        }),
+                    )),
             );
         }
         if n > 40 {
@@ -254,7 +323,15 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         .child(model_status(s, k, c));
     let mut page = col().key("ask").w_full().gap(16.0).child(hero);
     if let Some(q) = &s.ask.pending {
-        page = page.child(w::card(c).key("ask-pending").child(row().gap(10.0).center_y().child(rune_kit::Spinner::new().build(k)).child(text(format!("Working on “{q}”…")).font(ty::BODY).color(c.ink_soft))));
+        page = page.child(
+            w::card(c).key("ask-pending").child(
+                row()
+                    .gap(10.0)
+                    .center_y()
+                    .child(rune_kit::Spinner::new().build(k))
+                    .child(text(format!("Working on “{q}”…")).font(ty::BODY).color(c.ink_soft)),
+            ),
+        );
     }
     if let Some(e) = &s.ask.error {
         page = page.child(text(e.clone()).font(ty::BODY).color(c.rose).wrap());

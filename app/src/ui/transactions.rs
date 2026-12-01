@@ -6,7 +6,10 @@ use chrono::NaiveDate;
 use cw_core::model::*;
 use cw_core::{Command, NewTxn, TxnEdit, format_minor, parse_amount};
 use rune::{Align, El, PopupItem, PopupMenu, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Cell, ControlSize, Field, Kit, SegmentedControl, Select, SortDir, Table, TableColumn, TextInput};
+use rune_kit::{
+    Button, ButtonVariant, Cell, ControlSize, Field, Kit, SegmentedControl, Select, SortDir, Table, TableColumn,
+    TextInput,
+};
 
 use super::dialogs::{buttons, error_line};
 use super::widgets as w;
@@ -29,7 +32,9 @@ pub fn category_menu(s: &mut App, ids: Vec<Id>, anchor: String, tx: &mut Tx) {
         if !sugg.is_empty() {
             for c in sugg {
                 if let Some(cat) = s.book.category(c) {
-                    m = m.item(PopupItem::new(format!("cat-{c}"), format!("✦ {}", cat.name)).checked(current == Some(c)));
+                    m = m.item(
+                        PopupItem::new(format!("cat-{c}"), format!("✦ {}", cat.name)).checked(current == Some(c)),
+                    );
                 }
             }
             m = m.separator();
@@ -52,12 +57,10 @@ pub fn category_menu(s: &mut App, ids: Vec<Id>, anchor: String, tx: &mut Tx) {
 
 fn source_mark(t: &Transaction, c: &Colors) -> Option<El> {
     match t.category_source {
-        CategorySource::Ai => Some(
-            text("✦").font(ty::SMALL).color(c.copper).help(format!(
-                "Categorized on this computer by Copperwick ({:.0}% sure). Change it to teach it.",
-                t.category_confidence.unwrap_or(0.0) * 100.0
-            )),
-        ),
+        CategorySource::Ai => Some(text("✦").font(ty::SMALL).color(c.copper).help(format!(
+            "Categorized on this computer by Copperwick ({:.0}% sure). Change it to teach it.",
+            t.category_confidence.unwrap_or(0.0) * 100.0
+        ))),
         CategorySource::Rule => Some(text("⚙").font(ty::SMALL).color(c.ink_faint).help("Set by one of your rules")),
         CategorySource::Import => Some(text("⇣").font(ty::SMALL).color(c.ink_faint).help("Your bank's category")),
         _ => None,
@@ -67,8 +70,11 @@ fn source_mark(t: &Transaction, c: &Colors) -> Option<El> {
 pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
     let b = &s.book;
     // Filters.
-    let accounts: Vec<String> = std::iter::once("All accounts".to_string()).chain(b.accounts.iter().filter(|a| !a.closed && !a.kind.is_manual()).map(|a| a.name.clone())).collect();
-    let acct_current = s.txv.account.and_then(|id| b.account(id)).map(|a| a.name.clone()).unwrap_or_else(|| "All accounts".into());
+    let accounts: Vec<String> = std::iter::once("All accounts".to_string())
+        .chain(b.accounts.iter().filter(|a| !a.closed && !a.kind.is_manual()).map(|a| a.name.clone()))
+        .collect();
+    let acct_current =
+        s.txv.account.and_then(|id| b.account(id)).map(|a| a.name.clone()).unwrap_or_else(|| "All accounts".into());
     let acct_select = Select::new("txn-account", &accounts)
         .current(Some(&acct_current))
         .open(s.open_popup.as_deref() == Some("txn-account"))
@@ -104,8 +110,22 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
         .on_change(|s: &mut App, _: &mut Tx| s.refresh_txn_rows())
         .build(k)
         .key("txn-search");
-    let add = Button::new("Add").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(new_transaction).build(k).key("txn-add");
-    let filters = row().key("txn-filters").w_full().gap(10.0).center_y().child(search).child(acct_select).child(seg).child(el().grow(1.0)).child(add);
+    let add = Button::new("Add")
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Small)
+        .on_press(new_transaction)
+        .build(k)
+        .key("txn-add");
+    let filters = row()
+        .key("txn-filters")
+        .w_full()
+        .gap(10.0)
+        .center_y()
+        .child(search)
+        .child(acct_select)
+        .child(seg)
+        .child(el().grow(1.0))
+        .child(add);
 
     // Bulk actions.
     let sel = selected_ids(s);
@@ -127,7 +147,9 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                 Button::new("Categorize…")
                     .variant(ButtonVariant::Neutral)
                     .control_size(ControlSize::Small)
-                    .on_press_tx(move |s: &mut App, tx: &mut Tx| category_menu(s, ids.clone(), "bulk-categorize".into(), tx))
+                    .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                        category_menu(s, ids.clone(), "bulk-categorize".into(), tx)
+                    })
                     .build(k)
                     .key("bulk-categorize"),
             );
@@ -146,116 +168,149 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                     .key("bulk-transfer"),
             );
         }
-        Some(r.child(
-            Button::new("Delete")
-                .variant(ButtonVariant::Danger)
-                .control_size(ControlSize::Small)
-                .on_press(move |s: &mut App| {
-                    if s.can_edit() {
-                        s.dialog = Some(Dialog::Confirm(Confirm::DeleteTxns(ids2.clone())));
-                    }
-                })
-                .build(k)
-                .key("bulk-delete"),
-        ))
+        Some(
+            r.child(
+                Button::new("Delete")
+                    .variant(ButtonVariant::Danger)
+                    .control_size(ControlSize::Small)
+                    .on_press(move |s: &mut App| {
+                        if s.can_edit() {
+                            s.dialog = Some(Dialog::Confirm(Confirm::DeleteTxns(ids2.clone())));
+                        }
+                    })
+                    .build(k)
+                    .key("bulk-delete"),
+            ),
+        )
     } else {
         None
     };
 
     let n = s.txv.rows.len();
-    let total: i64 = s.txv.rows.iter().filter_map(|id| b.txn(*id)).filter(|t| !t.is_transfer()).filter_map(|t| t.amount_base).sum();
+    let total: i64 =
+        s.txv.rows.iter().filter_map(|id| b.txn(*id)).filter(|t| !t.is_transfer()).filter_map(|t| t.amount_base).sum();
     let cur = s.currency().to_string();
     let kc = k.clone();
     let cc = *c;
-    let table = Table::new(|s: &App| &s.txv.table, |s: &mut App| &mut s.txv.table, |s: &App| s.txv.rows.len(), |s: &App, i| Cow::Owned(s.txv.rows[i].to_string()))
-        .name("Transactions")
-        .column(TableColumn::new("date", "Date").width(104.0).min(88.0).sortable())
-        .column(TableColumn::new("payee", "Payee").flex(2.0).min(160.0).sortable())
-        .column(TableColumn::new("category", "Category").flex(1.3).min(150.0).sortable())
-        .column(TableColumn::new("account", "Account").flex(1.0).min(110.0).sortable())
-        .column(TableColumn::new("amount", "Amount").width(120.0).min(96.0).align(Align::End).sortable())
-        .cell(move |s: &App, i, column| {
-            let Some(t) = s.txv.rows.get(i).and_then(|id| s.book.txn(*id)) else { return Cell::text("") };
-            let b = &s.book;
-            match column {
-                "date" => {
-                    use chrono::Datelike;
-                    let f = if t.date.year() == s.today.year() { "%b %-d" } else { "%b %-d, %Y" };
-                    Cell::text(t.date.format(f).to_string()).muted()
-                }
-                "payee" => {
-                    let name = b.payee_name(t);
-                    let mut e = text(name.to_string()).font(ty::BODY).color(cc.ink).truncate();
-                    if !t.raw_payee.is_empty() && !t.raw_payee.eq_ignore_ascii_case(name) {
-                        e = e.help(format!("Bank description: {}", t.raw_payee));
-                    }
-                    Cell::el(e)
-                }
-                "category" => {
-                    let id = t.id;
-                    let (label, ink) = if t.is_transfer() {
-                        ("Transfer".to_string(), cc.blue)
-                    } else if t.is_split() {
-                        (format!("Split · {}", t.splits.len()), cc.ink_soft)
-                    } else if t.category_id.is_none() {
-                        ("Uncategorized".to_string(), cc.copper)
-                    } else {
-                        (b.category_name(t.category_id).to_string(), cc.ink)
-                    };
-                    let mut chip = row()
-                        .key(format!("cat-chip-{id}"))
-                        .gap(5.0)
-                        .center_y()
-                        .px(8.0)
-                        .py(3.0)
-                        .radius(7.0)
-                        .hover_fill(cc.well)
-                        .role("button")
-                        .label(format!("Category: {label}. Change"))
-                        .focusable(true)
-                        .child(text(label).font(ty::BODY).color(ink).truncate());
-                    if let Some(m) = source_mark(t, &cc) {
-                        chip = chip.child(m);
-                    }
-                    if !t.is_transfer() && !t.is_split() {
-                        chip = chip.on_press_tx(move |s: &mut App, tx: &mut Tx| category_menu(s, vec![id], format!("cat-chip-{id}"), tx));
-                    }
-                    Cell::el(chip)
-                }
-                "account" => Cell::text(b.account(t.account_id).map(|a| a.name.clone()).unwrap_or_default()).muted(),
-                _ => {
-                    let cur = b.account_currency(t.account_id);
-                    Cell::el(text(format_minor(t.amount, cur)).font(ty::MONEY).color(if t.amount > 0 { cc.sage } else { cc.ink }))
-                }
+    let table = Table::new(
+        |s: &App| &s.txv.table,
+        |s: &mut App| &mut s.txv.table,
+        |s: &App| s.txv.rows.len(),
+        |s: &App, i| Cow::Owned(s.txv.rows[i].to_string()),
+    )
+    .name("Transactions")
+    .column(TableColumn::new("date", "Date").width(104.0).min(88.0).sortable())
+    .column(TableColumn::new("payee", "Payee").flex(2.0).min(160.0).sortable())
+    .column(TableColumn::new("category", "Category").flex(1.3).min(150.0).sortable())
+    .column(TableColumn::new("account", "Account").flex(1.0).min(110.0).sortable())
+    .column(TableColumn::new("amount", "Amount").width(120.0).min(96.0).align(Align::End).sortable())
+    .cell(move |s: &App, i, column| {
+        let Some(t) = s.txv.rows.get(i).and_then(|id| s.book.txn(*id)) else { return Cell::text("") };
+        let b = &s.book;
+        match column {
+            "date" => {
+                use chrono::Datelike;
+                let f = if t.date.year() == s.today.year() { "%b %-d" } else { "%b %-d, %Y" };
+                Cell::text(t.date.format(f).to_string()).muted()
             }
-        })
-        .on_sort(|s: &mut App, col: &str, dir: SortDir, _: &mut Tx| {
-            s.txv.sort = (col.to_string(), dir);
-            s.refresh_txn_rows();
-        })
-        .on_open(|s: &mut App, id: &str, _: &mut Tx| {
-            if let Ok(id) = id.parse() {
-                open_editor(s, id);
+            "payee" => {
+                let name = b.payee_name(t);
+                let mut e = text(name.to_string()).font(ty::BODY).color(cc.ink).truncate();
+                if !t.raw_payee.is_empty() && !t.raw_payee.eq_ignore_ascii_case(name) {
+                    e = e.help(format!("Bank description: {}", t.raw_payee));
+                }
+                Cell::el(e)
             }
-        })
-        .build(s, &kc)
-        .grow(1.0)
-        .min_h(0.0);
+            "category" => {
+                let id = t.id;
+                let (label, ink) = if t.is_transfer() {
+                    ("Transfer".to_string(), cc.blue)
+                } else if t.is_split() {
+                    (format!("Split · {}", t.splits.len()), cc.ink_soft)
+                } else if t.category_id.is_none() {
+                    ("Uncategorized".to_string(), cc.copper)
+                } else {
+                    (b.category_name(t.category_id).to_string(), cc.ink)
+                };
+                let mut chip = row()
+                    .key(format!("cat-chip-{id}"))
+                    .gap(5.0)
+                    .center_y()
+                    .px(8.0)
+                    .py(3.0)
+                    .radius(7.0)
+                    .hover_fill(cc.well)
+                    .role("button")
+                    .label(format!("Category: {label}. Change"))
+                    .focusable(true)
+                    .child(text(label).font(ty::BODY).color(ink).truncate());
+                if let Some(m) = source_mark(t, &cc) {
+                    chip = chip.child(m);
+                }
+                if !t.is_transfer() && !t.is_split() {
+                    chip = chip.on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                        category_menu(s, vec![id], format!("cat-chip-{id}"), tx)
+                    });
+                }
+                Cell::el(chip)
+            }
+            "account" => Cell::text(b.account(t.account_id).map(|a| a.name.clone()).unwrap_or_default()).muted(),
+            _ => {
+                let cur = b.account_currency(t.account_id);
+                Cell::el(text(format_minor(t.amount, cur)).font(ty::MONEY).color(if t.amount > 0 {
+                    cc.sage
+                } else {
+                    cc.ink
+                }))
+            }
+        }
+    })
+    .on_sort(|s: &mut App, col: &str, dir: SortDir, _: &mut Tx| {
+        s.txv.sort = (col.to_string(), dir);
+        s.refresh_txn_rows();
+    })
+    .on_open(|s: &mut App, id: &str, _: &mut Tx| {
+        if let Ok(id) = id.parse() {
+            open_editor(s, id);
+        }
+    })
+    .build(s, &kc)
+    .grow(1.0)
+    .min_h(0.0);
 
-    let frame = col().key("txn-frame").w_full().grow(1.0).min_h(0.0).radius(12.0).fill(c.card).border(1.0, c.rule).clip_rounded(12.0).child(if n == 0 {
-        col().w_full().grow(1.0).center().child(w::empty(
-            if s.book.txns.is_empty() { "No transactions yet" } else { "Nothing matches" },
-            if s.book.txns.is_empty() { "Import a file from your bank to fill your ledger, or add a transaction by hand." } else { "Try a different search or filter." },
-            if s.book.txns.is_empty() {
-                Some(Button::new("Import a file").variant(ButtonVariant::Contrast).on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::pick_import_file(s, tx)).build(k).key("empty-import"))
-            } else {
-                None
-            },
-            c,
-        ))
-    } else {
-        table
-    });
+    let frame = col()
+        .key("txn-frame")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .radius(12.0)
+        .fill(c.card)
+        .border(1.0, c.rule)
+        .clip_rounded(12.0)
+        .child(if n == 0 {
+            col().w_full().grow(1.0).center().child(w::empty(
+                if s.book.txns.is_empty() { "No transactions yet" } else { "Nothing matches" },
+                if s.book.txns.is_empty() {
+                    "Import a file from your bank to fill your ledger, or add a transaction by hand."
+                } else {
+                    "Try a different search or filter."
+                },
+                if s.book.txns.is_empty() {
+                    Some(
+                        Button::new("Import a file")
+                            .variant(ButtonVariant::Contrast)
+                            .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::pick_import_file(s, tx))
+                            .build(k)
+                            .key("empty-import"),
+                    )
+                } else {
+                    None
+                },
+                c,
+            ))
+        } else {
+            table
+        });
     let status = row()
         .key("txn-status")
         .w_full()
@@ -277,7 +332,8 @@ pub fn new_transaction(s: &mut App) {
     if !s.can_edit() {
         return;
     }
-    let account_id = s.txv.account.or_else(|| s.book.accounts.iter().find(|a| !a.closed && !a.kind.is_manual()).map(|a| a.id));
+    let account_id =
+        s.txv.account.or_else(|| s.book.accounts.iter().find(|a| !a.closed && !a.kind.is_manual()).map(|a| a.id));
     let Some(account_id) = account_id else {
         s.toast("Add an account first (Accounts & net worth).", ToastKind::Warning);
         return;
@@ -339,7 +395,14 @@ fn save_editor(s: &mut App) {
             memo: f.memo.text.clone(),
             category_id: f.category,
         })),
-        None => s.exec(Command::AddTxn(NewTxn { account_id: f.account_id, date, amount, payee: f.payee.text.clone(), memo: f.memo.text.clone(), category_id: f.category })),
+        None => s.exec(Command::AddTxn(NewTxn {
+            account_id: f.account_id,
+            date,
+            amount,
+            payee: f.payee.text.clone(),
+            memo: f.memo.text.clone(),
+            category_id: f.category,
+        })),
     };
     if ok {
         s.dialog = None;
@@ -361,10 +424,14 @@ fn edit<'a>(s: &'a mut App, which: u8) -> &'a mut TextEdit {
 
 pub fn editor(s: &App, f: &EditTxn, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
     let b = &s.book;
-    let accounts: Vec<String> = b.accounts.iter().filter(|a| !a.closed && !a.kind.is_manual()).map(|a| a.name.clone()).collect();
+    let accounts: Vec<String> =
+        b.accounts.iter().filter(|a| !a.closed && !a.kind.is_manual()).map(|a| a.name.clone()).collect();
     let current_acct = b.account(f.account_id).map(|a| a.name.clone()).unwrap_or_default();
-    let cats: Vec<String> = std::iter::once("Uncategorized".to_string()).chain(b.categories_ordered().iter().filter(|c| !c.hidden).map(|c| c.name.clone())).collect();
-    let current_cat = f.category.and_then(|id| b.category(id)).map(|c| c.name.clone()).unwrap_or_else(|| "Uncategorized".into());
+    let cats: Vec<String> = std::iter::once("Uncategorized".to_string())
+        .chain(b.categories_ordered().iter().filter(|c| !c.hidden).map(|c| c.name.clone()))
+        .collect();
+    let current_cat =
+        f.category.and_then(|id| b.category(id)).map(|c| c.name.clone()).unwrap_or_else(|| "Uncategorized".into());
     let field = |label: &str, input: El| Field::new().label(label).control(input).build(k);
     let mut form = col()
         .key("txn-editor")
@@ -374,7 +441,19 @@ pub fn editor(s: &App, f: &EditTxn, k: &Kit, c: &Colors, layer: &mut Vec<El>) ->
             row()
                 .w_full()
                 .gap(12.0)
-                .child(field("Date", TextInput::new(&f.date).label("Date").placeholder("YYYY-MM-DD").width(None).on_edit(|s: &mut App| edit(s, 0)).build(k).key("ed-date")).grow(1.0))
+                .child(
+                    field(
+                        "Date",
+                        TextInput::new(&f.date)
+                            .label("Date")
+                            .placeholder("YYYY-MM-DD")
+                            .width(None)
+                            .on_edit(|s: &mut App| edit(s, 0))
+                            .build(k)
+                            .key("ed-date"),
+                    )
+                    .grow(1.0),
+                )
                 .child(
                     field(
                         "Account",
@@ -397,7 +476,16 @@ pub fn editor(s: &App, f: &EditTxn, k: &Kit, c: &Colors, layer: &mut Vec<El>) ->
                     .grow(1.0),
                 ),
         )
-        .child(field("Payee", TextInput::new(&f.payee).label("Payee").placeholder("Who was paid").width(None).on_edit(|s: &mut App| edit(s, 1)).build(k).key("ed-payee")))
+        .child(field(
+            "Payee",
+            TextInput::new(&f.payee)
+                .label("Payee")
+                .placeholder("Who was paid")
+                .width(None)
+                .on_edit(|s: &mut App| edit(s, 1))
+                .build(k)
+                .key("ed-payee"),
+        ))
         .child(
             row()
                 .w_full()
@@ -446,7 +534,16 @@ pub fn editor(s: &App, f: &EditTxn, k: &Kit, c: &Colors, layer: &mut Vec<El>) ->
                 })
                 .build(k, layer),
         ))
-        .child(field("Memo", TextInput::new(&f.memo).label("Memo").placeholder("Optional").width(None).on_edit(|s: &mut App| edit(s, 3)).build(k).key("ed-memo")));
+        .child(field(
+            "Memo",
+            TextInput::new(&f.memo)
+                .label("Memo")
+                .placeholder("Optional")
+                .width(None)
+                .on_edit(|s: &mut App| edit(s, 3))
+                .build(k)
+                .key("ed-memo"),
+        ));
     if let Some(id) = f.id
         && let Some(t) = b.txn(id)
         && !t.raw_payee.is_empty()
@@ -480,7 +577,9 @@ pub fn editor(s: &App, f: &EditTxn, k: &Kit, c: &Colors, layer: &mut Vec<El>) ->
         }
     }
     btns.push(el().grow(1.0));
-    btns.push(Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(super::dialogs::close).build(k).key("ed-cancel"));
+    btns.push(
+        Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(super::dialogs::close).build(k).key("ed-cancel"),
+    );
     btns.push(Button::new("Save").variant(ButtonVariant::Contrast).on_press(save_editor).build(k).key("ed-save"));
     form.child(buttons(btns))
 }

@@ -77,13 +77,13 @@ pub fn trusted_update_keys() -> &'static [TrustedKey] {
     KEYS.get_or_init(|| parse_list(option_env!("CW_UPDATE_PUBKEYS"), STAGING_UPDATE_PUB, TEST_UPDATE_PUB))
 }
 
-/// The throwaway test signing key (tests and debug tooling only).
-#[cfg(any(test, debug_assertions, feature = "dev-keys"))]
+/// The throwaway test signing keys (unit tests only; tools read `testdata/` directly).
+#[cfg(test)]
 pub fn test_license_signing_key() -> SigningKey {
     decode_signing_seed(include_str!("../testdata/test_license_signing.key")).expect("test key")
 }
 
-#[cfg(any(test, debug_assertions, feature = "dev-keys"))]
+#[cfg(test)]
 pub fn test_update_signing_key() -> SigningKey {
     decode_signing_seed(include_str!("../testdata/test_update_signing.key")).expect("test key")
 }

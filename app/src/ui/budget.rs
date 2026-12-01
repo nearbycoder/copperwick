@@ -17,7 +17,8 @@ fn start_edit(s: &mut App, cat: Id) {
     let cur = s.currency().to_string();
     let v = s.book.budgets.get(&(s.month, cat)).copied().unwrap_or(0);
     let digits = cw_core::money::minor_digits(&cur);
-    let shown = if v == 0 { String::new() } else { format!("{:.*}", digits as usize, v as f64 / 10f64.powi(digits as i32)) };
+    let shown =
+        if v == 0 { String::new() } else { format!("{:.*}", digits as usize, v as f64 / 10f64.powi(digits as i32)) };
     let mut e = TextEdit::new(shown);
     e.focused = true;
     e.anchor = 0;
@@ -67,7 +68,11 @@ fn amount_cell(s: &App, r: &BudgetRow, k: &Kit, c: &Colors) -> El {
         .focusable(true)
         .label(format!("Budget for {}: {}. Edit", r.name, format_minor(r.budgeted, cur)))
         .on_press(move |s: &mut App| start_edit(s, id))
-        .child(text(if r.budgeted == 0 { "—".to_string() } else { format_minor(r.budgeted, cur) }).font(ty::MONEY).color(if r.budgeted == 0 { c.ink_faint } else { c.ink }))
+        .child(
+            text(if r.budgeted == 0 { "—".to_string() } else { format_minor(r.budgeted, cur) })
+                .font(ty::MONEY)
+                .color(if r.budgeted == 0 { c.ink_faint } else { c.ink }),
+        )
 }
 
 pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
@@ -84,48 +89,46 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         })
         .build(k);
     let month = s.month;
-    let header = row()
-        .w_full()
-        .justify_between()
-        .center_y()
-        .child(super::overview::month_nav(s, k, c))
-        .child(
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(mode)
-                .child(
-                    Button::new("Copy last month")
-                        .variant(ButtonVariant::Neutral)
-                        .control_size(ControlSize::Small)
-                        .on_press(move |s: &mut App| {
-                            if s.exec(Command::CopyBudgets { from: month.prev(), to: month }) {
-                                s.toast(format!("Copied {} budgets into {}", month.prev().label(), month.label()), ToastKind::Success);
-                            }
-                        })
-                        .build(k)
-                        .key("bud-copy"),
-                )
-                .child(
-                    Button::new("Fill from history")
-                        .variant(ButtonVariant::Neutral)
-                        .control_size(ControlSize::Small)
-                        .help("Set each category to its average over the last three months")
-                        .on_press(move |s: &mut App| {
-                            let sugg = cw_core::budget::suggest(&s.book, month);
-                            let mut cs = cw_core::ChangeSet::default();
-                            for (cat, amt) in sugg {
-                                cs.push(cw_core::Change::Budget { month, category_id: cat, amount: Some(amt) });
-                            }
-                            let n = cs.len();
-                            if s.exec(Command::Raw { label: "Fill budget from history".into(), changes: cs }) {
-                                s.toast(format!("Filled {n} categories from your last three months"), ToastKind::Success);
-                            }
-                        })
-                        .build(k)
-                        .key("bud-fill"),
-                ),
-        );
+    let header = row().w_full().justify_between().center_y().child(super::overview::month_nav(s, k, c)).child(
+        row()
+            .gap(8.0)
+            .center_y()
+            .child(mode)
+            .child(
+                Button::new("Copy last month")
+                    .variant(ButtonVariant::Neutral)
+                    .control_size(ControlSize::Small)
+                    .on_press(move |s: &mut App| {
+                        if s.exec(Command::CopyBudgets { from: month.prev(), to: month }) {
+                            s.toast(
+                                format!("Copied {} budgets into {}", month.prev().label(), month.label()),
+                                ToastKind::Success,
+                            );
+                        }
+                    })
+                    .build(k)
+                    .key("bud-copy"),
+            )
+            .child(
+                Button::new("Fill from history")
+                    .variant(ButtonVariant::Neutral)
+                    .control_size(ControlSize::Small)
+                    .help("Set each category to its average over the last three months")
+                    .on_press(move |s: &mut App| {
+                        let sugg = cw_core::budget::suggest(&s.book, month);
+                        let mut cs = cw_core::ChangeSet::default();
+                        for (cat, amt) in sugg {
+                            cs.push(cw_core::Change::Budget { month, category_id: cat, amount: Some(amt) });
+                        }
+                        let n = cs.len();
+                        if s.exec(Command::Raw { label: "Fill budget from history".into(), changes: cs }) {
+                            s.toast(format!("Filled {n} categories from your last three months"), ToastKind::Success);
+                        }
+                    })
+                    .build(k)
+                    .key("bud-fill"),
+            ),
+    );
 
     // Summary strip.
     let mut summary = row().key("bud-summary").w_full().gap(14.0);
@@ -141,7 +144,11 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                     .radius(12.0)
                     .fill(if lta < 0 { c.rose_soft } else { c.sage_soft })
                     .child(w::label("Left to assign", c))
-                    .child(text(format_minor(lta, &cur)).font(ty::FIGURE_L).color(if lta < 0 { c.rose } else { c.sage }))
+                    .child(text(format_minor(lta, &cur)).font(ty::FIGURE_L).color(if lta < 0 {
+                        c.rose
+                    } else {
+                        c.sage
+                    }))
                     .child(w::small(
                         if lta > 0 {
                             "Give every dollar a job: assign it to a category below.".to_string()
@@ -153,7 +160,13 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                         c,
                     )),
             )
-            .child(w::tile("bud-income", "Income this month", format_minor(bm.income, &cur), w::small("in income categories", c), c))
+            .child(w::tile(
+                "bud-income",
+                "Income this month",
+                format_minor(bm.income, &cur),
+                w::small("in income categories", c),
+                c,
+            ))
             .child(w::tile(
                 "bud-overspent",
                 "Overspent last month",
@@ -164,8 +177,26 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
     } else {
         let left = bm.budgeted - bm.spent;
         summary = summary
-            .child(w::tile("bud-budgeted", "Budgeted", format_minor(bm.budgeted, &cur), w::small(format!("for {}", s.month.label()), c), c))
-            .child(w::tile("bud-spent", "Spent", format_minor(bm.spent, &cur), w::small(format!("{:.0}% of budget", if bm.budgeted > 0 { bm.spent as f64 * 100.0 / bm.budgeted as f64 } else { 0.0 }), c), c))
+            .child(w::tile(
+                "bud-budgeted",
+                "Budgeted",
+                format_minor(bm.budgeted, &cur),
+                w::small(format!("for {}", s.month.label()), c),
+                c,
+            ))
+            .child(w::tile(
+                "bud-spent",
+                "Spent",
+                format_minor(bm.spent, &cur),
+                w::small(
+                    format!(
+                        "{:.0}% of budget",
+                        if bm.budgeted > 0 { bm.spent as f64 * 100.0 / bm.budgeted as f64 } else { 0.0 }
+                    ),
+                    c,
+                ),
+                c,
+            ))
             .child(w::tile(
                 "bud-left",
                 if left >= 0 { "Left" } else { "Over" },
@@ -177,15 +208,8 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
 
     // Groups.
     let head = |t: &str| text(t.to_string()).font(ty::LABEL).color(c.ink_faint);
-    let mut table = col()
-        .key("bud-table")
-        .w_full()
-        .fill(c.card)
-        .radius(12.0)
-        .border(1.0, c.rule)
-        .px(18.0)
-        .py(10.0)
-        .child(
+    let mut table =
+        col().key("bud-table").w_full().fill(c.card).radius(12.0).border(1.0, c.rule).px(18.0).py(10.0).child(
             row()
                 .w_full()
                 .py(8.0)
@@ -205,9 +229,24 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                 .gap(12.0)
                 .border_sides([0.0, 0.0, 1.0, 0.0], c.rule_strong)
                 .child(text(g.name.clone()).font(ty::HEADING).color(c.ink).grow(1.0))
-                .child(row().w(110.0).justify_end().child(text(format_minor(g.budgeted, &cur)).font(ty::MONEY_SMALL).color(c.ink_soft)))
-                .child(row().w(110.0).justify_end().child(text(format_minor(g.spent, &cur)).font(ty::MONEY_SMALL).color(c.ink_soft)))
-                .child(row().w(120.0).justify_end().child(text(format_minor(g.remaining, &cur)).font(ty::MONEY_SMALL).color(c.ink_soft))),
+                .child(
+                    row()
+                        .w(110.0)
+                        .justify_end()
+                        .child(text(format_minor(g.budgeted, &cur)).font(ty::MONEY_SMALL).color(c.ink_soft)),
+                )
+                .child(
+                    row()
+                        .w(110.0)
+                        .justify_end()
+                        .child(text(format_minor(g.spent, &cur)).font(ty::MONEY_SMALL).color(c.ink_soft)),
+                )
+                .child(
+                    row()
+                        .w(120.0)
+                        .justify_end()
+                        .child(text(format_minor(g.remaining, &cur)).font(ty::MONEY_SMALL).color(c.ink_soft)),
+                ),
         );
         for r in &g.rows {
             let remaining_color = if r.remaining < 0 {
@@ -231,15 +270,26 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                             .center_y()
                             .child(text(r.name.clone()).font(ty::BODY).color(c.ink).grow(1.0).truncate())
                             .child(amount_cell(s, r, k, c))
-                            .child(row().w(110.0).justify_end().child(text(format_minor(r.spent, &cur)).font(ty::MONEY).color(c.ink_soft)))
                             .child(
                                 row()
-                                    .w(120.0)
+                                    .w(110.0)
                                     .justify_end()
-                                    .child(text(format_minor(r.remaining, &cur)).font(ty::MONEY_STRONG).color(remaining_color).align(Align::End)),
+                                    .child(text(format_minor(r.spent, &cur)).font(ty::MONEY).color(c.ink_soft)),
+                            )
+                            .child(
+                                row().w(120.0).justify_end().child(
+                                    text(format_minor(r.remaining, &cur))
+                                        .font(ty::MONEY_STRONG)
+                                        .color(remaining_color)
+                                        .align(Align::End),
+                                ),
                             ),
                     )
-                    .child(if r.budgeted > 0 || r.carried > 0 { w::progress(r.progress(), c, format!("bud-bar-{}", r.category_id)) } else { el().h(0.0) }),
+                    .child(if r.budgeted > 0 || r.carried > 0 {
+                        w::progress(r.progress(), c, format!("bud-bar-{}", r.category_id))
+                    } else {
+                        el().h(0.0)
+                    }),
             );
         }
     }

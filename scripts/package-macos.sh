@@ -17,13 +17,13 @@ DMG="dist/Copperwick-$VERSION-macos-universal.dmg"
 
 if [[ "${1:-}" != "--skip-build" ]]; then
   for t in aarch64-apple-darwin x86_64-apple-darwin; do
-    MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release -p copperwick --target "$t"
+    MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --profile dist -p copperwick --target "$t"
   done
 fi
 
 rm -rf "$OUT" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create -output "$APP/Contents/MacOS/Copperwick" \
-  target/aarch64-apple-darwin/release/copperwick target/x86_64-apple-darwin/release/copperwick
+  target/aarch64-apple-darwin/dist/copperwick target/x86_64-apple-darwin/dist/copperwick
 sed -e "s/@VERSION@/$VERSION/" -e "s/@BUILD@/$BUILD/" packaging/macos/Info.plist.in > "$APP/Contents/Info.plist"
 cp packaging/icons/Copperwick.icns "$APP/Contents/Resources/Copperwick.icns"
 cp THIRD_PARTY_NOTICES.md EULA.md "$APP/Contents/Resources/" 2>/dev/null || true

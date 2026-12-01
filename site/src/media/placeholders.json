@@ -1,0 +1,14 @@
+{
+  "_note": "SHA-256 of the generated placeholder media. The build warns while any of these files are unchanged. Replace the files with real captures (same names, 1600×1000) and they stop matching.",
+  "files": {
+    "screen-overview-light.png": "177b68325b53a0fad8437e2ac6cca7e958aba7c23a2160b07b242880515c6d90",
+    "screen-overview-dark.png": "2038982077380d7aa6db0aac90011bedf21c3eb47a849ef1058d078951094d83",
+    "screen-import.png": "98bf7e26da041c1f48421a17ddb9bd6dca69a19f933e8411ccff87b4e95d1d5e",
+    "screen-budget.png": "a3ee2e1ba6de2401c0b9ad61ee0071b4cedb640c998432ad6abe32318585db1c",
+    "screen-ask.png": "e877ff22fb77037c9ec2e97d6738e99806a5a1a6d8aa59e74ea5b8373230c5a2",
+    "screen-reports.png": "c4db948732341a85438da71481a38845931399fbb810e7455ed1ee79d2500e82",
+    "hero-poster.png": "5944b278072be4971d33d00c9cbc17f226825c46e0e415fc7c94c07ace0a88f8",
+    "hero.mp4": "b7b47f2425f9e7c22c3a487b8661b490521b819d3f9001b0dee76ce997fa388f",
+    "hero.webm": "7c2ecad6879a34eb4f15ccfde25f0b17b5ee273662d202c38731457e0a33a4bf"
+  }
+}

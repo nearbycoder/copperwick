@@ -84,7 +84,8 @@ pub fn detect(book: &Book, today: NaiveDate) -> Vec<Detected> {
         if steady.len() < 3 || steady.len() * 10 < ts.len() * 7 {
             continue;
         }
-        let gaps: Vec<f64> = steady.windows(2).map(|w| (w[1].date - w[0].date).num_days() as f64).filter(|g| *g > 0.0).collect();
+        let gaps: Vec<f64> =
+            steady.windows(2).map(|w| (w[1].date - w[0].date).num_days() as f64).filter(|g| *g > 0.0).collect();
         if gaps.len() < 2 {
             continue;
         }

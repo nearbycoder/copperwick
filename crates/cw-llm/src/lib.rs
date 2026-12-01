@@ -128,7 +128,8 @@ fn verified_marker(dir: &Path, spec: &ModelSpec) -> PathBuf {
 pub fn is_installed(dir: &Path, spec: &ModelSpec) -> bool {
     let path = model_path(dir, spec);
     let size_ok = std::fs::metadata(&path).map(|m| m.len() == spec.size).unwrap_or(false);
-    let marker_ok = std::fs::read_to_string(verified_marker(dir, spec)).map(|s| s.trim() == spec.sha256).unwrap_or(false);
+    let marker_ok =
+        std::fs::read_to_string(verified_marker(dir, spec)).map(|s| s.trim() == spec.sha256).unwrap_or(false);
     size_ok && marker_ok
 }
 
@@ -211,11 +212,20 @@ pub fn import_file(src: &Path, dir: &Path) -> Result<&'static ModelSpec, Downloa
 
 /// Download `spec` into `dir`, resuming a partial download, calling `progress` about ten times a
 /// second; return `false` from it to cancel (the partial file is kept for resuming).
-pub fn download(spec: &ModelSpec, dir: &Path, mut progress: impl FnMut(Progress) -> bool) -> Result<PathBuf, DownloadError> {
+pub fn download(
+    spec: &ModelSpec,
+    dir: &Path,
+    mut progress: impl FnMut(Progress) -> bool,
+) -> Result<PathBuf, DownloadError> {
     download_from(&spec.url(), spec, dir, &mut progress)
 }
 
-pub fn download_from(url: &str, spec: &ModelSpec, dir: &Path, progress: &mut dyn FnMut(Progress) -> bool) -> Result<PathBuf, DownloadError> {
+pub fn download_from(
+    url: &str,
+    spec: &ModelSpec,
+    dir: &Path,
+    progress: &mut dyn FnMut(Progress) -> bool,
+) -> Result<PathBuf, DownloadError> {
     std::fs::create_dir_all(dir).map_err(|e| DownloadError::Io(e.to_string()))?;
     if let Some(free) = free_space(dir)
         && free < spec.size + 200_000_000
@@ -366,11 +376,23 @@ mod tests {
                 let start: usize = text
                     .lines()
                     .find_map(|l| l.strip_prefix("range: bytes="))
-                    .and_then(|r| r.trim_end_matches('-').trim_end_matches("-\r").split('-').next().and_then(|x| x.trim().parse().ok()))
+                    .and_then(|r| {
+                        r.trim_end_matches('-')
+                            .trim_end_matches("-\r")
+                            .split('-')
+                            .next()
+                            .and_then(|x| x.trim().parse().ok())
+                    })
                     .unwrap_or(0);
                 let chunk = &served[start..];
                 let head = if start > 0 {
-                    format!("HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\n\r\n", chunk.len(), start, served.len() - 1, served.len())
+                    format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\n\r\n",
+                        chunk.len(),
+                        start,
+                        served.len() - 1,
+                        served.len()
+                    )
                 } else {
                     format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", chunk.len())
                 };

@@ -71,10 +71,7 @@ pub fn match_transfers(txns: &[LedgerTxn]) -> Vec<TransferPair> {
     let mut incoming: HashMap<(i64, String), Vec<usize>> = HashMap::new();
     for (i, t) in txns.iter().enumerate() {
         if t.amount_minor > 0 && !t.is_transfer {
-            incoming
-                .entry((t.amount_minor, t.currency.trim().to_ascii_uppercase()))
-                .or_default()
-                .push(i);
+            incoming.entry((t.amount_minor, t.currency.trim().to_ascii_uppercase())).or_default().push(i);
         }
     }
     let words: Vec<bool> = txns.iter().map(|t| transferish(&t.payee)).collect();
@@ -114,8 +111,7 @@ pub fn match_transfers(txns: &[LedgerTxn]) -> Vec<TransferPair> {
         }
         // Keep the best few per outgoing row so thousands of equal amounts stay fast.
         if candidates.len() - row_start > MAX_CANDIDATES_PER_ROW {
-            candidates[row_start..]
-                .sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)).then(x.4.cmp(&y.4)));
+            candidates[row_start..].sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)).then(x.4.cmp(&y.4)));
             candidates.truncate(row_start + MAX_CANDIDATES_PER_ROW);
         }
     }
@@ -133,12 +129,7 @@ pub fn match_transfers(txns: &[LedgerTxn]) -> Vec<TransferPair> {
         }
         used.insert(a);
         used.insert(b);
-        pairs.push(TransferPair {
-            from_id: txns[a].id,
-            to_id: txns[b].id,
-            day_gap: gap,
-            confidence,
-        });
+        pairs.push(TransferPair { from_id: txns[a].id, to_id: txns[b].id, day_gap: gap, confidence });
     }
     pairs
 }
