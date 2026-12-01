@@ -1,0 +1,36 @@
+{
+  "file": "au_no_header_signed.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "has_header": false,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "Standard",
+    "date_format": "DayMonthYear",
+    "delimiter": ","
+  },
+  "max_confidence": 0.79,
+  "account": {
+    "balance_minor": 496251
+  },
+  "checks": [
+    {
+      "index": 4,
+      "field": "balance_minor",
+      "value": 496251
+    }
+  ],
+  "count": 5,
+  "sum_minor": 296251,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -1250,
+    "payee": "WOOLSTONE MARKET KENSINGTON"
+  },
+  "last": {
+    "date": "2026-10-30",
+    "amount_minor": -14000,
+    "payee": "COUNCIL RATES"
+  }
+}

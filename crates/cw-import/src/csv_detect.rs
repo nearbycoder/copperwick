@@ -20,6 +20,7 @@ const DELIMITERS: [u8; 4] = *b",;\t|";
 const HEADER_SEARCH_ROWS: usize = 50;
 const SAMPLE_ROWS: usize = 500;
 const PREVIEW_ROWS: usize = 20;
+const MAX_MONEY_CANDIDATES: usize = 8;
 
 pub(crate) struct Detected {
     pub layout: CsvLayout,
@@ -232,8 +233,11 @@ fn assign_roles(
         }
     }
     if m.amount.is_none() && m.debit.is_none() && m.credit.is_none() {
+        // Real exports have a handful of money columns; looking at the first few keeps the
+        // pairwise checks below cheap on pathological files.
         let money: Vec<usize> = (0..ncols)
             .filter(|&c| free(c, &m) && stats[c].is_money() && stats[c].fill() >= 0.3)
+            .take(MAX_MONEY_CANDIDATES)
             .collect();
         if let Some((d, c)) = debit_credit_pair(&money, sample) {
             m.debit = Some(d);
@@ -347,14 +351,14 @@ fn amount_and_balance(
     stats: &[ColumnStats],
     sample: &[&Record],
 ) -> (usize, Option<usize>) {
+    let values: Vec<Vec<Option<i64>>> = money.iter().map(|&c| column_values(sample, c)).collect();
     let mut best: Option<(f32, usize, usize)> = None;
-    for &a in money {
-        let amounts = column_values(sample, a);
-        for &b in money {
+    for (i, &a) in money.iter().enumerate() {
+        for (j, &b) in money.iter().enumerate() {
             if a == b {
                 continue;
             }
-            if let Some((_, share)) = running_balance(&amounts, &column_values(sample, b))
+            if let Some((_, share)) = running_balance(&values[i], &values[j])
                 && share >= 0.6
                 && best.is_none_or(|(s, _, _)| share > s)
             {
@@ -705,4 +709,104 @@ fn build_notes(
         notes.push(format!("Amounts are in {c}."));
     }
     notes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layout(text: &str) -> CsvLayout {
+        detect(text, None).expect("detects").layout
+    }
+
+    #[test]
+    fn sniffs_delimiters() {
+        // Decimal commas would also split on ',' consistently; the header decides for ';'.
+        assert_eq!(
+            choose_delimiter(
+                "Datum;Text;Betrag\n05.10.2026;REWE;-12,34\n06.10.2026;Bäcker;-3,20\n"
+            ),
+            Some(b';')
+        );
+        assert_eq!(
+            choose_delimiter("Date\tDescription\tAmount\n10/05/2026\tCoffee, large\t-4.50\n"),
+            Some(b'\t')
+        );
+        assert_eq!(
+            choose_delimiter("Date|Description|Amount\n10/05/2026|A, B; C|-4.50\n"),
+            Some(b'|')
+        );
+        assert_eq!(
+            choose_delimiter("Date,Description,Amount\n10/05/2026,\"A; B\",-4.50\n"),
+            Some(b',')
+        );
+        assert_eq!(choose_delimiter("just some words\nand more words\n"), None);
+    }
+
+    #[test]
+    fn finds_header_after_preamble_and_footer() {
+        let l = layout(
+            "Account:,Checking\nPeriod:,October\n\nDate,Description,Amount\n10/05/2026,A,-1.00\n10/13/2026,B,2.00\nTotal,,1.00\n",
+        );
+        assert_eq!(
+            (l.skip_rows, l.has_header, l.skip_footer_rows),
+            (3, true, 1)
+        );
+        assert_eq!(l.mapping.date, Some(0));
+        assert_eq!(l.mapping.amount, Some(2));
+    }
+
+    #[test]
+    fn header_less_files_and_unknown_header_names() {
+        let l = layout("10/05/2026,-4.50,Coffee shop\n10/13/2026,1200.00,Salary payment\n");
+        assert!(!l.has_header);
+        assert_eq!(
+            (l.mapping.date, l.mapping.amount, l.mapping.payee),
+            (Some(0), Some(1), Some(2))
+        );
+        assert_eq!(l.headers, vec!["Column 1", "Column 2", "Column 3"]);
+        // Names nobody recognises still count as the header when they sit right above the data.
+        let l =
+            layout("Wann,Was,Wieviel\n10/05/2026,Coffee shop,-4.50\n10/13/2026,Salary,1200.00\n");
+        assert!(l.has_header);
+        assert_eq!(l.headers[1], "Was");
+        assert_eq!(
+            (l.mapping.date, l.mapping.payee, l.mapping.amount),
+            (Some(0), Some(1), Some(2))
+        );
+    }
+
+    #[test]
+    fn header_guesses_are_checked_against_cells() {
+        // Italian "Valuta" holding currency codes is a currency column, not a value date.
+        let l = layout(
+            "Data;Descrizione;Importo;Valuta\n05/10/2026;Bar;-1,50;EUR\n13/10/2026;Stipendio;1.500,00;EUR\n",
+        );
+        assert_eq!((l.mapping.currency, l.mapping.alt_date), (Some(3), None));
+        // A "Type" column of transaction codes is not a debit/credit indicator.
+        let l = layout(
+            "Date,Type,Description,Amount\n05/10/2026,DEB,Shop,-1.50\n13/10/2026,BGC,Salary,1500.00\n",
+        );
+        assert_eq!(l.mapping.kind, None);
+        assert_eq!(l.sign, SignConvention::Standard);
+        assert_eq!(l.mapping.memo, Some(1));
+        // A "Reference" column with repeats is text, not a unique id.
+        let l = layout(
+            "Date,Reference,Amount\n10/05/2026,RENT,-1.00\n10/13/2026,RENT,-1.00\n10/20/2026,PAY,5.00\n",
+        );
+        assert_eq!(l.mapping.reference, None);
+    }
+
+    #[test]
+    fn debit_credit_pairs_and_running_balances_without_header() {
+        let l = layout(
+            "05/10/2026,Shop,12.00,,88.00\n06/10/2026,Salary,,500.00,588.00\n13/10/2026,Rent,300.00,,288.00\n",
+        );
+        assert_eq!(l.sign, SignConvention::DebitCreditColumns);
+        assert_eq!((l.mapping.debit, l.mapping.credit), (Some(2), Some(3)));
+        let l = layout(
+            "13/10/2026,Shop,-12.00,88.00\n14/10/2026,Salary,500.00,588.00\n15/10/2026,Rent,-300.00,288.00\n",
+        );
+        assert_eq!((l.mapping.amount, l.mapping.balance), (Some(2), Some(3)));
+    }
 }

@@ -1,0 +1,34 @@
+{
+  "file": "us_checking_basic.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "Standard",
+    "date_format": "MonthDayYear"
+  },
+  "min_confidence": 0.8,
+  "account": {
+    "balance_minor": 204405,
+    "balance_date": "2026-10-28"
+  },
+  "notes_contain": [
+    "month/day/year"
+  ],
+  "count": 10,
+  "sum_minor": 104405,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -450,
+    "payee": "SQ *BLUE BOTTLE COFFEE 0123 OAKLAND CA"
+  },
+  "last": {
+    "date": "2026-10-28",
+    "amount_minor": -3125,
+    "payee": "TRADER JOE S #123 PALO ALTO CA"
+  }
+}

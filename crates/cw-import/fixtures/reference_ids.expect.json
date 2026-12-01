@@ -1,0 +1,43 @@
+{
+  "file": "reference_ids.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "Standard",
+    "date_format": "MonthDayYear",
+    "delimiter": ","
+  },
+  "min_confidence": 0.8,
+  "checks": [
+    {
+      "index": 0,
+      "field": "bank_id",
+      "value": "TXN-000184213"
+    },
+    {
+      "index": 2,
+      "field": "bank_id",
+      "value": "TXN-000184378"
+    },
+    {
+      "index": 1,
+      "field": "category_hint",
+      "value": "Health"
+    }
+  ],
+  "count": 4,
+  "sum_minor": 87501,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -1299,
+    "payee": "MUSIC STORE"
+  },
+  "last": {
+    "date": "2026-10-20",
+    "amount_minor": 100000,
+    "payee": "TRANSFER FROM SAVINGS"
+  }
+}

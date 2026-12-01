@@ -1,0 +1,31 @@
+{
+  "file": "fr_montant_bom_nnbsp.csv",
+  "format": "Delimited",
+  "encoding": "Utf8Bom",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "Standard",
+    "date_format": "DayMonthYear",
+    "decimal": "Comma",
+    "delimiter": ";",
+    "currency": "EUR"
+  },
+  "min_confidence": 0.8,
+  "account": {
+    "currency": "EUR"
+  },
+  "count": 4,
+  "sum_minor": 70795,
+  "first": {
+    "date": "2026-10-03",
+    "amount_minor": -2750,
+    "payee": "PAIEMENT CB BOULANGERIE DES TILLEULS"
+  },
+  "last": {
+    "date": "2026-10-28",
+    "amount_minor": -999,
+    "payee": "PRLV SEPA MUSIQUEFLUX"
+  }
+}

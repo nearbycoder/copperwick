@@ -329,11 +329,12 @@ pub fn detect(bytes: &[u8], file_name: Option<&str>) -> Result<Detection, Import
     }
     if ofx::looks_like_ofx(&text) {
         let file = ofx::parse(&text, file_name)?;
-        let mut notes = vec![if file.xml {
-            "OFX 2 (XML) file.".to_string()
-        } else {
-            "OFX 1 (SGML) file.".to_string()
-        }];
+        let version = if file.xml { 2 } else { 1 };
+        let kind = match file.parsed.format {
+            FileFormat::Qfx => "a QFX",
+            _ => "an OFX",
+        };
+        let mut notes = vec![format!("This is {kind} file (version {version}).")];
         if let Some(org) = file
             .institution
             .org

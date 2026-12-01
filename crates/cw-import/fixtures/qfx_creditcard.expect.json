@@ -1,0 +1,36 @@
+{
+  "file": "qfx_creditcard.qfx",
+  "format": "Qfx",
+  "encoding": "Utf8",
+  "notes_contain": [
+    "This is a QFX file",
+    "Institution: Kestrel Card Services."
+  ],
+  "account": {
+    "number_masked": "••••1234",
+    "kind": "credit",
+    "currency": "USD",
+    "institution": "Kestrel Card Services",
+    "balance_minor": -164800,
+    "balance_date": "2026-10-31"
+  },
+  "checks": [
+    {
+      "index": 2,
+      "field": "bank_id",
+      "value": "KC0003"
+    }
+  ],
+  "count": 4,
+  "sum_minor": 37352,
+  "first": {
+    "date": "2026-10-03",
+    "amount_minor": -2350,
+    "payee": "TST* JOES PIZZA 44"
+  },
+  "last": {
+    "date": "2026-10-20",
+    "amount_minor": -1299,
+    "payee": "STREAMFLIX"
+  }
+}

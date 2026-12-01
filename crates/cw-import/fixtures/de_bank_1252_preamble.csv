@@ -1,0 +1,13 @@
+Kontoinhaber;Max Mustermann
+Konto;Girokonto
+Kontonummer;DE00 0000 0000 0012 3456 78
+Zeitraum;01.10.2026 - 31.10.2026
+
+Buchungstag;Valuta;Auftraggeber/Empfänger;Verwendungszweck;Betrag;Währung
+01.10.2026;01.10.2026;Lindenau Wohnbau GmbH;Miete Oktober;-1.234,56;EUR
+05.10.2026;05.10.2026;REWE Markt GmbH;Kartenzahlung girocard;-23,45;EUR
+08.10.2026;08.10.2026;Northwind Logistik AG;Gehalt Oktober;2.850,00;EUR
+15.10.2026;15.10.2026;Bäckerei Müller;Kartenzahlung;-4,80;EUR
+22.10.2026;22.10.2026;Café Zur Börse;Kartenzahlung;-19,99;EUR
+30.10.2026;30.10.2026;Stadtbank Lindenau;Kontoführung;-6,00;EUR
+Kontostand am 31.10.2026;;;;1.234,56;EUR

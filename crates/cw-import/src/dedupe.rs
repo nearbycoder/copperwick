@@ -75,9 +75,9 @@ pub fn payee_similarity(a: &str, b: &str) -> f32 {
 /// genuine identical purchases on the same day both survive when only one is already imported.
 ///
 /// A shared bank id scores 1.0. Otherwise the amount must be equal, the currencies compatible and
-/// the dates at most [`DUPLICATE_MAX_DAY_GAP`] days apart; the score grows with payee similarity
-/// and shrinks with the day gap (capped at 0.98, and at 0.6 when both rows carry different bank
-/// ids). Pairs are taken greedily from the best score down. `day_gap` is the absolute difference.
+/// the dates at most [`DUPLICATE_MAX_DAY_GAP`] days apart; the score is
+/// 0.3 + 0.45 × payee similarity + 0.25 × (1 − day gap / 3), capped at 0.98 (and at 0.6 when both
+/// rows carry different bank ids); scores under 0.5 are not reported. Pairs are taken greedily from the best score down. `day_gap` is the absolute difference.
 pub fn find_duplicates(
     account_id: i64,
     existing: &[LedgerTxn],
@@ -140,8 +140,10 @@ pub fn find_duplicates(
             }
             let key = keys[e].get_or_insert_with(|| payee_key(&ex.payee));
             let sim = key_similarity(&inc_key, key);
-            let date_factor = 1.0 - gap as f32 / (DUPLICATE_MAX_DAY_GAP + 1) as f32;
-            let mut confidence = (0.35 + 0.45 * sim + 0.2 * date_factor).min(0.98);
+            // 0 days → 1.0, 1 → 0.67, 2 → 0.33, 3 → 0: only same-day or next-day rows with
+            // matching payees reach the 0.9 pre-skip level.
+            let date_factor = 1.0 - gap as f32 / DUPLICATE_MAX_DAY_GAP as f32;
+            let mut confidence = (0.3 + 0.45 * sim + 0.25 * date_factor).min(0.98);
             if inc_id.is_some() && ex_id.is_some() {
                 confidence = confidence.min(0.6);
             }

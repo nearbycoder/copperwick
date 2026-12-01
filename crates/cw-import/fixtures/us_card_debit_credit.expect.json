@@ -1,0 +1,40 @@
+{
+  "file": "us_card_debit_credit.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "DebitCreditColumns",
+    "date_format": "YearMonthDay"
+  },
+  "min_confidence": 0.8,
+  "account": {
+    "kind": "credit"
+  },
+  "checks": [
+    {
+      "index": 0,
+      "field": "category_hint",
+      "value": "Dining"
+    }
+  ],
+  "notes_contain": [
+    "separate columns (Debit and Credit)"
+  ],
+  "count": 6,
+  "sum_minor": 9248,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -1840,
+    "payee": "TST* JOES PIZZA 44"
+  },
+  "last": {
+    "date": "2026-10-21",
+    "amount_minor": 1999,
+    "payee": "BEST BUY 00001234 DENVER CO"
+  }
+}

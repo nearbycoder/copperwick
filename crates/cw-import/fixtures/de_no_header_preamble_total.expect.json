@@ -1,0 +1,30 @@
+{
+  "file": "de_no_header_preamble_total.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "has_header": false,
+    "skip_rows": 3,
+    "skip_footer_rows": 1,
+    "sign": "Standard",
+    "date_format": "DayMonthYear",
+    "decimal": "Comma",
+    "delimiter": ";"
+  },
+  "max_confidence": 0.79,
+  "account": {
+    "kind": "checking"
+  },
+  "count": 4,
+  "sum_minor": 180330,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -95000,
+    "payee": "Miete"
+  },
+  "last": {
+    "date": "2026-10-24",
+    "amount_minor": -1250,
+    "payee": "Kino am Ring"
+  }
+}

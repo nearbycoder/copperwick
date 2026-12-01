@@ -1,0 +1,27 @@
+{
+  "file": "us_cr_only_line_endings.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "Standard",
+    "date_format": "YearMonthDay"
+  },
+  "min_confidence": 0.8,
+  "count": 4,
+  "sum_minor": 112601,
+  "first": {
+    "date": "2026-10-03",
+    "amount_minor": -2000,
+    "payee": "FARMERS MARKET"
+  },
+  "last": {
+    "date": "2026-10-24",
+    "amount_minor": -4500,
+    "payee": "HAIRCUT"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "file": "us_no_header.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": false,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "Standard",
+    "date_format": "MonthDayYear"
+  },
+  "max_confidence": 0.79,
+  "notes_contain": [
+    "no header row"
+  ],
+  "count": 6,
+  "sum_minor": 219738,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -450,
+    "payee": "PURCHASE AUTHORIZED ON 09/30 BLUE BOTTLE COFFEE OAKLAND CA S586278657789512 CARD 1234"
+  },
+  "last": {
+    "date": "2026-10-27",
+    "amount_minor": -8800,
+    "payee": "PG&E WEB ONLINE 261027 1234567890"
+  }
+}

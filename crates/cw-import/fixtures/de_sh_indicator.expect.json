@@ -1,0 +1,27 @@
+{
+  "file": "de_sh_indicator.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "TypeColumn",
+    "date_format": "DayMonthYear",
+    "decimal": "Comma",
+    "delimiter": ";"
+  },
+  "min_confidence": 0.8,
+  "count": 4,
+  "sum_minor": -749,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -8999,
+    "payee": "Möbelhaus Eiche"
+  },
+  "last": {
+    "date": "2026-10-25",
+    "amount_minor": -3300,
+    "payee": "Tankstelle Nord"
+  }
+}

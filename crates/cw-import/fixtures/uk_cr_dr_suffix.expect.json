@@ -1,0 +1,33 @@
+{
+  "file": "uk_cr_dr_suffix.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "Standard",
+    "date_format": "DayMonthYear"
+  },
+  "min_confidence": 0.8,
+  "account": {
+    "balance_minor": 209117
+  },
+  "notes_contain": [
+    "marked DR"
+  ],
+  "count": 6,
+  "sum_minor": 159117,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -1234,
+    "payee": "TESCO STORES 3456"
+  },
+  "last": {
+    "date": "2026-10-29",
+    "amount_minor": 1250,
+    "payee": "INTEREST"
+  }
+}

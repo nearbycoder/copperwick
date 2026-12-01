@@ -1,0 +1,27 @@
+{
+  "file": "pt_valor_1252.csv",
+  "format": "Delimited",
+  "encoding": "Windows1252",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "Standard",
+    "date_format": "DayMonthYear",
+    "decimal": "Comma",
+    "delimiter": ";"
+  },
+  "min_confidence": 0.8,
+  "count": 4,
+  "sum_minor": 98590,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -1890,
+    "payee": "Padaria São João"
+  },
+  "last": {
+    "date": "2026-10-27",
+    "amount_minor": -60000,
+    "payee": "Renda Outubro"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "file": "qif_accounts_lists.qif",
+  "format": "Qif",
+  "statements": 2,
+  "warnings_contain": [
+    "category list",
+    "investment transactions",
+    "memorized transactions",
+    "2 accounts"
+  ],
+  "account": {
+    "kind": "checking",
+    "name": "Joint Checking ••••6789"
+  },
+  "checks": [
+    {
+      "index": 1,
+      "field": "statement",
+      "value": 0
+    },
+    {
+      "index": 2,
+      "field": "statement",
+      "value": 1
+    }
+  ],
+  "count": 4,
+  "sum_minor": 176500,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -3500,
+    "payee": "Farmers Market"
+  },
+  "last": {
+    "date": "2026-10-20",
+    "amount_minor": 6499,
+    "payee": "Payment"
+  }
+}

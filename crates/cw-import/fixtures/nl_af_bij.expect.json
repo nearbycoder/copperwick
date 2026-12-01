@@ -1,0 +1,38 @@
+{
+  "file": "nl_af_bij.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "TypeColumn",
+    "date_format": "YearMonthDay",
+    "decimal": "Comma",
+    "delimiter": ",",
+    "currency": "EUR"
+  },
+  "min_confidence": 0.8,
+  "account": {
+    "currency": "EUR"
+  },
+  "checks": [
+    {
+      "index": 1,
+      "field": "memo",
+      "value": "Salaris oktober"
+    }
+  ],
+  "count": 4,
+  "sum_minor": 161405,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -2345,
+    "payee": "Albert Heijn 1234"
+  },
+  "last": {
+    "date": "2026-10-21",
+    "amount_minor": -1250,
+    "payee": "Fietsenmaker Jansen"
+  }
+}

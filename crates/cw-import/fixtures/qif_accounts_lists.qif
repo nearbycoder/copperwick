@@ -1,0 +1,59 @@
+!Option:AutoSwitch
+!Account
+NJoint Checking 123456789
+TBank
+^
+NVisa Card
+TCCard
+^
+!Clear:AutoSwitch
+!Type:Cat
+NGroceries
+E
+^
+NSalary
+I
+^
+!Account
+NJoint Checking 123456789
+TBank
+^
+!Type:Bank
+D10/2/2026
+T-35.00
+PFarmers Market
+^
+D10/15/2026
+T1,800.00
+PPayroll
+^
+!Account
+NVisa Card
+TCCard
+^
+!Type:CCard
+D10/7/2026
+T-64.99
+PBookshop
+^
+D10/20/2026
+T64.99
+PPayment
+^
+!Account
+NBrokerage
+TInvst
+^
+!Type:Invst
+D10/9/2026
+NBuy
+YIndex Fund
+I100.00
+Q2
+T200.00
+^
+!Type:Memorized
+KC
+T-9.99
+PStreamflix
+^

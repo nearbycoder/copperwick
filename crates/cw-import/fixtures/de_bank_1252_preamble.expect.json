@@ -1,0 +1,48 @@
+{
+  "file": "de_bank_1252_preamble.csv",
+  "format": "Delimited",
+  "encoding": "Windows1252",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 5,
+    "skip_footer_rows": 1,
+    "sign": "Standard",
+    "date_format": "DayMonthYear",
+    "decimal": "Comma",
+    "delimiter": ";"
+  },
+  "min_confidence": 0.8,
+  "account": {
+    "number_masked": "••••5678",
+    "kind": "checking",
+    "currency": "EUR"
+  },
+  "checks": [
+    {
+      "index": 0,
+      "field": "memo",
+      "value": "Miete Oktober"
+    },
+    {
+      "index": 3,
+      "field": "currency",
+      "value": "EUR"
+    }
+  ],
+  "notes_contain": [
+    "decimal comma",
+    "day/month/year"
+  ],
+  "count": 6,
+  "sum_minor": 156120,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -123456,
+    "payee": "Lindenau Wohnbau GmbH"
+  },
+  "last": {
+    "date": "2026-10-30",
+    "amount_minor": -600,
+    "payee": "Stadtbank Lindenau"
+  }
+}

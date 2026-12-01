@@ -1,0 +1,26 @@
+{
+  "file": "excel_unicode_text_utf16le.txt",
+  "format": "Delimited",
+  "encoding": "Utf16Le",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "Standard",
+    "date_format": "MonthDayYear",
+    "delimiter": "\t"
+  },
+  "min_confidence": 0.8,
+  "count": 4,
+  "sum_minor": 91601,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -1599,
+    "payee": "Café Lindenblüte"
+  },
+  "last": {
+    "date": "2026-10-23",
+    "amount_minor": -2500,
+    "payee": "Bookshop"
+  }
+}

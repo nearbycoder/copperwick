@@ -1,0 +1,30 @@
+{
+  "file": "card_cr_suffix_named.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "Inverted",
+    "date_format": "Named"
+  },
+  "min_confidence": 0.8,
+  "notes_contain": [
+    "marked CR are money in"
+  ],
+  "count": 5,
+  "sum_minor": 11191,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -4520,
+    "payee": "WOOLSTONE MARKET"
+  },
+  "last": {
+    "date": "2026-10-20",
+    "amount_minor": -999,
+    "payee": "STREAMFLIX"
+  }
+}

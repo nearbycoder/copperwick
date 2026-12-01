@@ -1,0 +1,30 @@
+{
+  "file": "es_importe_saldo.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "Standard",
+    "date_format": "DayMonthYear",
+    "decimal": "Comma",
+    "delimiter": ";"
+  },
+  "min_confidence": 0.8,
+  "account": {
+    "balance_minor": 207710
+  },
+  "count": 5,
+  "sum_minor": 87710,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -3550,
+    "payee": "COMPRA EN MERCADONA VALENCIA, TARJ. :*1234"
+  },
+  "last": {
+    "date": "2026-10-29",
+    "amount_minor": -4500,
+    "payee": "RECIBO LUZ"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "file": "card_keywords_inverted.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "Inverted",
+    "date_format": "MonthDayYear",
+    "delimiter": ","
+  },
+  "min_confidence": 0.8,
+  "count": 5,
+  "sum_minor": 43052,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -2599,
+    "payee": "HARBOR BOOKS"
+  },
+  "last": {
+    "date": "2026-10-26",
+    "amount_minor": -1899,
+    "payee": "CINEMA LINDENAU"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "file": "us_card_inverted.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "Inverted",
+    "date_format": "YearMonthDay"
+  },
+  "min_confidence": 0.8,
+  "notes_contain": [
+    "flipped"
+  ],
+  "count": 7,
+  "sum_minor": 40612,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -1250,
+    "payee": "LYFT *RIDE TUE 5PM"
+  },
+  "last": {
+    "date": "2026-10-25",
+    "amount_minor": -1999,
+    "payee": "NETFLIX.COM"
+  }
+}

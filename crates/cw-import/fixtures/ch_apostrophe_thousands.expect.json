@@ -1,0 +1,32 @@
+{
+  "file": "ch_apostrophe_thousands.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 3,
+    "skip_footer_rows": 0,
+    "sign": "Standard",
+    "date_format": "DayMonthYear",
+    "decimal": "Dot",
+    "delimiter": ";",
+    "currency": "CHF"
+  },
+  "min_confidence": 0.8,
+  "account": {
+    "currency": "CHF",
+    "number_masked": "••••2345"
+  },
+  "count": 4,
+  "sum_minor": 450930,
+  "first": {
+    "date": "2026-10-01",
+    "amount_minor": -184000,
+    "payee": "Miete Oktober"
+  },
+  "last": {
+    "date": "2026-10-28",
+    "amount_minor": -12550,
+    "payee": "SBB Halbtax"
+  }
+}

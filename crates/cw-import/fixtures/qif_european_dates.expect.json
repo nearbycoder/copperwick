@@ -1,0 +1,19 @@
+{
+  "file": "qif_european_dates.qif",
+  "format": "Qif",
+  "account": {
+    "kind": "checking"
+  },
+  "count": 3,
+  "sum_minor": 124545,
+  "first": {
+    "date": "2026-10-05",
+    "amount_minor": -123456,
+    "payee": "Hausverwaltung Linde"
+  },
+  "last": {
+    "date": "2026-10-21",
+    "amount_minor": -1999,
+    "payee": "Buchhandlung"
+  }
+}

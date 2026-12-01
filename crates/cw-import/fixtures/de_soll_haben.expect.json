@@ -1,0 +1,30 @@
+{
+  "file": "de_soll_haben.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "sign": "DebitCreditColumns",
+    "date_format": "DayMonthYear",
+    "decimal": "Comma",
+    "delimiter": ";"
+  },
+  "min_confidence": 0.8,
+  "account": {
+    "balance_minor": 428064
+  },
+  "count": 4,
+  "sum_minor": 178064,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -5490,
+    "payee": "Edeka Center"
+  },
+  "last": {
+    "date": "2026-10-27",
+    "amount_minor": -2990,
+    "payee": "Stadtwerke Lindenau"
+  }
+}

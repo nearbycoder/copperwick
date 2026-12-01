@@ -1,0 +1,27 @@
+{
+  "file": "us_parentheses_dollar.csv",
+  "format": "Delimited",
+  "encoding": "Utf8",
+  "layout": {
+    "decimal": "Dot",
+    "has_header": true,
+    "skip_rows": 0,
+    "skip_footer_rows": 0,
+    "delimiter": ",",
+    "sign": "Standard",
+    "date_format": "MonthDayYear"
+  },
+  "min_confidence": 0.8,
+  "count": 6,
+  "sum_minor": -131245,
+  "first": {
+    "date": "2026-10-02",
+    "amount_minor": -1234,
+    "payee": "STARBUCKS STORE 05521 SEATTLE WA"
+  },
+  "last": {
+    "date": "2026-10-30",
+    "amount_minor": -8800,
+    "payee": "PG&E"
+  }
+}
