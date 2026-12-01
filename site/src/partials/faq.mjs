@@ -33,7 +33,7 @@ export function faqItems(ctx) {
     },
     {
       q: 'How big is the AI model, and where does it come from?',
-      a: `<p>The model is downloaded once, from Hugging Face, the first time it’s needed, and checked against its checksum before use. Copperwick picks a size to suit your computer’s memory, roughly 0.6 GB to 2.5 GB. After that it runs entirely on your computer, offline.</p>`,
+      a: `<p>Categorizing and the built-in question parser need no download. For freer questions you can add a language model (Qwen3, Apache-2.0): Copperwick downloads it from Hugging Face only when you choose to, checks it against its checksum, and suggests a size for your computer’s memory, from 0.6 GB to 2.5 GB. After that it runs entirely on your computer, offline. You can also import a model file you already have.</p>`,
     },
     {
       q: 'How do updates work?',

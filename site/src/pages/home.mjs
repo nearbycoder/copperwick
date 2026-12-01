@@ -32,7 +32,7 @@ function line(label, amount, { cls = '' } = {}) {
 
 function hero(ctx) {
   const poster = ctx.picture('hero-poster.png', {
-    alt: 'Copperwick’s overview: account balances, this month’s budget and recent transactions.',
+    alt: 'Copperwick’s overview: the month’s spending, income and net worth, where the money went, cash flow, budget and upcoming bills.',
     sizes: '(min-width: 1260px) 1180px, calc(100vw - 2 * clamp(16px, 4vw, 40px))',
     eager: true,
   });
@@ -66,17 +66,17 @@ function hero(ctx) {
           ${icon('play', { className: 'icon-play' })}${icon('pause', { className: 'icon-pause' })}<span data-video-label>Play the demo</span>
         </button>
       </div>
-      <figcaption class="sr-only">A short, silent demo of Copperwick: importing a bank file, sorting the transactions into categories and asking a question in plain English.</figcaption>
+      <figcaption class="sr-only">A short, silent demo of Copperwick: importing a bank statement (eight rows already in the ledger are skipped, a transfer to savings is matched, new transactions are categorized) and asking a question in plain English.</figcaption>
       <div class="receipt-wrap hero-receipt" aria-hidden="true">
         <div class="receipt">
           <p class="receipt-title">Import summary</p>
-          <p class="receipt-sub">checking-november.ofx</p>
+          <p class="receipt-sub">harbor-checking-november.csv</p>
           <hr class="receipt-rule">
           <ul class="receipt-lines">
-            ${line('Transactions', '214')}
-            ${line('Duplicates skipped', '3')}
-            ${line('Transfers matched', '2')}
-            ${line('Sorted on-device', '198')}
+            ${line('Rows in the file', '12')}
+            ${line('Duplicates skipped', '8')}
+            ${line('Transfers matched', '1')}
+            ${line('Sorted on-device', '2')}
           </ul>
           <hr class="receipt-rule">
           <ul class="receipt-lines">${line('Uploaded anywhere', '0 B', { cls: 'receipt-line--total' })}</ul>
@@ -122,7 +122,7 @@ function featureImport(ctx) {
     <div class="feature-visual">
       <figure class="shot">
         <span class="shot-tab" aria-hidden="true">Import</span>
-        <div class="window">${ctx.picture('screen-import.png', { alt: 'The Copperwick import wizard with a bank file’s columns mapped to date, payee and amount, and duplicates flagged.', sizes: '(min-width: 1100px) 640px, calc(100vw - 2 * clamp(16px, 4vw, 40px))' })}</div>
+        <div class="window">${ctx.picture('screen-import.png', { alt: 'The Copperwick import wizard reading a bank’s CSV export: each column mapped to date, payee or amount, with a preview of the cleaned-up transactions.', sizes: '(min-width: 1100px) 640px, calc(100vw - 2 * clamp(16px, 4vw, 40px))' })}</div>
         <figcaption>The import wizard previews every row before anything is saved.</figcaption>
       </figure>
     </div>
@@ -146,7 +146,7 @@ function featureBudget(ctx) {
     <div class="feature-copy">
       <p class="kicker">02 · Sort &amp; budget</p>
       <h2 id="f-budget">It learns how you sort things.</h2>
-      <p class="lede">A small AI model on your computer suggests a category for every transaction and learns from each correction you make. Rules take care of the payees you always file the same way.</p>
+      <p class="lede">A small machine-learning model built into Copperwick suggests a category for every transaction and learns from each correction you make, with nothing to download. Rules take care of the payees you always file the same way.</p>
       <ul class="ticks">
         <li>${icon('check')}<span><strong>Monthly budgets.</strong> Set a simple limit per category and see where each one stands.</span></li>
         <li>${icon('check')}<span><strong>Or envelopes.</strong> Prefer zero-based budgeting? Turn on envelopes and assign your income before you spend it.</span></li>
@@ -177,26 +177,26 @@ function featureBudget(ctx) {
 
 /** Escape SQL and wrap keywords so they can be tinted. */
 function highlightSql(sql) {
-  return esc(sql).replace(/\b(SELECT|AS|SUM|COUNT|FROM|JOIN|ON|WHERE|AND|GROUP|BY|strftime)\b/g, '<span class="kw">$1</span>');
+  return esc(sql).replace(/\b(SELECT|AS|SUM|COUNT|COALESCE|FROM|WHERE|AND|NOT|IS|NULL|IN|BETWEEN|lower)\b/g, '<span class="kw">$1</span>');
 }
 
 function featureAsk(ctx) {
   const q = 'What did I spend on groceries in October vs September?';
-  const sql = `SELECT strftime('%Y-%m', t.date) AS month,
-       SUM(-t.amount)  AS spent,
-       COUNT(*)        AS transactions
-FROM   transactions t
-JOIN   categories c ON c.id = t.category_id
-WHERE  c.name = 'Groceries'
-  AND  t.date >= '2026-09-01'
-  AND  t.date <  '2026-11-01'
-GROUP  BY month;`;
+  // Copied from the app's "Show work" for this question on the sample household (one query per
+  // month; the unconverted-currency column is left out here for width).
+  const sql = `SELECT COALESCE(-SUM(amount_base), 0) AS value,
+       COUNT(*) AS n
+  FROM qa_transactions
+ WHERE date BETWEEN '2026-10-01' AND '2026-10-31'
+   AND is_transfer = 0 AND is_income = 0
+   AND NOT (category IS NULL AND amount_base > 0)
+   AND (lower(category) IN (lower('Groceries')))`;
   return `<section class="feature feature--ask" aria-labelledby="f-ask">
   <div class="wrap">
     <div class="ask-head">
       <p class="kicker">03 · Ask</p>
       <h2 id="f-ask">Ask in plain English. It shows its&nbsp;work.</h2>
-      <p class="lede">Type a question the way you’d ask a friend. The on-device model turns it into a safe, read-only query, runs it, and shows you the query and the matching transactions next to the answer. It can read your ledger. It can never change it.</p>
+      <p class="lede">Type a question the way you’d ask a friend. Copperwick turns it into a read-only query (with its built-in parser, or an optional on-device language model for freer questions), runs it on your computer, and shows you the query and the matching transactions next to the answer. It can read your ledger. It can never change it.</p>
     </div>
     <div class="ask-grid">
       <div class="ask-demo" data-ask data-reveal>
@@ -206,28 +206,28 @@ GROUP  BY month;`;
         </div>
         <div class="ask-bubble ask-bubble--a">
           <p class="ask-who">${icon('chip')} Copperwick, on this computer</p>
-          <p>You spent <strong>$412.80</strong> on groceries in October, <strong>$38.15 less</strong> than September’s $450.95.</p>
+          <p>You spent <strong>$427.07</strong> on groceries in October 2026. That’s <strong>$266.21 less</strong> than September’s $693.28.</p>
         </div>
         <div class="receipt-wrap ask-work">
           <div class="receipt">
             <p class="receipt-title">Shown work</p>
-            <p class="receipt-sub">The query it ran (read-only)</p>
+            <p class="receipt-sub">The query it ran for October (read-only; September’s is the same with its dates)</p>
             <hr class="receipt-rule">
             <pre class="ask-sql"><code>${highlightSql(sql)}</code></pre>
             <hr class="receipt-rule">
             <table class="ask-result">
               <caption class="sr-only">Query result</caption>
-              <thead><tr><th scope="col">month</th><th scope="col">spent</th><th scope="col">transactions</th></tr></thead>
-              <tbody><tr><td>2026-09</td><td>450.95</td><td>15</td></tr><tr><td>2026-10</td><td>412.80</td><td>14</td></tr></tbody>
+              <thead><tr><th scope="col">month</th><th scope="col">value</th><th scope="col">n</th></tr></thead>
+              <tbody><tr><td>2026-10</td><td>427.07</td><td>6</td></tr><tr><td>2026-09</td><td>693.28</td><td>7</td></tr></tbody>
             </table>
             <hr class="receipt-rule">
             <p class="receipt-sub ask-matches-title">Matching transactions, October</p>
             <ul class="receipt-lines">
-              ${line('Oct 28 · Hillside Co-op', '$64.12')}
-              ${line('Oct 24 · Green Basket Market', '$31.40')}
-              ${line('Oct 21 · Hillside Co-op', '$58.76')}
-              ${line('Oct 17 · Saturday Farmers Market', '$22.00')}
-              ${line('+ 10 more', '…')}
+              ${line('Oct 30 · Saturday Farmers Market', '$124.90')}
+              ${line('Oct 7 · Saturday Farmers Market', '$79.49')}
+              ${line('Oct 13 · Greenleaf Grocers', '$64.22')}
+              ${line('Oct 19 · Fernwood Market', '$58.00')}
+              ${line('+ 2 more', '…')}
             </ul>
           </div>
           <span class="stamp stamp--small" data-reveal="manual" style="--stamp-rot:9deg">Read only</span>
@@ -235,7 +235,7 @@ GROUP  BY month;`;
       </div>
       <figure class="shot ask-shot">
         <span class="shot-tab" aria-hidden="true">Ask</span>
-        <div class="window">${ctx.picture('screen-ask.png', { alt: 'Copperwick answering a plain-English question, with the query it ran and the matching transactions listed beneath the answer.', sizes: '(min-width: 1100px) 600px, calc(100vw - 2 * clamp(16px, 4vw, 40px))' })}</div>
+        <div class="window">${ctx.picture('screen-ask.png', { alt: 'Copperwick answering a plain-English question, with the read-only query it ran shown beneath the answer.', sizes: '(min-width: 1100px) 600px, calc(100vw - 2 * clamp(16px, 4vw, 40px))' })}</div>
         <figcaption>Every answer comes with the query and the rows behind it, so you can check it yourself.</figcaption>
       </figure>
     </div>
@@ -261,7 +261,7 @@ function featureReports(ctx) {
     <p class="fine charts-note">Example charts with sample data.</p>
     <figure class="shot reports-shot">
       <span class="shot-tab" aria-hidden="true">Reports</span>
-      <div class="window">${ctx.picture('screen-reports.png', { alt: 'Copperwick’s reports screen with spending by category, spending over time and a cash-flow chart.', sizes: '(min-width: 1260px) 1180px, calc(100vw - 2 * clamp(16px, 4vw, 40px))' })}</div>
+      <div class="window">${ctx.picture('screen-reports.png', { alt: 'Copperwick’s reports: spending by category as a donut and a ranked list, and spending by month.', sizes: '(min-width: 1260px) 1180px, calc(100vw - 2 * clamp(16px, 4vw, 40px))' })}</div>
     </figure>
   </div>
 </section>`;
@@ -279,7 +279,7 @@ function everyday(ctx) {
       </div>
       <div class="compare" data-compare>
         <div class="compare-frame">
-          <div class="compare-img compare-img--light">${ctx.picture('screen-overview-light.png', { alt: 'Copperwick’s overview in light mode, with net worth, upcoming bills and savings goals.', sizes: '(min-width: 1100px) 680px, calc(100vw - 2 * clamp(16px, 4vw, 40px))' })}</div>
+          <div class="compare-img compare-img--light">${ctx.picture('screen-overview-light.png', { alt: 'Copperwick’s overview in light mode: the month’s spending, income and net worth, where the money went, cash flow, budget and upcoming bills.', sizes: '(min-width: 1100px) 680px, calc(100vw - 2 * clamp(16px, 4vw, 40px))' })}</div>
           <div class="compare-img compare-img--dark">${ctx.picture('screen-overview-dark.png', { alt: 'The same overview in dark mode.', sizes: '(min-width: 1100px) 680px, calc(100vw - 2 * clamp(16px, 4vw, 40px))' })}</div>
           <div class="compare-handle" aria-hidden="true"><span>${icon('contrast')}</span></div>
           <label class="compare-control">
@@ -317,7 +317,7 @@ function privacy() {
         <ul class="points">
           ${point('wifiOff', 'No account. No telemetry. Works offline.', 'Copperwick doesn’t track what you do or count your clicks, and it doesn’t need the internet to do its job.')}
           ${point('lock', 'Encrypted on disk', 'The database is encrypted where it sits. Add a passphrase if you want one more lock on the door.')}
-          ${point('chip', 'The AI runs on your machine', 'The model is downloaded once on first use, checked against its checksum, and runs locally from then on.')}
+          ${point('chip', 'The AI runs on your machine', 'Categorizing is built in. The optional language model for freer questions downloads only if you ask for it, is checked against its checksum, and runs locally from then on.')}
           ${point('archive', 'Backed up, and yours to take', 'Automatic local backups, and export to CSV or JSON any time, even after the trial.')}
         </ul>
         <div class="receipt-wrap network-receipt">
@@ -326,7 +326,7 @@ function privacy() {
             <hr class="receipt-rule">
             <ol class="receipt-lines">
               <li class="receipt-line request"><span><strong>Update check</strong><br><span class="fine">GitHub Releases · optional, can be turned off</span></span></li>
-              <li class="receipt-line request"><span><strong>AI model download</strong><br><span class="fine">Hugging Face · once, on first use, checksum-verified</span></span></li>
+              <li class="receipt-line request"><span><strong>AI model download</strong><br><span class="fine">Hugging Face · only if you choose it, checksum-verified</span></span></li>
             </ol>
             <hr class="receipt-rule">
             <p class="receipt-note">That’s the complete list. Your transactions are never part of either.</p>

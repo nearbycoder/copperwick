@@ -24,10 +24,14 @@ pub fn load_sample(s: &mut App) {
     s.license = crate::license::LicenseState::from_file(crate::license::LicenseFile::default(), s.now);
     s.refresh_entitlement();
     s.on_opened(book, vec![]);
-    if std::env::var_os("COPPERWICK_DEMO").is_some() {
-        // Captures for the website: the same household, without the "sample data" banner, and
-        // a savings deposit whose checking side arrives with the demo import (a transfer match).
+    let demo = std::env::var("COPPERWICK_DEMO").ok();
+    if demo.is_some() {
+        // Captures for the website: the same household, without the "sample data" banner.
         s.book.meta.remove(cw_core::book::META_SAMPLE);
+    }
+    if demo.as_deref() == Some("import") {
+        // The demo video's import: a savings deposit whose checking side arrives with the
+        // imported statement, so the import shows a transfer match.
         if let Some(savings) = s.book.accounts.iter().find(|a| a.name == "Rainy Day Savings").map(|a| a.id) {
             s.exec_unchecked(cw_core::Command::AddTxn(cw_core::command::NewTxn {
                 account_id: savings,

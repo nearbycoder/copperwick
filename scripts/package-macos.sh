@@ -17,7 +17,7 @@ DMG="dist/Copperwick-$VERSION-macos-universal.dmg"
 
 if [[ "${1:-}" != "--skip-build" ]]; then
   for t in aarch64-apple-darwin x86_64-apple-darwin; do
-    MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --profile dist -p copperwick --target "$t"
+    MACOSX_DEPLOYMENT_TARGET=12.0 cargo build --profile dist -p copperwick --target "$t"
   done
 fi
 
