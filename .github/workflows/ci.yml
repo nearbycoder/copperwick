@@ -90,10 +90,10 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/setup-nasm@v1
 
-      - name: Tests (core crates and the app's headless UI tests)
-        run: cargo test --workspace --exclude cw-llm --no-fail-fast
-      - name: Model crate tests
-        run: cargo test -p cw-llm
+      # One workspace run: a separate `-p cw-llm` run resolves features differently and rebuilds
+      # llama.cpp.
+      - name: Tests (every crate, including the app's headless UI tests)
+        run: cargo test --workspace --no-fail-fast
 
       - name: Package (macOS)
         if: runner.os == 'macOS'
