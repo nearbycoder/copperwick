@@ -39,7 +39,7 @@ Free, open-source builds for macOS, Windows, and Linux — no sign-up or payment
 | Platform | Download | File type | Size | Minimum OS | Checksums |
 | --- | --- | --- | --- | --- | --- |
 | **macOS** (Apple silicon & Intel) | [Copperwick-macos-universal.dmg](https://github.com/nearbycoder/copperwick/releases/latest/download/Copperwick-macos-universal.dmg) | Universal `.dmg` | ~35 MB | macOS 12 Monterey | [SHA256SUMS.txt](https://github.com/nearbycoder/copperwick/releases/latest/download/SHA256SUMS.txt) |
-| **Windows** (x64 installer) | [Copperwick-windows-x64-setup.exe](https://github.com/nearbycoder/copperwick/releases/latest/download/Copperwick-windows-x64-setup.exe) | NSIS `.exe` installer | ~15 MB | Windows 10 (64-bit) | [SHA256SUMS.txt](https://github.com/nearbycoder/copperwick/releases/latest/download/SHA256SUMS.txt) |
+| **Windows** (x64 installer) | [Copperwick-windows-x64-setup.exe](https://github.com/nearbycoder/copperwick/releases/latest/download/Copperwick-windows-x64-setup.exe) | NSIS `.exe` installer | ~16 MB | Windows 10 (64-bit) | [SHA256SUMS.txt](https://github.com/nearbycoder/copperwick/releases/latest/download/SHA256SUMS.txt) |
 | **Windows** (x64 portable) | [Copperwick-windows-x64-portable.zip](https://github.com/nearbycoder/copperwick/releases/latest/download/Copperwick-windows-x64-portable.zip) | Portable `.zip` | ~29 MB | Windows 10 (64-bit) | [SHA256SUMS.txt](https://github.com/nearbycoder/copperwick/releases/latest/download/SHA256SUMS.txt) |
 | **Linux** (x86_64 AppImage) | [Copperwick-linux-x86_64.AppImage](https://github.com/nearbycoder/copperwick/releases/latest/download/Copperwick-linux-x86_64.AppImage) | `.AppImage` | ~33 MB | glibc 2.35+ (Ubuntu 22.04+) | [SHA256SUMS.txt](https://github.com/nearbycoder/copperwick/releases/latest/download/SHA256SUMS.txt) |
 | **Linux** (Debian / Ubuntu) | [copperwick_amd64.deb](https://github.com/nearbycoder/copperwick/releases/latest/download/copperwick_amd64.deb) | `.deb` package | ~22 MB | Ubuntu 22.04 / Debian 12+ | [SHA256SUMS.txt](https://github.com/nearbycoder/copperwick/releases/latest/download/SHA256SUMS.txt) |
@@ -112,6 +112,32 @@ Your ledger is encrypted at rest with SQLCipher (AES-256), unlocked via your OS 
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/unlock-dark.png">
   <img src="docs/images/unlock-light.png" alt="Copperwick passphrase unlock screen protected with SQLCipher AES-256 and Argon2id">
 </picture>
+
+### Native across macOS, Windows & Linux
+No Electron browser engine: Copperwick renders natively on Metal (macOS), DirectX/Vulkan (Windows), and Wayland/X11 (Linux) with bundled typography and crisp light and dark themes.
+
+<table>
+  <tr>
+    <td align="center"><strong>macOS (real window)</strong><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-window-dark.png">
+        <img src="docs/images/macos-window-light.png" alt="Copperwick native window on macOS">
+      </picture>
+    </td>
+    <td align="center"><strong>Windows x64 (CI render)</strong><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/windows-overview-dark.png">
+        <img src="docs/images/windows-overview-light.png" alt="Copperwick rendered on Windows x64">
+      </picture>
+    </td>
+    <td align="center"><strong>Linux x64 (CI render)</strong><br>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/linux-overview-dark.png">
+        <img src="docs/images/linux-overview-light.png" alt="Copperwick rendered on Linux x64">
+      </picture>
+    </td>
+  </tr>
+</table>
 
 ---
 
