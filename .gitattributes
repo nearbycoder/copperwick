@@ -1,0 +1,5 @@
+# Bank-file fixtures are test inputs byte for byte (some deliberately use CRLF, CR-only or
+# UTF-16 line endings): never convert them on checkout.
+crates/cw-import/fixtures/** -text
+# Scripts run under bash on every OS.
+*.sh text eol=lf

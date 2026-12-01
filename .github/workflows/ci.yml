@@ -91,7 +91,7 @@ jobs:
         uses: ilammy/setup-nasm@v1
 
       - name: Tests (core crates and the app's headless UI tests)
-        run: cargo test --workspace --exclude cw-llm
+        run: cargo test --workspace --exclude cw-llm --no-fail-fast
       - name: Model crate tests
         run: cargo test -p cw-llm
 

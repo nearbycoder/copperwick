@@ -44,8 +44,25 @@ impl Rec {
     }
 }
 
+/// Lines with their 1-based numbers; `\r\n`, `\n` and a lone `\r` each end one line (QIF files
+/// from Windows programs use `\r\n`).
 fn lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
-    text.split('\n').flat_map(|l| l.split('\r')).enumerate().map(|(i, l)| (i + 1, l))
+    let mut rest = text;
+    let mut n = 0;
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        n += 1;
+        match rest.find(['\r', '\n']) {
+            Some(i) => {
+                let line = &rest[..i];
+                rest = &rest[i + if rest[i..].starts_with("\r\n") { 2 } else { 1 }..];
+                Some((n, line))
+            }
+            None => Some((n, std::mem::take(&mut rest))),
+        }
+    })
 }
 
 fn kind_for(type_name: &str) -> Option<&'static str> {
@@ -306,6 +323,17 @@ mod tests {
         assert_eq!(p.txns[0].splits[0].memo.as_deref(), Some("food"));
         assert_eq!(p.txns[0].splits[1].amount_minor, -4000);
         assert_eq!(p.account.kind.as_deref(), Some("credit"));
+    }
+
+    #[test]
+    fn windows_line_endings_number_lines_the_same() {
+        let qif = "!Type:Bank\nD10/ 5'26\nT-12.34\nPCoffee\n^\nD10/13'26\nT-1.00\nPTea\n^\n";
+        let unix = parse(qif).unwrap();
+        let windows = parse(&qif.replace('\n', "\r\n")).unwrap();
+        let old_mac = parse(&qif.replace('\n', "\r")).unwrap();
+        assert_eq!(unix.txns.iter().map(|t| t.line).collect::<Vec<_>>(), vec![2, 6]);
+        assert_eq!(unix.txns, windows.txns);
+        assert_eq!(unix.txns, old_mac.txns);
     }
 
     #[test]
