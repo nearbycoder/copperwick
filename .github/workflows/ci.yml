@@ -134,6 +134,8 @@ jobs:
           COPPERWICK_FEATURES: ${{ matrix.features }}
           # Git Bash's own perl can't configure OpenSSL; use the runner's Strawberry Perl.
           OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
+          # A short target dir keeps llama.cpp's nested Vulkan builds under the 260-character limit.
+          CARGO_TARGET_DIR: C:/t
           WINDOWS_SIGN_CERT_PFX_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_PFX_BASE64 }}
           WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
         run: |

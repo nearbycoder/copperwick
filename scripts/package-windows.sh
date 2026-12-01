@@ -5,16 +5,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-TARGET=x86_64-pc-windows-msvc
+# Build for the host (x64) without --target, and let CI point CARGO_TARGET_DIR somewhere short:
+# llama.cpp's Vulkan shader generator nests CMake builds deep enough to pass Windows' 260-character
+# path limit under target\x86_64-pc-windows-msvc\dist\build\….
+TARGET_DIR=${CARGO_TARGET_DIR:-target}
 if [[ "${1:-}" != "--skip-build" ]]; then
-  cargo build --profile dist -p copperwick --target "$TARGET" --features "${COPPERWICK_FEATURES:-}"
+  cargo build --profile dist -p copperwick --features "${COPPERWICK_FEATURES:-}"
 fi
-BIN=target/$TARGET/dist
+BIN=$TARGET_DIR/dist
 STAGE=dist/windows/stage
 rm -rf dist/windows && mkdir -p "$STAGE"
 cp "$BIN/copperwick.exe" "$STAGE/Copperwick.exe"
 cp "$BIN"/*.dll "$STAGE/" 2>/dev/null || true
-BACKENDS=$(find target/$TARGET/dist/build -type d -path '*llama-cpp-sys-2*/out/backends' | head -1)
+BACKENDS=$(find "$TARGET_DIR/dist/build" -type d -path '*llama-cpp-sys-2*/out/backends' | head -1)
 if [[ -n "$BACKENDS" ]]; then mkdir -p "$STAGE/llama-backends" && cp "$BACKENDS"/* "$STAGE/llama-backends/"; fi
 cp packaging/icons/Copperwick.ico "$STAGE/Copperwick.ico"
 cp THIRD_PARTY_NOTICES.md "$STAGE/" 2>/dev/null || true
