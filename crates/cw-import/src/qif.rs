@@ -248,9 +248,9 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
         else {
             let msg = match &r.date {
                 Some(d) => {
-                    format!("Skipped a record: the date \u{201c}{d}\u{201d} couldn't be read.")
+                    format!("Skipped an entry: the date \u{201c}{d}\u{201d} couldn't be read.")
                 }
-                None => "Skipped a record with no date.".to_string(),
+                None => "Skipped an entry with no date.".to_string(),
             };
             warnings.push(ImportWarning {
                 line: r.line,
@@ -266,9 +266,9 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
         let Some(amount) = amount else {
             let msg = match &r.amount {
                 Some(a) => {
-                    format!("Skipped a record: the amount \u{201c}{a}\u{201d} isn't a number.")
+                    format!("Skipped an entry: the amount \u{201c}{a}\u{201d} isn't a number.")
                 }
-                None => "Skipped a record with no amount.".to_string(),
+                None => "Skipped an entry with no amount.".to_string(),
             };
             warnings.push(ImportWarning {
                 line: r.line,
