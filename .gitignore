@@ -5,13 +5,11 @@ node_modules/
 *.log
 /dist
 /site/dist
-/service/.wrangler
-/service/dist
 /.secrets
 *.pem
 *.p12
 *.pfx
 *.key
-!crates/cw-license/testdata/*.key
+!crates/cw-update/testdata/*.key
 /scratch
 /.tools
