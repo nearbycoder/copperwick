@@ -44,9 +44,10 @@ cargo test --workspace                       # all tests, including the headless
 scripts/smoke.sh                             # render every screen headlessly, light and dark
 cargo run -p copperwick -- --scene overview --snap overview.png --theme dark   # one screen to PNG
 scripts/package-macos.sh                     # Copperwick.app + .dmg (universal)
+node scripts/e2e-purchase.mjs --app dist/macos/Copperwick.app   # buy on the site → license service → deep link → app licensed
 ```
 
-`COPPERWICK_HOME=/some/dir` keeps the ledger somewhere other than the usual data folder; `COPPERWICK_KEYSTORE=file` keeps the ledger key in a file instead of the keychain; `COPPERWICK_TODAY=2026-11-28` fixes the date. Headless runs (`--snap`, `--tree`, `--script`) always use a temporary folder.
+`COPPERWICK_HOME=/some/dir` keeps the ledger somewhere other than the usual data folder; `COPPERWICK_KEYSTORE=file` keeps the ledger key in a file instead of the keychain; `COPPERWICK_TODAY=2026-11-28` fixes the date. Headless runs (`--snap`, `--tree`, `--script`) use a temporary folder unless `COPPERWICK_HOME` is set. `COPPERWICK_DEMO=1` hides the sample-data banner in scene captures (the website's screenshots); `COPPERWICK_DEMO=import` also sets up the demo video's transfer match.
 
 Pinned Rune revision and patches are in `Cargo.toml`; check them with the matching CLI: `cargo install --git https://github.com/anomalyco/rune --rev b36eb8295e3dba066c8423f263064e3f64cf36f8 rune-cli && rune check`.
 
