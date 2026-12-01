@@ -323,8 +323,8 @@ These are real build issues encountered during Copperwick development and CI bri
    - *Fix:* Install `mesa-vulkan-drivers` (which provides the CPU-based `lavapipe` ICD). `scripts/smoke.sh` automatically sets `VK_ICD_FILENAMES` to `lvp_icd.x86_64.json` when present.
 
 6. **Windows: Visual Studio MSBuild races `vulkan-shaders-gen` (`Not a file: .../cmake_install.cmake`)**
-   - *Symptom:* When building `--features vulkan` with Visual Studio MSBuild (`NUM_JOBS > 1`), `ExternalProject_Add(vulkan-shaders-gen)` occasionally runs its `install` step in parallel before its `configure` step finishes.
-   - *Fix:* Wipe `target/dist/build/llama-cpp-sys-2-*/out` (or `$CARGO_TARGET_DIR/dist/build/llama-cpp-sys-2-*/out`) and re-run `cargo build ... -j 1` so `cmake --build --parallel 1` serializes MSBuild (`scripts/package-windows.sh` handles this retry automatically).
+   - *Symptom:* When building `--features vulkan` with Visual Studio 18 MSBuild (where `llama-cpp-sys-2` disables `TrackFileAccess`), MSBuild can run `ExternalProject_Add(vulkan-shaders-gen)`'s `configure` and `install` custom build rules concurrently.
+   - *Fix:* Build from an **x64 Native Tools Command Prompt** (or via `ilammy/msvc-dev-cmd` in CI) with `export CMAKE_GENERATOR=Ninja` so CMake uses Ninja instead of MSBuild.
 
 7. **Linux CI / low-disk machines: `dist` LTO build runs out of disk space**
    - *Symptom:* Linker exits with `No space left on device` when keeping both `debug` and `dist` (fat LTO) artifacts alongside `llama.cpp` CMake builds.

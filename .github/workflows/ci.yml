@@ -116,11 +116,11 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/setup-nasm@v1
 
-      - name: NSIS and Strawberry Perl (Windows)
+      - name: NSIS, Ninja and Strawberry Perl (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          choco install nsis -y --no-progress
+          choco install nsis ninja -y --no-progress
           # Git Bash's MSYS perl can't configure OpenSSL; point openssl-src at native Windows Perl.
           $perl = (Get-Command perl -All | Where-Object { $_.Source -notmatch '\\Git\\' } | Select-Object -First 1).Source
           Write-Output "OpenSSL will be configured with $perl"
@@ -129,6 +129,10 @@ jobs:
       - name: Format, Clippy & workspace tests (shared scripts/check.sh)
         shell: bash
         run: scripts/check.sh
+
+      - name: MSVC developer environment (Windows, for Ninja + llama.cpp Vulkan)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
 
       - name: Package (macOS — unsigned on push/PR)
         if: runner.os == 'macOS' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
@@ -166,6 +170,8 @@ jobs:
           COPPERWICK_FEATURES: ${{ matrix.features }}
           # Short target dir keeps llama.cpp's nested Vulkan builds under Windows' 260-char MAX_PATH limit.
           CARGO_TARGET_DIR: C:/t
+          # Ninja avoids Visual Studio 18 MSBuild's CustomBuild race on vulkan-shaders-gen.
+          CMAKE_GENERATOR: Ninja
         run: |
           export PATH="/c/Program Files (x86)/NSIS:$PATH"
           scripts/package-windows.sh
@@ -176,6 +182,7 @@ jobs:
         env:
           COPPERWICK_FEATURES: ${{ matrix.features }}
           CARGO_TARGET_DIR: C:/t
+          CMAKE_GENERATOR: Ninja
           WINDOWS_SIGN_CERT_PFX_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_PFX_BASE64 }}
           WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
         run: |
