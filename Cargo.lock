@@ -869,6 +869,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "cw-ask"
+version = "1.0.0"
+dependencies = [
+ "chrono",
+ "cw-core",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "cw-core"
 version = "1.0.0"
 dependencies = [

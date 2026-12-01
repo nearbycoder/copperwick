@@ -1,0 +1,23 @@
+[package]
+name = "cw-ask"
+description = "Copperwick's plain-English questions: a small query-plan language, a rule-based parser, the prompt and grammar for the on-device model, a compiler to read-only SQL over the qa_* views, and answers that show their work."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+cw-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "functions", "hooks"] }
+
+[target.'cfg(not(target_vendor = "apple"))'.dependencies]
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "functions", "hooks"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
