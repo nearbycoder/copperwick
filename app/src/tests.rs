@@ -65,6 +65,13 @@ impl Harness {
     fn state(&self) -> &App {
         &self.rt.state
     }
+    /// Answer the open pop-up menu. On Linux (no native pop-ups) the app also shows it in the
+    /// window; picking there clears that, so do the same when answering through the runtime.
+    fn pick(&mut self, id: Option<&str>) {
+        self.rt.resolve_popup(id).unwrap();
+        self.rt.update(|s, _| s.popup = None);
+        self.settle();
+    }
 }
 
 fn loaded(s: &mut App) {
@@ -205,8 +212,7 @@ fn categorize_from_the_review_queue_teaches_the_categorizer() {
     let menu = h.rt.popup_menu().expect("category menu opens").clone();
     let gifts = h.state().book.category_named("Gifts & donations").unwrap().id;
     assert!(menu.entries().iter().any(|e| matches!(e, rune::PopupEntry::Submenu { .. } | rune::PopupEntry::Item(_))));
-    h.rt.resolve_popup(Some(&format!("cat-{gifts}"))).unwrap();
-    h.settle();
+    h.pick(Some(&format!("cat-{gifts}")));
     let t = h.state().book.txn(id).unwrap();
     assert_eq!(t.category_id, Some(gifts));
     assert_eq!(t.category_source, cw_core::CategorySource::User);
@@ -225,11 +231,10 @@ fn categorize_from_the_review_queue_teaches_the_categorizer() {
     });
     if let Some(sug) = suggestion {
         let want: i64 = sug.trim_start_matches("sug-").parse().unwrap();
-        h.rt.resolve_popup(Some(&sug)).unwrap();
-        h.settle();
+        h.pick(Some(&sug));
         assert_eq!(h.state().book.txn(id).unwrap().category_id, Some(want));
     } else {
-        h.rt.resolve_popup(None).unwrap();
+        h.pick(None);
     }
 }
 
