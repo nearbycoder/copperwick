@@ -1,17 +1,157 @@
+//! Copperwick: a private, local-first budget with on-device AI. Pay once.
+
 #![forbid(unsafe_code)]
 
-mod view;
+mod actions;
+mod boot;
+mod keystore;
+mod license;
+mod paths;
+mod replies;
+mod scenes;
+mod settings;
+mod state;
+mod theme;
+mod ui;
+mod worker;
 
-use rune::AppSpec;
+use std::sync::Arc;
 
-#[derive(Default)]
-pub struct State {
-    pub on: bool,
+use rune::{AppSpec, Chrome, Chord, KeyEvent, MenuItem, Tx};
+
+use crate::state::{App, Screen};
+
+pub const APP_ID: &str = "io.github.nearbycoder.Copperwick";
+
+fn headless_args() -> bool {
+    std::env::args().any(|a| {
+        matches!(a.as_str(), "--snap" | "--tree" | "--script" | "--list-scenes" | "--trace" | "--strip" | "--video" | "--html" | "--desktop" | "--out")
+    })
+}
+
+fn chord(s: &str) -> Chord {
+    Chord::parse(s).expect("valid chord")
+}
+
+fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.phase != state::Phase::Ready {
+        return false;
+    }
+    if rune_kit::shell::is_sidebar_toggle(ev) {
+        s.sidebar.toggle();
+        return true;
+    }
+    let pairs: [(&str, &dyn Fn(&mut App, &mut Tx)); 12] = [
+        ("mod+k", &|s, _| s.go(Screen::Ask)),
+        ("mod+i", &|s, tx| actions::pick_import_file(s, tx)),
+        ("mod+f", &|s, tx| {
+            s.go(Screen::Transactions);
+            tx.focus("txn-search", true);
+        }),
+        ("mod+1", &|s, _| s.go(Screen::Overview)),
+        ("mod+2", &|s, _| s.go(Screen::Transactions)),
+        ("mod+3", &|s, _| s.go(Screen::Budget)),
+        ("mod+4", &|s, _| s.go(Screen::Reports)),
+        ("mod+5", &|s, _| s.go(Screen::Accounts)),
+        ("mod+,", &|s, _| s.go(Screen::Settings)),
+        ("mod+shift+z", &|s, _| s.redo()),
+        ("mod+e", &|s, tx| actions::export(s, tx, false)),
+        ("mod+n", &|s, _| ui::transactions::new_transaction(s)),
+    ];
+    for (c, f) in pairs {
+        if chord(c).matches_tx(ev, tx) {
+            f(s, tx);
+            return true;
+        }
+    }
+    // Undo/redo when no text field has focus (fields keep their own undo).
+    if !tx.text_focused() {
+        if chord("mod+z").matches_tx(ev, tx) {
+            s.undo();
+            return true;
+        }
+        if chord("ctrl+y").matches_tx(ev, tx) && !cfg!(target_os = "macos") {
+            s.redo();
+            return true;
+        }
+    }
+    false
+}
+
+fn poll(s: &mut App, t: f64, tx: &mut Tx) -> bool {
+    s.clock = t;
+    let mut changed = replies::drain(s, tx);
+    let before = s.toasts.len();
+    s.toasts.retain(|x| x.until > t);
+    if s.toasts.len() != before {
+        changed = true;
+    }
+    if let Some(next) = s.toasts.iter().map(|x| x.until).reduce(f64::min) {
+        tx.wake_at(next);
+    }
+    changed
+}
+
+fn menus() -> Vec<MenuItem<App>> {
+    let item = |title: &str, id: &str, key: Option<&str>| {
+        let id_owned = id.to_string();
+        let mut m = MenuItem::with_action(title, move |s: &mut App, tx: &mut Tx| actions::menu_action(s, &id_owned, tx)).id(id.to_string());
+        if let Some(k) = key {
+            m = m.key_equivalent(k.parse().expect("shortcut"));
+        }
+        m
+    };
+    vec![
+        MenuItem::about("About Copperwick", |s: &mut App, _| s.dialog = Some(state::Dialog::About)).id("about"),
+        item("Import Bank File…", "import", Some("cmd+i")).menu("File"),
+        item("Export Transactions (CSV)…", "export-csv", Some("cmd+e")).menu("File"),
+        item("Export Everything (JSON)…", "export-json", None).menu("File"),
+        item("Back Up Now", "backup", None).menu("File"),
+        item("Ask a Question", "ask", Some("cmd+k")).menu("View"),
+        item("Enter License Key…", "enter-license", None).menu("Help"),
+        item("Buy Copperwick…", "buy", None).menu("Help"),
+    ]
 }
 
 fn main() {
-    rune::run(AppSpec::<State> {
-        scenes: &[("on", |s| s.on = true)],
-        ..AppSpec::new("Copperwick", (960.0, 640.0), State::default, view::view)
+    let headless = headless_args();
+    if !headless {
+        rune::prewarm_gpu();
+        rune::url_schemes(["copperwick"]);
+        // Windows and Linux: a second launch (a clicked activation link) hands its arguments to
+        // the running app and exits.
+        if !rune::single_instance(APP_ID) {
+            return;
+        }
+        let _ = rune_notify::register(&rune_notify::Identity::new(APP_ID, "Copperwick"));
+    }
+    theme::register_fonts();
+    let worker = Arc::new(if headless { worker::Worker::inline() } else { worker::Worker::threaded() });
+    let spec = AppSpec {
+        scenes: scenes::SCENES,
+        poll: Some(poll),
+        on_key: Some(on_key),
+        min_size: Some((900.0, 620.0)),
+        ..AppSpec::new("Copperwick", (1280.0, 820.0), boot::placeholder, ui::view)
+    };
+    let w = worker.clone();
+    let mut app = rune::App::new(spec)
+        .init(move || boot::init(w, headless))
+        .chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 25.0)), drag_regions: true })
+        .on_open_url(|s: &mut App, url: &str, _tx: &mut Tx| boot::link(s, url))
+        .on_open_files(|s: &mut App, paths: &[std::path::PathBuf], _tx: &mut Tx| boot::open_files(s, paths))
+        .on_popup_menu(ui::dialogs::popup_fallback)
+        .standard_menus();
+    for m in menus() {
+        app = app.menu_item(m);
+    }
+    let handle = app.handle();
+    worker.set_waker(Arc::new({
+        let h = handle.clone();
+        move || h.wake()
+    }));
+    app = app.on_ready(move |_w| {
+        handle.update(|s: &mut App, tx: &mut Tx| boot::start(s, tx));
     });
+    app.run();
 }

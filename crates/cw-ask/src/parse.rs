@@ -66,9 +66,16 @@ const STOP: &[&str] = &[
     "spend?", "get", "got", "bring", "brought", "breakdown", "break", "down", "trend", "trends", "overall", "biggest?",
     "expenses", "expense", "outgoings", "bills", "bill", "same", "time", "versus?", "ago", "these", "recent", "recently",
     "lately", "then", "now", "current", "currently", "so far", "were", "being", "via", "into", "out?", "like", "just", "only",
+    "buy", "bought", "buying", "everything", "anything", "stuff", "things", "thing", "blow", "blew", "spend?", "dropped",
+    "went", "goes", "going", "come", "came", "coming", "got", "getting", "put", "much?", "lot", "lots", "whole", "entire",
+    "really", "actually", "roughly", "approximately", "exactly", "think", "know", "see", "look", "looking", "happen", "happened",
+    "both", "either", "also", "too", "again", "earlier", "later", "before", "after", "since?", "season", "quarter?", "weekend",
+    "spent?", "costs?", "did?", "much", "compare?", "differ", "difference", "change", "changed", "increase", "increased",
+    "decrease", "decreased", "rise", "rose", "fall?", "fell", "higher", "lower", "less?", "more?", "up?", "down?", "go?", "we",
+    "us?", "our?", "household", "family", "trend?", "pattern", "history", "habits", "budget?", "much?",
 ];
 
-fn norm(q: &str) -> String {
+pub(crate) fn norm(q: &str) -> String {
     let mut s = String::with_capacity(q.len() + 2);
     s.push(' ');
     for ch in q.to_lowercase().chars() {
@@ -99,7 +106,7 @@ fn norm(q: &str) -> String {
 }
 
 /// Find `phrase` (normalised) as whole words in `hay`; returns the byte range.
-fn find_words(hay: &str, phrase: &str) -> Option<(usize, usize)> {
+pub(crate) fn find_words(hay: &str, phrase: &str) -> Option<(usize, usize)> {
     if phrase.trim().is_empty() {
         return None;
     }
@@ -287,6 +294,32 @@ fn periods(s: &mut String, today: NaiveDate) -> (Vec<Period>, Vec<String>) {
             i += span;
             continue;
         }
+        // Seasons (northern hemisphere): the most recent one that has started.
+        if let Some((m0, name)) = match w {
+            "spring" => Some((3u32, "Spring")),
+            "summer" => Some((6, "Summer")),
+            "autumn" | "fall" => Some((9, "Autumn")),
+            "winter" => Some((12, "Winter")),
+            _ => None,
+        } {
+            let year = year_of(next).unwrap_or_else(|| {
+                let start_this = Month::new(today.year(), m0).first_day();
+                if start_this <= today { today.year() } else { today.year() - 1 }
+            });
+            let start = Month::new(year, m0);
+            let end = start.add(2).last_day().min(today.max(start.first_day()));
+            found.push((pos, Period { label: format!("{name} {year}"), start: start.first_day(), end }));
+            let span = if year_of(next).is_some() { 2 } else { 1 };
+            mark(&mut used, i, i + span);
+            i += span;
+            continue;
+        }
+        if matches!(w, "lately" | "recently") {
+            found.push((pos, Period { label: "Last 90 days".into(), start: today - Duration::days(89), end: today }));
+            mark(&mut used, i, i + 1);
+            i += 1;
+            continue;
+        }
         if w == "today" {
             found.push((pos, Period { label: "Today".into(), start: today, end: today }));
             mark(&mut used, i, i + 1);
@@ -370,7 +403,7 @@ fn periods(s: &mut String, today: NaiveDate) -> (Vec<Period>, Vec<String>) {
     (found.into_iter().map(|(_, p)| p).collect(), notes)
 }
 
-fn variants(name: &str) -> Vec<String> {
+pub(crate) fn variants(name: &str) -> Vec<String> {
     let n = name.to_lowercase();
     let mut v = vec![n.clone()];
     for part in n.split(['&', ',', '/']).flat_map(|p| p.split(" and ")) {
@@ -402,7 +435,7 @@ fn variants(name: &str) -> Vec<String> {
 }
 
 /// Everyday words for the default categories (only used when the ledger has that category).
-const SYNONYMS: &[(&str, &[&str])] = &[
+pub(crate) const SYNONYMS: &[(&str, &[&str])] = &[
     ("Groceries", &["grocery", "groceries", "supermarket", "supermarkets", "food shopping", "grocery store"]),
     ("Restaurants", &["restaurant", "restaurants", "dining", "dining out", "eating out", "eat out", "takeout", "take out", "takeaway", "food delivery", "delivery"]),
     ("Coffee", &["coffee", "coffees", "cafe", "cafes", "café"]),
@@ -433,7 +466,7 @@ const SYNONYMS: &[(&str, &[&str])] = &[
     ("Savings", &["savings contributions"]),
     ("Loan payments", &["loan", "loans", "car payment", "student loans"]),
     ("Taxes", &["taxes", "tax"]),
-    ("Paycheck", &["paycheck", "paychecks", "salary", "wages", "payroll"]),
+    ("Paycheck", &["paycheck", "paychecks", "salary", "wages", "payroll", "my job", "job", "work", "employer"]),
     ("Interest & dividends", &["interest", "dividends"]),
 ];
 
@@ -519,7 +552,7 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
         measure = Measure::AveragePerMonth;
     } else if has("net") || has("save") || has("saved") || has("cash flow") || has("savings rate") || has("left over") {
         measure = Measure::Net;
-    } else if has("income") || has("earn") || has("earned") || has("make") || has("made") || has("paid me") || has("receive") || has("received") {
+    } else if has("income") || has("earn") || has("earned") || has("make") || has("made") || has("paid me") || has("receive") || has("received") || has("came in") || has("come in") || has("comes in") || has("brought in") {
         measure = Measure::Income;
     } else if has("list") || has("show me") || has("which transactions") || has("what transactions") || has("transactions") || has("purchases") || has("charges") {
         measure = Measure::Transactions;

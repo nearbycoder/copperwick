@@ -24,3 +24,11 @@ cw-license = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
+cw-core = { workspace = true }
+cw-import = { workspace = true }
+cw-ask = { workspace = true }
+cw-llm = { workspace = true }
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }

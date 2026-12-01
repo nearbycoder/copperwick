@@ -17,12 +17,14 @@ use serde::{Deserialize, Serialize};
 pub mod answer;
 pub mod compile;
 pub mod exec;
+pub mod ground;
 pub mod parse;
 pub mod prompt;
 
 pub use answer::{Answer, AnswerRow};
 pub use compile::{CompiledQuery, compile};
 pub use exec::{AskError, run};
+pub use ground::{RULES_CONFIDENT, ground};
 pub use parse::{Context, Parsed, parse};
 
 /// What to compute.
