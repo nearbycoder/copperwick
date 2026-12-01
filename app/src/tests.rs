@@ -393,3 +393,53 @@ fn leaving_sample_data_starts_an_empty_ledger() {
     assert_eq!(h.state().screen, Screen::Import);
     assert!(h.has("drop-zone"));
 }
+
+#[test]
+fn the_trial_is_kept_inside_the_ledger_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("data");
+    {
+        let mut h = harness_at(tempfile::tempdir().unwrap(), |s| {
+            // This trial began 20 days ago.
+            s.license.file.trial = Some(cw_license::TrialClock::start(s.now - chrono::Duration::days(20)));
+        });
+        h.rt.state.paths = Paths::at(root.clone());
+        h.press("passphrase-switch");
+        h.press("pass-1");
+        h.type_text("correct horse battery");
+        h.press("pass-2");
+        h.type_text("correct horse battery");
+        h.press("create-ledger");
+        assert_eq!(h.state().phase, Phase::Ready, "{}", h.text());
+        assert!(h.state().book.meta.contains_key(cw_core::book::META_TRIAL));
+    }
+    // license.json is gone (this launch starts a fresh clock), but the ledger remembers.
+    let mut h = harness_at(dir, |_| {});
+    assert!(h.state().ent.can_edit(), "a fresh clock before the ledger opens");
+    h.press("unlock-input");
+    h.type_text("correct horse battery");
+    h.press("unlock-button");
+    assert_eq!(h.state().phase, Phase::Ready, "{}", h.text());
+    assert!(!h.state().ent.can_edit(), "the trial ended 6 days ago: {:?}", h.state().ent);
+    assert!(h.has("banner-readonly"));
+}
+
+#[test]
+fn a_session_left_open_follows_the_date() {
+    let mut h = harness(loaded);
+    let (now, today) = (h.state().now, h.state().today);
+    assert!(h.state().ent.can_edit());
+    // Polls in the same minute do nothing.
+    h.rt.update(move |s, _| assert!(!s.tick_clock(now, today)));
+    h.rt.update(move |s, _| {
+        assert!(s.tick_clock(now + chrono::Duration::days(1), today + chrono::Days::new(1)));
+    });
+    assert_eq!(h.state().today, today + chrono::Days::new(1));
+    // Fifteen days on, still open: the trial ends without a relaunch.
+    h.rt.update(move |s, _| {
+        s.tick_clock(now + chrono::Duration::days(15), today + chrono::Days::new(15));
+    });
+    h.settle();
+    assert!(!h.state().ent.can_edit());
+    assert!(h.has("banner-readonly"));
+}

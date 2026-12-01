@@ -350,6 +350,7 @@ fn leave_sample(s: &mut App) {
     s.undo.clear();
     s.redo.clear();
     s.cats = cw_core::categorize::Categorizer::train(&s.book);
+    s.sync_trial();
     s.after_change();
     s.go(crate::state::Screen::Import);
     s.toast("Your new ledger is ready. Start by importing a file from your bank.", ToastKind::Success);

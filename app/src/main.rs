@@ -98,6 +98,11 @@ fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 fn poll(s: &mut App, t: f64, tx: &mut Tx) -> bool {
     s.clock = t;
     let mut changed = replies::drain(s, tx);
+    if boot::live_clock(s) {
+        // A session left open for days (the tray keeps it running) moves on with the date.
+        changed |= s.tick_clock(chrono::Utc::now(), boot::today());
+        tx.wake_at(t + boot::secs_to_midnight());
+    }
     let before = s.toasts.len();
     s.toasts.retain(|x| x.until > t);
     if s.toasts.len() != before {

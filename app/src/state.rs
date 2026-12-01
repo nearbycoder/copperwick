@@ -693,10 +693,71 @@ impl App {
             self.book.apply_changes(&bills);
             self.worker.send(crate::worker::Job::Persist(bills));
         }
+        self.sync_trial();
         self.after_change();
         if let Some(link) = self.pending_link.take() {
             self.handle_link(&link);
         }
+    }
+
+    /// Keep the trial clock in `license.json` and a copy inside the (encrypted) ledger in step,
+    /// so deleting either file doesn't restart the trial. Sample ledgers don't count.
+    pub fn sync_trial(&mut self) {
+        use cw_core::book::META_TRIAL;
+        if self.book.is_sample() {
+            return;
+        }
+        let Some(clock) = self.license.file.trial.as_mut() else { return };
+        let stored: Option<cw_license::TrialClock> =
+            self.book.meta.get(META_TRIAL).and_then(|v| serde_json::from_str(v).ok());
+        let file_changed = stored.as_ref().is_some_and(|st| clock.merge(st));
+        if stored.as_ref() != Some(&*clock) {
+            let cs = cw_core::ChangeSet(vec![cw_core::Change::Meta {
+                key: META_TRIAL.into(),
+                value: Some(serde_json::to_string(&*clock).unwrap_or_default()),
+            }]);
+            self.book.apply_changes(&cs);
+            self.worker.send(crate::worker::Job::Persist(cs));
+        }
+        if file_changed && !self.headless {
+            self.save_license();
+        } else {
+            self.refresh_entitlement();
+        }
+    }
+
+    /// The wall clock moved on (a long-running session): update today, the trial clock and
+    /// everything that depends on the date. Returns whether anything changed.
+    pub fn tick_clock(&mut self, now: DateTime<Utc>, today: NaiveDate) -> bool {
+        let new_day = today != self.today;
+        if !new_day && now.timestamp() / 60 == self.now.timestamp() / 60 {
+            return false; // polls come often; once a minute is plenty
+        }
+        self.now = now;
+        let observed = self.license.file.trial.as_mut().is_some_and(|c| c.observe(now));
+        if !new_day {
+            let before = self.ent.clone();
+            self.refresh_entitlement();
+            return self.ent != before;
+        }
+        let follow_month = self.month == Month::of(self.today);
+        self.today = today;
+        if follow_month {
+            self.month = Month::of(today);
+        }
+        if observed {
+            self.save_license();
+            self.sync_trial();
+        } else {
+            self.refresh_entitlement();
+        }
+        let bills = cw_core::recurring::refresh(&self.book, self.today);
+        if !bills.is_empty() {
+            self.book.apply_changes(&bills);
+            self.worker.send(crate::worker::Job::Persist(bills));
+        }
+        self.after_change();
+        true
     }
 
     /// `copperwick://activate?key=…` (from the browser after buying).

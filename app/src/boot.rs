@@ -148,6 +148,10 @@ fn guess_currency() -> String {
 
 /// After the first frame: open the ledger, load the model, check for updates.
 pub fn start(s: &mut App, _tx: &mut Tx) {
+    if !s.headless {
+        // Records the trial's start on first launch and the latest time seen on every launch.
+        s.save_license();
+    }
     if s.phase == Phase::Starting {
         s.worker.send(Job::OpenStored { paths: s.paths.clone() });
     }
@@ -183,6 +187,18 @@ pub fn after_open(s: &mut App) {
         );
     }
     bill_reminders(s);
+}
+
+/// Whether the app follows the wall clock (not in headless runs or with `COPPERWICK_TODAY`).
+pub fn live_clock(s: &App) -> bool {
+    !s.headless && std::env::var_os("COPPERWICK_TODAY").is_none()
+}
+
+/// Seconds until just after the next local midnight.
+pub fn secs_to_midnight() -> f64 {
+    let now = chrono::Local::now();
+    let next = (now.date_naive() + chrono::Days::new(1)).and_hms_opt(0, 0, 5).expect("time");
+    (next - now.naive_local()).num_milliseconds().max(1_000) as f64 / 1000.0
 }
 
 pub const UPDATE_URL: &str =

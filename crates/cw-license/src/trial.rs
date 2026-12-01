@@ -69,6 +69,15 @@ impl TrialClock {
         }
     }
 
+    /// Combine with another record of the same trial (the copy kept inside the ledger): the
+    /// earlier start and the later last-seen time win. Returns whether `self` changed.
+    pub fn merge(&mut self, other: &TrialClock) -> bool {
+        let before = self.clone();
+        self.started = self.started.min(other.started);
+        self.last_seen = self.last_seen.max(other.last_seen);
+        *self != before
+    }
+
     /// `now`, but never earlier than the latest time already seen.
     pub fn effective_now(&self, now: DateTime<Utc>) -> DateTime<Utc> {
         now.max(self.last_seen)
@@ -119,6 +128,17 @@ mod tests {
         assert!(matches!(clock.entitlement(t(2, 0), None), Entitlement::Expired { .. }));
         assert!(!clock.observe(t(2, 0)));
         assert_eq!(clock.last_seen, t(16, 0));
+    }
+
+    #[test]
+    fn merging_keeps_the_earliest_start_and_latest_sighting() {
+        // license.json was deleted: a fresh clock meets the ledger's copy of the real one.
+        let mut fresh = TrialClock::start(t(20, 9));
+        let kept = TrialClock { started: t(1, 9), last_seen: t(10, 0) };
+        assert!(fresh.merge(&kept));
+        assert_eq!(fresh, TrialClock { started: t(1, 9), last_seen: t(20, 9) });
+        assert!(matches!(fresh.entitlement(t(20, 9), None), Entitlement::Expired { .. }));
+        assert!(!fresh.clone().merge(&fresh));
     }
 
     #[test]
