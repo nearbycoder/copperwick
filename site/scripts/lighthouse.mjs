@@ -4,7 +4,7 @@
 // presets. Reports land in .cache/lighthouse/; a summary table is printed.
 //   npm run lighthouse -- --pages=home,buy --presets=mobile --runs=1
 
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -35,6 +35,19 @@ try {
   console.log(`Started preview on ${origin}${base}`);
 }
 
+// Async, not spawnSync: the preview server may be running in this same process and has to keep
+// answering Lighthouse's requests while it runs.
+function runCommand(cmd, args) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
 const CATS = ['performance', 'accessibility', 'best-practices', 'seo'];
 const rows = [];
 for (const page of pages) {
@@ -42,9 +55,9 @@ for (const page of pages) {
     const scores = [];
     for (let run = 0; run < runs; run++) {
       const file = path.join(outDir, `${page}-${preset}${runs > 1 ? `-${run + 1}` : ''}`);
-      const result = spawnSync('npx', ['--yes', 'lighthouse', `${origin}${base}${PAGES[page]}`, '--quiet',
+      const result = await runCommand('npx', ['--yes', 'lighthouse', `${origin}${base}${PAGES[page]}`, '--quiet',
         '--output=json', '--output=html', `--output-path=${file}`, `--port=${PORTS.lighthouseChrome}`,
-        '--chrome-flags=--headless=new', ...(preset === 'desktop' ? ['--preset=desktop'] : [])], { encoding: 'utf8' });
+        '--chrome-flags=--headless=new', ...(preset === 'desktop' ? ['--preset=desktop'] : [])]);
       if (result.status !== 0) {
         console.error(result.stderr || result.stdout);
         process.exit(1);
