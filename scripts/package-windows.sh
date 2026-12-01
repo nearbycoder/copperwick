@@ -9,6 +9,11 @@ VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 # llama.cpp's Vulkan shader generator nests CMake builds deep enough to pass Windows' 260-character
 # path limit under target\x86_64-pc-windows-msvc\dist\build\….
 TARGET_DIR=${CARGO_TARGET_DIR:-target}
+if [[ -n "${VCToolsInstallDir:-}" ]]; then
+  # Git Bash prepends /usr/bin (GNU coreutils link.exe) ahead of Windows PATH; put MSVC first
+  # so rustc and Ninja find MSVC's link.exe and cl.exe.
+  export PATH="$(cygpath -u "$VCToolsInstallDir")bin/Hostx64/x64:$PATH"
+fi
 if [[ "${1:-}" != "--skip-build" ]]; then
   cargo build --profile dist -p copperwick --features "${COPPERWICK_FEATURES:-}"
 fi
