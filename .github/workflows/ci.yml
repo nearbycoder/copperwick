@@ -43,7 +43,6 @@ jobs:
             --verbose
             --no-progress
             --include-fragments
-            --exclude 'releases/latest/download/'
             README.md ARCHITECTURE.md RELEASE.md PRIVACY.md CHANGELOG.md
             CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md docs/*.md
           fail: true
