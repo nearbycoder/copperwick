@@ -9,7 +9,6 @@ BIN=target/debug/copperwick
 OUT=dist/smoke
 mkdir -p "$OUT"
 export COPPERWICK_HOME="$(mktemp -d)"
-RUNNER=()
 if [[ "$(uname -s)" == Linux* ]]; then
   # Software Vulkan (lavapipe) when there's no GPU.
   for icd in /usr/share/vulkan/icd.d/lvp_icd.x86_64.json /usr/share/vulkan/icd.d/lvp_icd.json; do
@@ -20,7 +19,7 @@ fail=0
 for scene in welcome unlock overview transactions budget envelope reports reports-trends ask accounts bills organize import settings expired paywall enter-license edit-txn; do
   for theme in light dark; do
     f="$OUT/$scene-$theme.png"
-    if ! "${RUNNER[@]}" "$BIN" --scene "$scene" --snap "$f" --size 1280x820 --scale 1 --theme "$theme" --settle >/dev/null 2>"$OUT/$scene-$theme.log"; then
+    if ! "$BIN" --scene "$scene" --snap "$f" --size 1280x820 --scale 1 --theme "$theme" --settle >/dev/null 2>"$OUT/$scene-$theme.log"; then
       echo "FAILED: $scene ($theme)"; tail -5 "$OUT/$scene-$theme.log"; fail=1; continue
     fi
     size=$(wc -c < "$f" | tr -d ' ')

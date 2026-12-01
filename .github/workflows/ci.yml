@@ -2,8 +2,9 @@
 #
 # Kept lean for a private repo's Actions minutes:
 #  - Branches and pull requests: one quick Linux job (format, lints, core tests).
-#  - main, tags and manual runs: the full macOS / Windows / Linux matrix that tests, builds and
-#    packages installers. macOS minutes cost 10×, so day-to-day macOS work happens locally.
+#  - main: Windows and Linux test, build and package installers.
+#  - Tags (v*) and manual runs: the full macOS / Windows / Linux matrix. macOS minutes cost 10×,
+#    so day-to-day macOS work happens locally (scripts/package-macos.sh).
 #  - Rust builds are cached; docs-only and site-only changes don't run CI at all.
 name: CI
 
@@ -56,16 +57,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: macOS universal
-            os: macos-15
-            features: ""
-          - name: Windows x64
-            os: windows-2025
-            features: vulkan
-          - name: Linux x64
-            os: ubuntu-22.04
-            features: vulkan
+        # macOS runs on tags and manual runs only (its minutes cost 10x; it's built locally too).
+        include: ${{ fromJSON((startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch') && '[{"name":"macOS universal","os":"macos-15","features":""},{"name":"Windows x64","os":"windows-2025","features":"vulkan"},{"name":"Linux x64","os":"ubuntu-22.04","features":"vulkan"}]' || '[{"name":"Windows x64","os":"windows-2025","features":"vulkan"},{"name":"Linux x64","os":"ubuntu-22.04","features":"vulkan"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
