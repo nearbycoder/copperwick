@@ -13,18 +13,21 @@ pub fn register_fonts() {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Colors {
-    /// Window background: paper.
+    pub dark: bool,
+    /// Window background: warm cotton paper (light) or deep espresso-slate (dark).
     pub paper: Color,
-    /// Cards and panes.
+    /// Elevated ledger sheets and cards.
     pub card: Color,
-    /// A slightly deeper paper for wells and table headers.
+    /// Recessed surfaces: inset code blocks, sample banners, table wells.
     pub well: Color,
     pub ink: Color,
     pub ink_soft: Color,
     pub ink_faint: Color,
-    /// Ledger rules.
+    /// Ledger hairlines.
     pub rule: Color,
     pub rule_strong: Color,
+    /// Subtle elevation shadow for cards and modals.
+    pub shadow: Color,
     pub copper: Color,
     pub copper_soft: Color,
     pub sage: Color,
@@ -40,60 +43,64 @@ pub struct Colors {
 pub fn colors(dark: bool) -> Colors {
     if dark {
         Colors {
-            paper: oklch(0.205, 0.012, 60.0),
-            card: oklch(0.245, 0.013, 60.0),
-            well: oklch(0.225, 0.012, 60.0),
-            ink: oklch(0.93, 0.02, 80.0),
-            ink_soft: oklch(0.78, 0.02, 75.0),
-            ink_faint: oklch(0.62, 0.02, 70.0),
-            rule: oklch(0.32, 0.012, 60.0),
-            rule_strong: oklch(0.40, 0.014, 60.0),
-            copper: oklch(0.72, 0.12, 52.0),
-            copper_soft: oklch(0.36, 0.06, 52.0),
-            sage: oklch(0.76, 0.08, 150.0),
-            sage_soft: oklch(0.33, 0.04, 150.0),
-            rose: oklch(0.72, 0.11, 25.0),
-            rose_soft: oklch(0.34, 0.05, 25.0),
-            blue: oklch(0.74, 0.06, 245.0),
+            dark: true,
+            paper: oklch(0.180, 0.011, 58.0),
+            card: oklch(0.228, 0.013, 58.0),
+            well: oklch(0.152, 0.010, 58.0),
+            ink: oklch(0.945, 0.016, 80.0),
+            ink_soft: oklch(0.80, 0.018, 75.0),
+            ink_faint: oklch(0.64, 0.018, 70.0),
+            rule: oklch(0.305, 0.012, 58.0),
+            rule_strong: oklch(0.40, 0.015, 58.0),
+            shadow: Color::BLACK.alpha(0.28),
+            copper: oklch(0.73, 0.135, 52.0),
+            copper_soft: oklch(0.33, 0.06, 52.0),
+            sage: oklch(0.76, 0.09, 150.0),
+            sage_soft: oklch(0.30, 0.045, 150.0),
+            rose: oklch(0.73, 0.12, 24.0),
+            rose_soft: oklch(0.32, 0.055, 24.0),
+            blue: oklch(0.75, 0.07, 245.0),
             gold: oklch(0.82, 0.11, 85.0),
             series: [
-                oklch(0.72, 0.12, 52.0),
-                oklch(0.74, 0.08, 150.0),
-                oklch(0.74, 0.07, 245.0),
-                oklch(0.80, 0.10, 85.0),
-                oklch(0.70, 0.09, 330.0),
-                oklch(0.70, 0.08, 200.0),
-                oklch(0.68, 0.10, 25.0),
+                oklch(0.73, 0.135, 52.0),
+                oklch(0.75, 0.09, 150.0),
+                oklch(0.74, 0.075, 245.0),
+                oklch(0.81, 0.11, 85.0),
+                oklch(0.71, 0.095, 330.0),
+                oklch(0.71, 0.085, 200.0),
+                oklch(0.69, 0.11, 25.0),
                 oklch(0.62, 0.02, 70.0),
             ],
         }
     } else {
         Colors {
-            paper: oklch(0.962, 0.016, 85.0),
-            card: oklch(0.992, 0.006, 85.0),
-            well: oklch(0.938, 0.018, 82.0),
-            ink: oklch(0.26, 0.015, 60.0),
-            ink_soft: oklch(0.45, 0.018, 60.0),
-            ink_faint: oklch(0.58, 0.018, 65.0),
-            rule: oklch(0.89, 0.018, 80.0),
-            rule_strong: oklch(0.80, 0.022, 75.0),
-            copper: oklch(0.56, 0.13, 48.0),
-            copper_soft: oklch(0.92, 0.04, 60.0),
-            sage: oklch(0.52, 0.08, 150.0),
-            sage_soft: oklch(0.92, 0.03, 150.0),
-            rose: oklch(0.53, 0.14, 28.0),
-            rose_soft: oklch(0.93, 0.03, 28.0),
-            blue: oklch(0.50, 0.07, 245.0),
-            gold: oklch(0.70, 0.12, 80.0),
+            dark: false,
+            paper: oklch(0.960, 0.016, 84.0),
+            card: oklch(0.994, 0.005, 84.0),
+            well: oklch(0.934, 0.018, 81.0),
+            ink: oklch(0.24, 0.016, 58.0),
+            ink_soft: oklch(0.43, 0.018, 60.0),
+            ink_faint: oklch(0.54, 0.018, 64.0),
+            rule: oklch(0.885, 0.018, 80.0),
+            rule_strong: oklch(0.79, 0.022, 74.0),
+            shadow: oklch(0.24, 0.02, 55.0).alpha(0.055),
+            copper: oklch(0.55, 0.14, 46.0),
+            copper_soft: oklch(0.92, 0.045, 58.0),
+            sage: oklch(0.49, 0.09, 150.0),
+            sage_soft: oklch(0.92, 0.032, 150.0),
+            rose: oklch(0.52, 0.15, 26.0),
+            rose_soft: oklch(0.93, 0.032, 26.0),
+            blue: oklch(0.49, 0.08, 245.0),
+            gold: oklch(0.68, 0.13, 80.0),
             series: [
-                oklch(0.60, 0.13, 48.0),
-                oklch(0.60, 0.08, 150.0),
-                oklch(0.56, 0.07, 245.0),
-                oklch(0.74, 0.11, 85.0),
-                oklch(0.56, 0.09, 330.0),
-                oklch(0.60, 0.07, 200.0),
-                oklch(0.58, 0.12, 25.0),
-                oklch(0.68, 0.02, 70.0),
+                oklch(0.58, 0.14, 46.0),
+                oklch(0.56, 0.09, 150.0),
+                oklch(0.54, 0.08, 245.0),
+                oklch(0.72, 0.12, 84.0),
+                oklch(0.55, 0.095, 330.0),
+                oklch(0.58, 0.075, 200.0),
+                oklch(0.56, 0.13, 25.0),
+                oklch(0.66, 0.02, 70.0),
             ],
         }
     }
@@ -117,6 +124,12 @@ const fn serif(size: f32, weight: f32) -> TextStyle {
     t
 }
 
+const fn serif_figures(size: f32, weight: f32) -> TextStyle {
+    let mut t = serif(size, weight);
+    t.features = "\"tnum\" 1";
+    t
+}
+
 const fn sans(size: f32, weight: f32) -> TextStyle {
     TextStyle::new(size, weight)
 }
@@ -132,8 +145,8 @@ pub mod ty {
     /// Screen titles.
     pub const DISPLAY: TextStyle = serif(26.0, 560.0);
     /// Large money figures on tiles.
-    pub const FIGURE_XL: TextStyle = serif(34.0, 560.0);
-    pub const FIGURE_L: TextStyle = serif(24.0, 560.0);
+    pub const FIGURE_XL: TextStyle = serif_figures(34.0, 560.0);
+    pub const FIGURE_L: TextStyle = serif_figures(24.0, 560.0);
     pub const TITLE: TextStyle = serif(17.0, 600.0);
     pub const HEADING: TextStyle = sans(13.5, 600.0);
     pub const BODY: TextStyle = sans(13.0, 400.0);

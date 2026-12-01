@@ -8,17 +8,19 @@ use cw_core::Book;
 use cw_core::categorize::Categorizer;
 use cw_core::keys::{KeyInfo, KeyMode};
 use cw_core::model::Month;
-use cw_license::Entitlement;
 use rune::{TextEdit, Tx};
 use rune_kit::PaneState;
 
-use crate::license::{LicenseFile, LicenseState};
 use crate::paths::Paths;
 use crate::settings::Settings;
 use crate::state::*;
 use crate::worker::{Job, Worker};
 
+pub const SOURCE_URL: &str = "https://github.com/nearbycoder/copperwick";
+pub const ISSUES_URL: &str = "https://github.com/nearbycoder/copperwick/issues";
+
 /// `AppSpec` wants a plain `fn`; the real state comes from `App::init`.
+#[allow(clippy::arc_with_non_send_sync)]
 pub fn placeholder() -> App {
     init(Arc::new(Worker::inline()), true)
 }
@@ -48,9 +50,6 @@ pub fn init_at(worker: Arc<Worker>, headless: bool, paths: Paths) -> App {
     } else {
         Utc::now()
     };
-    let license =
-        LicenseState::from_file(if headless { LicenseFile::default() } else { LicenseFile::load(&paths) }, now);
-    let ent = license.entitlement(now);
     let phase = if !paths.exists() {
         Phase::Welcome
     } else {
@@ -74,8 +73,6 @@ pub fn init_at(worker: Arc<Worker>, headless: bool, paths: Paths) -> App {
         profiles: vec![],
         undo: vec![],
         redo: vec![],
-        license,
-        ent,
         sidebar: PaneState::new(236.0).range(180.0, 360.0),
         month: Month::of(today),
         toasts: vec![],
@@ -145,12 +142,10 @@ fn guess_currency() -> String {
     .to_string()
 }
 
-/// After the first frame: open the ledger, load the model, check for updates.
+/// After the first frame: clean up any leftover 1.0.0 beta state, open the ledger, load the model,
+/// and check for updates.
 pub fn start(s: &mut App, _tx: &mut Tx) {
-    if !s.headless {
-        // Records the trial's start on first launch and the latest time seen on every launch.
-        s.save_license();
-    }
+    s.worker.send(Job::CleanupLegacy { dir: s.paths.root.clone() });
     if s.phase == Phase::Starting {
         s.worker.send(Job::OpenStored { paths: s.paths.clone() });
     }
@@ -172,19 +167,6 @@ pub fn after_open(s: &mut App) {
         s.update = UpdateState::Checking;
         s.worker.send(Job::CheckUpdate { url: update_url() });
     }
-    if let Entitlement::Trial { days_left, .. } = s.ent
-        && days_left <= 2
-        && s.settings.notifications
-    {
-        notify(
-            "trial",
-            "Your Copperwick trial ends soon",
-            &format!(
-                "{days_left} day{} left. Buy once to keep importing and editing.",
-                if days_left == 1 { "" } else { "s" }
-            ),
-        );
-    }
     bill_reminders(s);
 }
 
@@ -200,8 +182,7 @@ pub fn secs_to_midnight() -> f64 {
     (next - now.naive_local()).num_milliseconds().max(1_000) as f64 / 1000.0
 }
 
-/// The signed update manifest, published with the website at each release. (GitHub's
-/// `releases/latest` skips pre-releases, so it can't be the source while builds are unsigned.)
+/// The signed update manifest, published with each release. Only its Ed25519 signature is trusted.
 pub const UPDATE_URL: &str = "https://nearbycoder.github.io/copperwick-site/update-manifest.json";
 
 /// Where to check for updates: `COPPERWICK_UPDATE_URL` overrides it (testing a staged release).
@@ -229,12 +210,6 @@ fn bill_reminders(s: &App) {
     if !due.is_empty() {
         notify("bills", "Bills due tomorrow", &due.join(" · "));
     }
-}
-
-/// `copperwick://…` from the browser. Licenses don't depend on the ledger, so a link works on
-/// the welcome and unlock screens too (dialogs and toasts show in every phase).
-pub fn link(s: &mut App, url: &str) {
-    s.handle_link(url);
 }
 
 pub fn open_files(s: &mut App, paths: &[std::path::PathBuf]) {

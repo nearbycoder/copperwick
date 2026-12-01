@@ -1,9 +1,0 @@
-{
-  // Node-side code: the dev server adapter, scripts and tests (they import src/ too).
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "lib": ["ES2023"],
-    "types": ["node"]
-  },
-  "include": ["src/**/*.ts", "node/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"]
-}

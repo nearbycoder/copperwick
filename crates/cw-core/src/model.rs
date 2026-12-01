@@ -372,6 +372,7 @@ impl Month {
     pub fn prev(self) -> Month {
         if self.month == 1 { Month::new(self.year - 1, 12) } else { Month::new(self.year, self.month - 1) }
     }
+    #[allow(clippy::should_implement_trait)]
     pub fn add(self, n: i32) -> Month {
         let idx = self.year * 12 + self.month as i32 - 1 + n;
         Month::new(idx.div_euclid(12), (idx.rem_euclid(12) + 1) as u32)

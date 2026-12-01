@@ -31,9 +31,9 @@ cp packaging/linux/copperwick.desktop "$APPDIR/usr/share/applications/"
 cp packaging/icons/png/256.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/copperwick.png"
 cp packaging/icons/png/512.png "$APPDIR/usr/share/icons/hicolor/512x512/apps/copperwick.png"
 cp packaging/icons/png/256.png "$APPDIR/copperwick.png"
-cp THIRD_PARTY_NOTICES.md EULA.md "$APPDIR/usr/lib/copperwick/" 2>/dev/null || true
+cp THIRD_PARTY_NOTICES.md LICENSE "$APPDIR/usr/lib/copperwick/" 2>/dev/null || true
 APPIMAGETOOL=${APPIMAGETOOL:-appimagetool}
-ARCH=x86_64 "$APPIMAGETOOL" --no-appstream "$APPDIR" "dist/Copperwick-$VERSION-linux-x86_64.AppImage"
+ARCH=x86_64 "$APPIMAGETOOL" --no-appstream "$APPDIR" "dist/Copperwick-linux-x86_64.AppImage"
 
 # .deb
 DEB="$OUT/deb"
@@ -44,7 +44,7 @@ ln -s /usr/lib/copperwick/copperwick "$DEB/usr/bin/copperwick"
 cp packaging/linux/copperwick.desktop "$DEB/usr/share/applications/"
 cp packaging/icons/png/256.png "$DEB/usr/share/icons/hicolor/256x256/apps/copperwick.png"
 cp packaging/icons/png/512.png "$DEB/usr/share/icons/hicolor/512x512/apps/copperwick.png"
-cp THIRD_PARTY_NOTICES.md "$DEB/usr/share/doc/copperwick/" 2>/dev/null || true
+cp THIRD_PARTY_NOTICES.md LICENSE "$DEB/usr/share/doc/copperwick/" 2>/dev/null || true
 SIZE=$(du -sk "$DEB/usr" | cut -f1)
 cat > "$DEB/DEBIAN/control" <<CONTROL
 Package: copperwick
@@ -55,7 +55,7 @@ Architecture: amd64
 Depends: libc6 (>= 2.35), libxkbcommon-x11-0, libwayland-client0, libfontconfig1
 Recommends: libvulkan1, mesa-vulkan-drivers
 Installed-Size: $SIZE
-Maintainer: Copperwick <support@copperwick.invalid>
+Maintainer: Copperwick Contributors <https://github.com/nearbycoder/copperwick>
 Homepage: https://nearbycoder.github.io/copperwick-site/
 Description: A private, local-first budget with on-device AI
  Import bank and card files, budget, see where your money goes and ask
@@ -68,5 +68,5 @@ command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q /usr/share/icons/hicolor || true
 POSTINST
 chmod 755 "$DEB/DEBIAN/postinst"
-dpkg-deb --root-owner-group --build "$DEB" "dist/copperwick_${VERSION}_amd64.deb"
+dpkg-deb --root-owner-group --build "$DEB" "dist/copperwick_amd64.deb"
 ls -la dist/

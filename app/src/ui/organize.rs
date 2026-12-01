@@ -20,9 +20,6 @@ const OPS: [(&str, MatchOp); 4] = [
 ];
 
 pub fn new_rule(s: &mut App, value: &str, category: Option<Id>) {
-    if !s.can_edit() {
-        return;
-    }
     let mut v = TextEdit::new(value);
     v.focused = value.is_empty();
     s.dialog = Some(Dialog::Rule(RuleForm {
@@ -38,9 +35,6 @@ pub fn new_rule(s: &mut App, value: &str, category: Option<Id>) {
 }
 
 fn edit_rule(s: &mut App, id: Id) {
-    if !s.can_edit() {
-        return;
-    }
     let Some(r) = s.book.rules.iter().find(|r| r.id == id).cloned() else { return };
     s.dialog = Some(Dialog::Rule(RuleForm {
         id: Some(id),
@@ -400,12 +394,10 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                         .variant(ButtonVariant::Ghost)
                         .control_size(ControlSize::Small)
                         .on_press(move |s: &mut App| {
-                            if s.can_edit() {
-                                let mut name = TextEdit::new("");
-                                name.focused = true;
-                                s.dialog =
-                                    Some(Dialog::Category(NameForm { id: None, group: Some(gid), name, error: None }));
-                            }
+                            let mut name = TextEdit::new("");
+                            name.focused = true;
+                            s.dialog =
+                                Some(Dialog::Category(NameForm { id: None, group: Some(gid), name, error: None }));
                         })
                         .build(k)
                         .key(format!("add-cat-{gid}")),
@@ -415,9 +407,9 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
             let id = cat.id;
             let (amt, n) = spent.get(&Some(id)).copied().unwrap_or((0, 0));
             cats = cats.child(w::ledger_line(
-                text(cat.name.clone()).font(ty::BODY).color(if cat.hidden { c.ink_faint } else { c.ink }),
+                text(cat.name.clone()).font(ty::BODY).color(if cat.hidden { c.ink_faint } else { c.ink }).truncate(),
                 row()
-                    .gap(10.0)
+                    .gap(8.0)
                     .center_y()
                     .child(w::small(
                         if n > 0 { format!("{} · {n}×", format_minor(amt, s.currency())) } else { String::new() },
@@ -428,15 +420,13 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                             .variant(ButtonVariant::Ghost)
                             .control_size(ControlSize::Small)
                             .on_press(move |s: &mut App| {
-                                if s.can_edit() {
-                                    let name = s.book.category(id).map(|c| c.name.clone()).unwrap_or_default();
-                                    s.dialog = Some(Dialog::Category(NameForm {
-                                        id: Some(id),
-                                        group: None,
-                                        name: TextEdit::new(name),
-                                        error: None,
-                                    }));
-                                }
+                                let name = s.book.category(id).map(|c| c.name.clone()).unwrap_or_default();
+                                s.dialog = Some(Dialog::Category(NameForm {
+                                    id: Some(id),
+                                    group: None,
+                                    name: TextEdit::new(name),
+                                    error: None,
+                                }));
                             })
                             .build(k)
                             .key(format!("rename-cat-{id}")),
@@ -446,9 +436,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                             .variant(ButtonVariant::Ghost)
                             .control_size(ControlSize::Small)
                             .on_press(move |s: &mut App| {
-                                if s.can_edit() {
-                                    s.dialog = Some(Dialog::Confirm(Confirm::DeleteCategory(id)));
-                                }
+                                s.dialog = Some(Dialog::Confirm(Confirm::DeleteCategory(id)));
                             })
                             .build(k)
                             .key(format!("delete-cat-{id}")),
@@ -485,9 +473,10 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         let (n, _) = cw_core::rules::preview(&s.book, r, 0);
         rules = rules.child(w::ledger_line(
             col()
-                .gap(2.0)
-                .child(text(format!("{field} {op} “{}”", r.value)).font(ty::BODY_MEDIUM).color(c.ink))
-                .child(w::small(format!("then {} · matches {n}", then.join(" and ")), c)),
+                .gap(3.0)
+                .min_w(0.0)
+                .child(text(format!("{field} {op} “{}”", r.value)).font(ty::BODY_MEDIUM).color(c.ink).wrap())
+                .child(w::small(format!("then {} · matches {n}", then.join(" and ")), c).wrap()),
             Button::new("Edit")
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Small)
@@ -519,11 +508,11 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         }).build(k).key("recheck")));
 
     col().key("organize").w_full().gap(16.0).child(
-        row()
-            .w_full()
+        el().w_full()
+            .auto_fit_columns(360.0)
             .gap(16.0)
             .items_start()
-            .child(cats.grow(1.2).min_w(0.0))
-            .child(col().grow(1.0).min_w(0.0).gap(16.0).child(rules).child(learn)),
+            .child(cats)
+            .child(col().w_full().min_w(0.0).gap(16.0).child(rules).child(learn)),
     )
 }

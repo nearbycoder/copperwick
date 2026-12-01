@@ -133,9 +133,8 @@ mod imp {
                 .map_err(|e| EngineError::Generate(format!("grammar: {e:?}")))?;
             let mut sampler = LlamaSampler::chain_simple([grammar_sampler, LlamaSampler::greedy()]);
             let mut out = Vec::new();
-            let mut pos = n_prompt as i32;
             let mut last_idx = batch.n_tokens() - 1;
-            for _ in 0..max_tokens {
+            for pos in (n_prompt as i32..).take(max_tokens) {
                 let token = sampler.sample(&ctx, last_idx);
                 if vocab.is_eog(token) {
                     break;
@@ -143,7 +142,6 @@ mod imp {
                 out.extend(vocab.token_to_piece(token, false, None));
                 batch.clear();
                 batch.add(token, pos, &[0], true).map_err(|e| EngineError::Generate(e.to_string()))?;
-                pos += 1;
                 ctx.decode(&mut batch).map_err(|e| EngineError::Generate(e.to_string()))?;
                 last_idx = 0;
             }

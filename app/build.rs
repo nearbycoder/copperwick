@@ -9,7 +9,7 @@ fn main() {
         res.set("ProductName", "Copperwick");
         res.set("FileDescription", "Copperwick");
         res.set("CompanyName", "Copperwick");
-        res.set("LegalCopyright", "Copyright 2026 Copperwick");
+        res.set("LegalCopyright", "Copyright 2026 nearbycoder and contributors (MIT)");
         if let Err(e) = res.compile() {
             println!("cargo:warning=couldn't embed the Windows icon: {e}");
         }

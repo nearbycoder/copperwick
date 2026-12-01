@@ -128,8 +128,8 @@ fn apply(s: &mut App, r: Reply) {
             }
         }
         Reply::UpdateChecked(Ok(m)) => {
-            if cw_license::compare_versions(&m.version, env!("CARGO_PKG_VERSION")) == std::cmp::Ordering::Greater {
-                s.toast(format!("Copperwick {} is available. See Settings → Updates.", m.version), ToastKind::Info);
+            if cw_update::compare_versions(&m.version, env!("CARGO_PKG_VERSION")) == std::cmp::Ordering::Greater {
+                s.toast(format!("Copperwick {} is available. See Settings → About.", m.version), ToastKind::Info);
                 s.update = UpdateState::Available(m);
             } else {
                 s.update = UpdateState::UpToDate;

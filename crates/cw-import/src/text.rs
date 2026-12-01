@@ -201,6 +201,25 @@ pub(crate) fn mask_account(raw: &str) -> Option<String> {
     Some(format!("••••{tail}"))
 }
 
+/// An account name as the file gives it, with any long digit run (an account
+/// number) masked to its last digits.
+pub(crate) fn mask_name(name: &str) -> String {
+    // Account names sometimes include the account number; keep only its last digits.
+    let mut out = String::new();
+    for word in name.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        let digits = word.chars().filter(char::is_ascii_digit).count();
+        if digits >= 6 {
+            out.push_str(&crate::text::mask_account(word).unwrap_or_default());
+        } else {
+            out.push_str(word);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,23 +266,4 @@ mod tests {
         assert_eq!(currency_digits("XYZ"), None);
         assert_eq!(collapse_ws("  a \u{a0} b\t\nc "), "a b c");
     }
-}
-
-/// An account name as the file gives it, with any long digit run (an account
-/// number) masked to its last digits.
-pub(crate) fn mask_name(name: &str) -> String {
-    // Account names sometimes include the account number; keep only its last digits.
-    let mut out = String::new();
-    for word in name.split_whitespace() {
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        let digits = word.chars().filter(char::is_ascii_digit).count();
-        if digits >= 6 {
-            out.push_str(&crate::text::mask_account(word).unwrap_or_default());
-        } else {
-            out.push_str(word);
-        }
-    }
-    out
 }

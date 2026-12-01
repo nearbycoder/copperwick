@@ -1,21 +1,22 @@
-# Copperwick CI.
+# Copperwick CI & Release workflow (free standard GitHub-hosted runners).
 #
-# Kept lean for a private repo's Actions minutes:
-#  - Branches and pull requests: one quick Linux job (format, lints, core tests).
-#  - main: Windows and Linux test, build and package installers.
-#  - Tags (v*) and manual runs: the full macOS / Windows / Linux matrix. macOS minutes cost 10×,
-#    so day-to-day macOS work happens locally (scripts/package-macos.sh).
-#  - Rust builds are cached; docs-only and site-only changes don't run CI at all.
+# - Runs full build, format/clippy/tests (scripts/check.sh), packaging, and headless render smoke
+#   tests (scripts/smoke.sh) on macOS, Windows, and Linux on every push and pull request.
+# - Checks every Markdown link, internal anchor, and image path with lychee.
+# - Publishes normal releases directly to nearbycoder/copperwick Releases on v* tags with stable
+#   asset filenames, SHA256SUMS.txt, and an Ed25519-signed update-manifest.json.
+# - Fork-safe: never uses pull_request_target; secrets are only accessed on tag pushes.
 name: CI
 
 on:
   push:
     branches: ["**"]
     tags: ["v*"]
-    paths-ignore: ["**.md", "site/**", "docs/**", "service/**", ".github/workflows/service.yml"]
   pull_request:
-    paths-ignore: ["**.md", "site/**", "docs/**", "service/**"]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -25,74 +26,84 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   RUST_BACKTRACE: "1"
-  # The license and update public keys this build trusts (public, not secrets). Unset = staging keys.
-  CW_LICENSE_PUBKEYS: ${{ vars.CW_LICENSE_PUBKEYS }}
+  # Public Ed25519 update-verifying key override (public, not secret). Unset = compiled-in key.
   CW_UPDATE_PUBKEYS: ${{ vars.CW_UPDATE_PUBKEYS }}
 
 jobs:
-  quick:
-    name: Quick checks (Linux)
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/'))
+  docs-links:
+    name: Docs link check
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - name: Check Markdown links, anchors, and image paths
+        uses: lycheeverse/lychee-action@v2
         with:
-          toolchain: "1.99.1"
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: linux
-      - name: Linux libraries
-        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libfontconfig-dev
-      - name: Format
-        run: cargo fmt --all --check
-      - name: Core tests (license, import, ledger, Q&A, models)
-        run: cargo test -p cw-license -p cw-import -p cw-core -p cw-ask -p cw-llm --no-default-features
+          args: >-
+            --verbose
+            --no-progress
+            --include-fragments
+            --exclude 'releases/latest/download/'
+            README.md ARCHITECTURE.md RELEASE.md PRIVACY.md CHANGELOG.md
+            CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md docs/*.md
+          fail: true
 
   build:
-    name: Test & package (${{ matrix.name }})
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')))
+    name: Build, test & package (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs on tags and manual runs only (its minutes cost 10x; it's built locally too).
-        include: ${{ fromJSON((startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch') && '[{"name":"macOS universal","os":"macos-15","features":""},{"name":"Windows x64","os":"windows-2025","features":"vulkan"},{"name":"Linux x64","os":"ubuntu-22.04","features":"vulkan"}]' || '[{"name":"Windows x64","os":"windows-2025","features":"vulkan"},{"name":"Linux x64","os":"ubuntu-22.04","features":"vulkan"}]') }}
+        include:
+          - name: macOS universal
+            os: macos-15
+            features: ""
+          - name: Windows x64
+            os: windows-2025
+            features: vulkan
+          - name: Linux x64
+            os: ubuntu-22.04
+            features: vulkan
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.99.1"
+          components: rustfmt, clippy
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ${{ runner.os }}
           cache-on-failure: true
 
-      - name: Free disk space (Linux; the debug and LTO builds don't fit otherwise)
+      - name: Free disk space (Linux; debug + fat LTO builds need headroom)
         if: runner.os == 'Linux'
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
             /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
           df -h /
-      - name: Linux libraries
+
+      - name: Linux libraries & appimagetool
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libwayland-dev libfontconfig-dev libxkbcommon-x11-0 \
             mesa-vulkan-drivers xvfb clang file
-          curl -fsSL -o /usr/local/bin/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          chmod +x /usr/local/bin/appimagetool
+          sudo curl -fsSL -o /usr/local/bin/appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          sudo chmod +x /usr/local/bin/appimagetool
+
       - name: Vulkan SDK (Windows and Linux; Ubuntu 22.04 doesn't package glslc)
         if: runner.os != 'macOS'
         uses: humbletim/install-vulkan-sdk@v1.2
         with:
           version: 1.4.309.0
           cache: true
-      - name: SPIRV-Headers (llama.cpp's Vulkan backend wants its CMake package; this SDK lacks it)
+
+      - name: SPIRV-Headers (llama.cpp's Vulkan backend requires its CMake package)
         if: runner.os != 'macOS'
         shell: bash
         run: |
@@ -100,17 +111,31 @@ jobs:
           cmake -S "$RUNNER_TEMP/spirv-headers-src" -B "$RUNNER_TEMP/spirv-headers-build" -DSPIRV_HEADERS_ENABLE_TESTS=OFF >/dev/null
           cmake --install "$RUNNER_TEMP/spirv-headers-build" --prefix "$RUNNER_TEMP/spirv-headers"
           echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/spirv-headers" >> "$GITHUB_ENV"
-      - name: NASM (Windows, for the bundled OpenSSL)
+
+      - name: NASM (Windows, for bundled OpenSSL)
         if: runner.os == 'Windows'
         uses: ilammy/setup-nasm@v1
 
-      # One workspace run: a separate `-p cw-llm` run resolves features differently and rebuilds
-      # llama.cpp.
-      - name: Tests (every crate, including the app's headless UI tests)
-        run: cargo test --workspace --no-fail-fast
+      - name: NSIS and Strawberry Perl (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          # Git Bash's MSYS perl can't configure OpenSSL; point openssl-src at native Windows Perl.
+          $perl = (Get-Command perl -All | Where-Object { $_.Source -notmatch '\\Git\\' } | Select-Object -First 1).Source
+          Write-Output "OpenSSL will be configured with $perl"
+          "OPENSSL_SRC_PERL=$perl" >> $env:GITHUB_ENV
 
-      - name: Package (macOS)
-        if: runner.os == 'macOS'
+      - name: Format, Clippy & workspace tests (shared scripts/check.sh)
+        shell: bash
+        run: scripts/check.sh
+
+      - name: Package (macOS — unsigned on push/PR)
+        if: runner.os == 'macOS' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+        run: scripts/package-macos.sh
+
+      - name: Package (macOS — release tag, optional Developer ID signing)
+        if: runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
           MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
@@ -133,27 +158,30 @@ jobs:
             export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
           fi
           scripts/package-macos.sh
-      - name: NSIS and Perl for packaging (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          choco install nsis -y --no-progress
-          # Git Bash's own perl can't configure OpenSSL; point openssl-src at the runner's Windows Perl.
-          $perl = (Get-Command perl -All | Where-Object { $_.Source -notmatch '\\Git\\' } | Select-Object -First 1).Source
-          Write-Output "OpenSSL will be configured with $perl"
-          "OPENSSL_SRC_PERL=$perl" >> $env:GITHUB_ENV
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
+
+      - name: Package (Windows — unsigned on push/PR)
+        if: runner.os == 'Windows' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
         shell: bash
         env:
           COPPERWICK_FEATURES: ${{ matrix.features }}
-          # A short target dir keeps llama.cpp's nested Vulkan builds under the 260-character limit.
+          # Short target dir keeps llama.cpp's nested Vulkan builds under Windows' 260-char MAX_PATH limit.
+          CARGO_TARGET_DIR: C:/t
+        run: |
+          export PATH="/c/Program Files (x86)/NSIS:$PATH"
+          scripts/package-windows.sh
+
+      - name: Package (Windows — release tag, optional Authenticode signing)
+        if: runner.os == 'Windows' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          COPPERWICK_FEATURES: ${{ matrix.features }}
           CARGO_TARGET_DIR: C:/t
           WINDOWS_SIGN_CERT_PFX_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_PFX_BASE64 }}
           WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
         run: |
           export PATH="/c/Program Files (x86)/NSIS:$PATH"
           scripts/package-windows.sh
+
       - name: Package (Linux)
         if: runner.os == 'Linux'
         env:
@@ -161,7 +189,7 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: scripts/package-linux.sh
 
-      - name: Smoke test the packaged app (headless render)
+      - name: Smoke test the app (headless render of every screen, light & dark)
         shell: bash
         run: scripts/smoke.sh
 
@@ -179,32 +207,95 @@ jobs:
           retention-days: 14
 
   release:
-    name: Draft release on the site repo
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    name: Publish GitHub Release
+    needs: [build, docs-links]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     env:
-      SITE_REPO_TOKEN: ${{ secrets.SITE_REPO_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
       UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.99.1"
-      - name: Signed update manifest and draft pre-release
-        if: env.SITE_REPO_TOKEN != '' && env.UPDATE_SIGNING_KEY != ''
+
+      - name: Collect installers, checksums & signed update manifest
         run: |
-          mkdir -p release && find artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.zip' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} release/ \;
+          mkdir -p release
+          find artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.zip' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} release/ \;
+          ls -lh release/
+          for expected in \
+            Copperwick-macos-universal.dmg \
+            Copperwick-windows-x64-setup.exe \
+            Copperwick-windows-x64-portable.zip \
+            Copperwick-linux-x86_64.AppImage \
+            copperwick_amd64.deb; do
+            test -f "release/$expected" || { echo "Missing release asset: $expected"; exit 1; }
+          done
+          (cd release && sha256sum Copperwick-* copperwick_* > SHA256SUMS.txt)
+          cat release/SHA256SUMS.txt
+
           VERSION="${GITHUB_REF_NAME#v}"
-          BASE="https://github.com/nearbycoder/copperwick-site/releases/download/$GITHUB_REF_NAME"
-          echo "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/update.key"
-          cargo run -q -p cw-keygen -- manifest --version "$VERSION" --dir release --base-url "$BASE" --download-page https://nearbycoder.github.io/copperwick-site/download/ > manifest.json
-          cargo run -q -p cw-keygen -- sign-manifest --seed-file "$RUNNER_TEMP/update.key" manifest.json > release/update-manifest.json
-          rm "$RUNNER_TEMP/update.key"
-          GH_TOKEN="$SITE_REPO_TOKEN" gh release create "$GITHUB_REF_NAME" release/* --repo nearbycoder/copperwick-site --draft --prerelease --title "Copperwick $VERSION" --notes-file CHANGELOG.md
-      - name: Explain the skip
-        if: env.SITE_REPO_TOKEN == '' || env.UPDATE_SIGNING_KEY == ''
-        run: echo "SITE_REPO_TOKEN / UPDATE_SIGNING_KEY not set; download the build artifacts and publish with scripts/publish-release.sh (RELEASE.md)."
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+          if [ -n "$UPDATE_SIGNING_KEY" ]; then
+            printf '%s' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/update.key"
+            cargo run -q -p cw-keygen -- manifest \
+              --version "$VERSION" \
+              --dir release \
+              --base-url "$BASE" \
+              --download-page "https://nearbycoder.github.io/copperwick-site/download/" \
+              --notes-url "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}" \
+              --notes "Copperwick ${VERSION} — free and open source (MIT)." > manifest.json
+            cargo run -q -p cw-keygen -- sign-manifest --seed-file "$RUNNER_TEMP/update.key" manifest.json > release/update-manifest.json
+            rm -f "$RUNNER_TEMP/update.key" manifest.json
+            cargo run -q -p cw-keygen -- verify-manifest release/update-manifest.json
+          else
+            echo "::error::UPDATE_SIGNING_KEY secret is not configured; cannot sign update-manifest.json"
+            exit 1
+          fi
+
+      - name: Extract release notes for this version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          python3 - "$VERSION" <<'PY' > release-notes.md
+          import sys
+          ver = sys.argv[1]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          marker = f"## {ver}"
+          start = text.find(marker)
+          if start == -1:
+              print(f"Copperwick {ver}")
+          else:
+              rest = text[start:]
+              nxt = rest.find("\n## ", len(marker))
+              section = rest if nxt == -1 else rest[:nxt]
+              print(section.strip())
+              print("\n---\n")
+              print("**Checksums:** Verify downloads against `SHA256SUMS.txt`.")
+              print("**Unsigned builds:** See the [first-launch guide](https://github.com/nearbycoder/copperwick#first-launch-of-an-unsigned-build) for macOS Gatekeeper and Windows SmartScreen.")
+          PY
+          cat release-notes.md
+
+      - name: Create or update normal GitHub Release
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --title "Copperwick $VERSION" \
+              --notes-file release-notes.md \
+              --prerelease=false --draft=false --latest
+          else
+            gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" \
+              --title "Copperwick $VERSION" \
+              --notes-file release-notes.md \
+              --latest
+          fi

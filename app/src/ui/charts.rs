@@ -1,5 +1,5 @@
-//! Charts drawn by Rune itself. Bars are layout elements, so they spring to new values; lines and
-//! donuts are vector shapes sized to their element.
+//! Charts drawn by Rune itself. Bars are layout elements, so they spring to new values; lines,
+//! gridlines and donuts are vector shapes sized to their element.
 
 use rune::{Align, Color, El, LineCap, Path, Shape, canvas_with, col, el, row, text};
 
@@ -9,28 +9,63 @@ pub struct Bar {
     pub label: String,
     pub value: i64,
     pub color: Color,
-    /// A second, lighter bar behind (budget, last year…).
+    /// Optional reference value (e.g. period average); rendered as one clean horizontal guide line.
     pub ghost: Option<i64>,
 }
 
-/// Vertical bars with labels underneath and the value on hover/assistive tech.
+/// Horizontal hairline gridlines + optional dashed reference line behind column/bar charts.
+fn chart_backdrop(height: f32, ref_fraction: Option<f32>, c: &Colors) -> El {
+    let grid = c.rule.alpha(if c.dark { 0.65 } else { 0.85 });
+    let base = c.rule_strong.alpha(0.75);
+    let ref_col = c.copper.alpha(0.65);
+    canvas_with(move |[w, h], _| {
+        if w <= 0.0 || h <= 0.0 {
+            return Shape::new();
+        }
+        let mut s = Shape::new();
+        for i in 1..3 {
+            let gy = h * i as f32 / 3.0;
+            s = s.line([0.0, gy], [w, gy], 1.0, LineCap::Butt, grid);
+        }
+        s = s.line([0.0, h - 0.5], [w, h - 0.5], 1.0, LineCap::Butt, base);
+        if let Some(f) = ref_fraction {
+            let ry = (h - f.clamp(0.0, 1.0) * h).clamp(2.0, h - 2.0);
+            let dash = 5.0f32;
+            let gap = 4.0f32;
+            let mut x = 0.0f32;
+            while x < w {
+                let x2 = (x + dash).min(w);
+                s = s.line([x, ry], [x2, ry], 1.25, LineCap::Round, ref_col);
+                x += dash + gap;
+            }
+        }
+        s
+    })
+    .w_full()
+    .h(height)
+    .a11y_hidden()
+}
+
+/// Vertical bars with labels underneath, crisp gridlines and an optional horizontal reference line.
 pub fn columns(key: &str, bars: &[Bar], height: f32, fmt: &dyn Fn(i64) -> String, c: &Colors) -> El {
     let max = bars.iter().map(|b| b.value.max(b.ghost.unwrap_or(0))).max().unwrap_or(1).max(1) as f32;
-    let mut r = row().key(key.to_string()).w_full().h(height + 22.0).gap(8.0).role("list").label("Chart");
+    let ref_frac = bars.iter().find_map(|b| b.ghost).map(|g| g.max(0) as f32 / max);
+
+    let mut cols = row().w_full().h(height + 24.0).gap(10.0).role("list").label("Chart");
     for (i, b) in bars.iter().enumerate() {
-        let h = (b.value.max(0) as f32 / max * height).max(2.0);
-        let mut stack = el().w_full().h(height).items_end().justify_center();
-        if let Some(g) = b.ghost {
-            let gh = (g.max(0) as f32 / max * height).max(2.0);
-            stack =
-                stack.child(el().absolute(0.0, height - gh).w_frac(1.0).h(gh).radius(5.0).border(1.0, c.rule_strong));
-        }
-        stack = stack.child(el().key(format!("bar-{i}")).w_frac(0.62).h(h).radius(5.0).fill(b.color));
-        r = r.child(
+        let h = (b.value.max(0) as f32 / max * height).max(3.0);
+        let stack = el()
+            .w_full()
+            .h(height)
+            .items_end()
+            .justify_center()
+            .child(el().key(format!("bar-{i}")).w_frac(0.56).max_w(44.0).h(h).radius(5.0).fill(b.color));
+        cols = cols.child(
             col()
                 .key(format!("col-{i}"))
                 .grow(1.0)
-                .gap(6.0)
+                .min_w(0.0)
+                .gap(7.0)
                 .items_center()
                 .role("listitem")
                 .label(format!("{}: {}", b.label, fmt(b.value)))
@@ -39,27 +74,26 @@ pub fn columns(key: &str, bars: &[Bar], height: f32, fmt: &dyn Fn(i64) -> String
                 .child(text(b.label.clone()).font(ty::SMALL).color(c.ink_faint).align(Align::Center)),
         );
     }
-    r
+    el().key(key.to_string())
+        .w_full()
+        .h(height + 24.0)
+        .child(chart_backdrop(height, ref_frac, c).absolute(0.0, 0.0))
+        .child(cols)
 }
 
-/// Paired columns per period: income (sage) and spending (copper).
+/// Paired columns per period: income (sage) and spending (copper), with ledger gridlines.
 pub fn paired(key: &str, items: &[(String, i64, i64)], height: f32, fmt: &dyn Fn(i64) -> String, c: &Colors) -> El {
     let max = items.iter().map(|(_, a, b)| (*a).max(*b)).max().unwrap_or(1).max(1) as f32;
-    let mut r = row()
-        .key(key.to_string())
-        .w_full()
-        .h(height + 22.0)
-        .gap(10.0)
-        .role("list")
-        .label("Income and spending by month");
+    let mut r = row().w_full().h(height + 24.0).gap(10.0).role("list").label("Income and spending by month");
     for (i, (label, inc, out)) in items.iter().enumerate() {
-        let hi = (inc.max(&0).to_owned() as f32 / max * height).max(2.0);
-        let ho = (out.max(&0).to_owned() as f32 / max * height).max(2.0);
+        let hi = (inc.max(&0).to_owned() as f32 / max * height).max(3.0);
+        let ho = (out.max(&0).to_owned() as f32 / max * height).max(3.0);
         r = r.child(
             col()
                 .key(format!("pair-{i}"))
                 .grow(1.0)
-                .gap(6.0)
+                .min_w(0.0)
+                .gap(7.0)
                 .items_center()
                 .role("listitem")
                 .label(format!("{label}: income {}, spending {}", fmt(*inc), fmt(*out)))
@@ -67,21 +101,25 @@ pub fn paired(key: &str, items: &[(String, i64, i64)], height: f32, fmt: &dyn Fn
                 .child(
                     row()
                         .h(height)
-                        .gap(3.0)
+                        .gap(4.0)
                         .items_end()
-                        .child(el().key("in").w(12.0).h(hi).radius(4.0).fill(c.sage))
-                        .child(el().key("out").w(12.0).h(ho).radius(4.0).fill(c.copper)),
+                        .child(el().key("in").w(13.0).h(hi).radius(4.0).fill(c.sage))
+                        .child(el().key("out").w(13.0).h(ho).radius(4.0).fill(c.copper)),
                 )
                 .child(text(label.clone()).font(ty::SMALL).color(c.ink_faint)),
         );
     }
-    r
+    el().key(key.to_string())
+        .w_full()
+        .h(height + 24.0)
+        .child(chart_backdrop(height, None, c).absolute(0.0, 0.0))
+        .child(r)
 }
 
 /// Horizontal bars: a ranked list (merchants, categories).
 pub fn ranked(key: &str, rows: &[(String, i64, Color)], fmt: &dyn Fn(i64) -> String, c: &Colors) -> El {
     let max = rows.iter().map(|r| r.1).max().unwrap_or(1).max(1) as f32;
-    let mut list = col().key(key.to_string()).w_full().gap(10.0).role("list");
+    let mut list = col().key(key.to_string()).w_full().gap(11.0).role("list");
     for (i, (name, v, color)) in rows.iter().enumerate() {
         let f = (*v as f32 / max).clamp(0.02, 1.0);
         list = list.child(
@@ -94,37 +132,40 @@ pub fn ranked(key: &str, rows: &[(String, i64, Color)], fmt: &dyn Fn(i64) -> Str
                 .child(
                     row()
                         .w_full()
+                        .gap(12.0)
                         .justify_between()
-                        .child(text(name.clone()).font(ty::BODY).color(c.ink).truncate())
+                        .child(text(name.clone()).font(ty::BODY).color(c.ink).truncate().grow(1.0).min_w(0.0))
                         .child(text(fmt(*v)).font(ty::MONEY).color(c.ink_soft)),
                 )
                 .child(
                     el().w_full()
-                        .h(8.0)
-                        .radius(4.0)
+                        .h(7.0)
+                        .radius(3.5)
                         .fill(c.rule)
-                        .child(el().key("fill").w_frac(f).h_full().radius(4.0).fill(*color)),
+                        .child(el().key("fill").w_frac(f).h_full().radius(3.5).fill(*color)),
                 ),
         );
     }
     list
 }
 
-/// A filled area line (net worth), with the last point marked.
+/// A filled area line (net worth), with gridlines, subtle glow halo on the latest point and optional range labels.
 pub fn area(key: &str, values: &[i64], c: &Colors, height: f32) -> El {
     let vals: Vec<f32> = values.iter().map(|v| *v as f32).collect();
     let line = c.copper;
-    let fill = c.copper.alpha(0.14);
-    let grid = c.rule;
+    let fill = c.copper.alpha(if c.dark { 0.16 } else { 0.12 });
+    let halo = c.copper.alpha(0.24);
+    let center_dot = c.card;
+    let grid = c.rule.alpha(0.8);
     canvas_with(move |[w, h], _scale| {
         if vals.len() < 2 || w <= 0.0 {
             return Shape::new();
         }
         let (lo, hi) = vals.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
-        let pad = ((hi - lo) * 0.12).max(1.0);
+        let pad = ((hi - lo) * 0.14).max(1.0);
         let (lo, hi) = (lo - pad, hi + pad);
-        let x = |i: usize| i as f32 / (vals.len() - 1) as f32 * (w - 8.0) + 4.0;
-        let y = |v: f32| h - 6.0 - (v - lo) / (hi - lo) * (h - 14.0);
+        let x = |i: usize| i as f32 / (vals.len() - 1) as f32 * (w - 14.0) + 7.0;
+        let y = |v: f32| h - 8.0 - (v - lo) / (hi - lo) * (h - 18.0);
         let pts: Vec<[f32; 2]> = vals.iter().enumerate().map(|(i, v)| [x(i), y(*v)]).collect();
         let mut path = Path::new().move_to([pts[0][0], h]);
         for p in &pts {
@@ -137,7 +178,11 @@ pub fn area(key: &str, values: &[i64], c: &Colors, height: f32) -> El {
             s = s.line([0.0, gy], [w, gy], 1.0, LineCap::Butt, grid);
         }
         let last = pts[pts.len() - 1];
-        s.fill_path(&path, fill).stroke(pts, 2.0, line).fill(circle(last, 4.0), line)
+        s.fill_path(&path, fill)
+            .stroke(pts, 2.25, line)
+            .fill(circle(last, 8.5), halo)
+            .fill(circle(last, 4.5), line)
+            .fill(circle(last, 2.0), center_dot)
     })
     .key(key.to_string())
     .w_full()
@@ -145,9 +190,9 @@ pub fn area(key: &str, values: &[i64], c: &Colors, height: f32) -> El {
 }
 
 fn circle(center: [f32; 2], r: f32) -> Vec<[f32; 2]> {
-    (0..20)
+    (0..24)
         .map(|i| {
-            let a = i as f32 / 20.0 * std::f32::consts::TAU;
+            let a = i as f32 / 24.0 * std::f32::consts::TAU;
             [center[0] + a.cos() * r, center[1] + a.sin() * r]
         })
         .collect()
@@ -162,14 +207,14 @@ pub fn donut(key: &str, parts: &[(f32, Color)], center_value: String, center_lab
         let cx = w / 2.0;
         let cy = h / 2.0;
         let r_out = w.min(h) / 2.0 - 2.0;
-        let r_in = r_out * 0.66;
+        let r_in = r_out * 0.67;
         let mut s = Shape::new();
         s = s.fill_path(&ring_path(cx, cy, r_out, r_in, 0.0, 1.0), track);
         let mut start = 0.0f32;
         for (share, col) in &segs {
             let end = start + share;
             if *share > 0.002 {
-                s = s.fill_path(&ring_path(cx, cy, r_out, r_in, start + 0.002, end - 0.002), *col);
+                s = s.fill_path(&ring_path(cx, cy, r_out, r_in, start + 0.0025, end - 0.0025), *col);
             }
             start = end;
         }
@@ -211,8 +256,8 @@ pub fn legend(rows: &[(String, String, Color)], c: &Colors) -> El {
                 .w_full()
                 .gap(10.0)
                 .center_y()
-                .child(el().size(10.0, 10.0).radius(3.0).fill(*color))
-                .child(text(name.clone()).font(ty::BODY).color(c.ink).truncate().grow(1.0))
+                .child(el().size(9.0, 9.0).radius(3.0).fill(*color))
+                .child(text(name.clone()).font(ty::BODY).color(c.ink).truncate().grow(1.0).min_w(0.0))
                 .child(text(value.clone()).font(ty::MONEY).color(c.ink_soft)),
         );
     }

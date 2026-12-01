@@ -13,7 +13,7 @@ VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 BUILD=${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
 OUT=dist/macos
 APP="$OUT/Copperwick.app"
-DMG="dist/Copperwick-$VERSION-macos-universal.dmg"
+DMG="dist/Copperwick-macos-universal.dmg"
 
 if [[ "${1:-}" != "--skip-build" ]]; then
   for t in aarch64-apple-darwin x86_64-apple-darwin; do
@@ -26,7 +26,7 @@ lipo -create -output "$APP/Contents/MacOS/Copperwick" \
   target/aarch64-apple-darwin/dist/copperwick target/x86_64-apple-darwin/dist/copperwick
 sed -e "s/@VERSION@/$VERSION/" -e "s/@BUILD@/$BUILD/" packaging/macos/Info.plist.in > "$APP/Contents/Info.plist"
 cp packaging/icons/Copperwick.icns "$APP/Contents/Resources/Copperwick.icns"
-cp THIRD_PARTY_NOTICES.md EULA.md "$APP/Contents/Resources/" 2>/dev/null || true
+cp THIRD_PARTY_NOTICES.md LICENSE "$APP/Contents/Resources/" 2>/dev/null || true
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 
 if [[ -n "${MACOS_SIGN_IDENTITY:-}" ]]; then

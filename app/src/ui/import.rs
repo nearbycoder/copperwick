@@ -182,6 +182,24 @@ pub fn open_fixture(s: &mut App) {
     }
 }
 
+/// Headless scene: advance the bundled sample CSV straight to Step 3 (Review) with duplicates and a matched transfer.
+pub fn open_fixture_review(s: &mut App) {
+    if let Some(savings) = s.book.accounts.iter().find(|a| a.name == "Rainy Day Savings").map(|a| a.id) {
+        s.exec(Command::AddTxn(cw_core::command::NewTxn {
+            account_id: savings,
+            date: s.today - chrono::Days::new(1),
+            amount: 25_000,
+            payee: "Transfer from Everyday Checking".into(),
+            memo: "ONLINE TRANSFER FROM CHK ••4471".into(),
+            category_id: None,
+        }));
+        let _ = s.worker.drain();
+        s.undo.clear();
+    }
+    open_fixture(s);
+    build_plan(s);
+}
+
 const SAMPLE_CSV: &str = "Account: Everyday Checking ••4471\nStatement period: 11/16/2026 - 11/28/2026\n\nPosting Date,Description,Amount,Type\n11/28/2026,\"WILLOWBROOK HARDWARE 0031\",-42.10,DEBIT\n11/27/2026,\"SQ *CORNER GRIND COFFEE\",-5.75,DEBIT\n11/27/2026,\"ONLINE TRANSFER TO SAV ••9902\",-250.00,DEBIT\n11/26/2026,\"POS DEBIT FERNWOOD MARKET #212 PORTLAND OR\",-64.18,DEBIT\n11/25/2026,\"SQ *SATURDAY FARMERS MARKET\",-146.09,DEBIT\n11/25/2026,\"PEERPAY *J MORALES\",-60.00,DEBIT\n11/22/2026,\"CHECK 1042\",-125.00,DEBIT\n11/22/2026,\"JUNIPER CARD SVCS PAYMENT\",-1301.55,DEBIT\n11/20/2026,\"HARBOR CU AUTO LOAN PMT\",-385.00,DEBIT\n11/20/2026,\"DIRECT DEP HALCYON LABS PAYROLL PPD\",2846.12,CREDIT\n11/18/2026,\"CASCADE WATER & SEWER AUTOPAY\",-39.39,DEBIT\n11/16/2026,\"ONLINE TRANSFER TO SAV ••9902\",-400.00,DEBIT\n";
 
 fn wizard_steps(step: ImportStep, c: &Colors) -> El {
@@ -232,8 +250,7 @@ fn wizard_steps(step: ImportStep, c: &Colors) -> El {
 }
 
 fn drop_zone(s: &App, k: &Kit, c: &Colors) -> El {
-    let readonly = !s.ent.can_edit();
-    let mut body = col()
+    let body = col()
         .key("drop-zone")
         .w_full()
         .py(56.0)
@@ -249,20 +266,16 @@ fn drop_zone(s: &App, k: &Kit, c: &Colors) -> El {
         .child(
             Button::new("Choose a file…")
                 .variant(ButtonVariant::Contrast)
-                .disabled(readonly)
                 .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::pick_import_file(s, tx))
                 .build(k)
                 .key("import-choose"),
-        );
-    if !readonly {
-        body = body.accepts_drag(|_: &App, paths: &[PathBuf]| paths.len() == 1).on_drop_files(
-            |s: &mut App, paths: &[PathBuf], _: &mut Tx| {
-                if let Some(p) = paths.first() {
-                    crate::actions::start_import(s, p.clone());
-                }
-            },
-        );
-    }
+        )
+        .accepts_drag(|_: &App, paths: &[PathBuf]| paths.len() == 1)
+        .on_drop_files(|s: &mut App, paths: &[PathBuf], _: &mut Tx| {
+            if let Some(p) = paths.first() {
+                crate::actions::start_import(s, p.clone());
+            }
+        });
     let mut history = col().key("import-history").w_full().gap(0.0);
     let mut imports = s.book.imports.clone();
     imports.sort_by(|a, b| b.imported_at.cmp(&a.imported_at));
@@ -286,9 +299,7 @@ fn drop_zone(s: &App, k: &Kit, c: &Colors) -> El {
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Small)
                 .on_press(move |s: &mut App| {
-                    if s.can_edit() {
-                        s.dialog = Some(Dialog::Confirm(Confirm::UndoImport(id)));
-                    }
+                    s.dialog = Some(Dialog::Confirm(Confirm::UndoImport(id)));
                 })
                 .build(k)
                 .key(format!("undo-import-{id}")),
@@ -381,7 +392,7 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
         );
     }
     // Column role pickers with a preview of each column.
-    let mut cols = row().key("map-columns").w_full().gap(10.0).scroll_x();
+    let mut cols = el().key("map-columns").w_full().auto_fit_columns(175.0).gap(10.0);
     for (i, h) in layout.headers.iter().enumerate() {
         let key = format!("map-col-{i}");
         let current = role_of(&layout.mapping, i);
@@ -389,7 +400,7 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
             .current(Some(current))
             .open(s.open_popup.as_deref() == Some(key.as_str()))
             .label(format!("Column {}: {h}", i + 1))
-            .width(150.0)
+            .fill()
             .on_toggle({
                 let key = key.clone();
                 move |s: &mut App| {
@@ -420,11 +431,12 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
         cols = cols.child(
             col()
                 .key(format!("map-{i}"))
-                .grow(1.0)
-                .min_w(170.0)
+                .w_full()
+                .min_w(0.0)
                 .gap(6.0)
                 .padding(10.0)
                 .radius(10.0)
+                .border(1.0, c.rule)
                 .fill(c.well)
                 .child(text(h.clone()).font(ty::SMALL_MEDIUM).color(c.ink).truncate())
                 .child(sel)
@@ -532,9 +544,11 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
         .child(cols)
         .child(
             row()
+                .w_full()
                 .gap(16.0)
-                .child(col().w(220.0).child(Field::new().label("Dates").control(date_sel).build(k)))
-                .child(col().w(320.0).child(Field::new().label("Amounts").control(sign_sel).build(k))),
+                .flex_wrap()
+                .child(col().w(210.0).child(Field::new().label("Dates").control(date_sel).build(k)))
+                .child(col().w(300.0).child(Field::new().label("Amounts").control(sign_sel).build(k))),
         )
         .child(preview)
         .child(
@@ -695,9 +709,6 @@ fn account_step(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec
 
 /// Parse the file, make the account if needed, and plan the import.
 fn build_plan(s: &mut App) {
-    if !s.can_edit() {
-        return;
-    }
     let Some(wz) = &s.import else { return };
     let name = crate::paths::file_name(&wz.path);
     let (wz_account, new_name, new_kind) =
@@ -734,7 +745,7 @@ fn build_plan(s: &mut App) {
                 let after: i64 = parsed.txns.iter().filter(|t| t.date <= on).map(|t| t.amount_minor).sum();
                 if let Some(a) = s.book.account(id).cloned() {
                     let earliest = parsed.date_range().map(|r| r.0.pred_opt().unwrap_or(r.0));
-                    s.exec_unchecked(Command::UpdateAccount(Account {
+                    s.exec(Command::UpdateAccount(Account {
                         opening_balance: bal - after,
                         opening_date: earliest,
                         ..a
@@ -765,9 +776,10 @@ fn review(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
         (0usize, 0usize),
         |(done, left), (_, r)| if r.category_id.is_some() { (done + 1, left) } else { (done, left + 1) },
     );
-    let summary = row()
+    let summary = el()
         .key("review-summary")
         .w_full()
+        .auto_fit_columns(195.0)
         .gap(14.0)
         .child(w::tile("rv-new", "To import", n_in.to_string(), w::small(format!("of {} rows", plan.rows.len()), c), c))
         .child(w::tile(
@@ -861,8 +873,8 @@ fn review(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
                         .child(text(r.raw.date.format("%b %-d, %Y").to_string()).font(ty::SMALL).color(c.ink_faint)),
                 )
                 .child(payee.grow(1.0))
-                .child(row().w(170.0).child(text(cat.0).font(ty::SMALL).color(cat.1).truncate()))
-                .child(row().w(110.0).justify_end().child(
+                .child(row().w(125.0).child(text(cat.0).font(ty::SMALL).color(cat.1).truncate()))
+                .child(row().w(96.0).justify_end().child(
                     text(format_minor(r.raw.amount_minor, &cur)).font(ty::MONEY).color(if r.raw.amount_minor > 0 {
                         c.sage
                     } else {
@@ -921,7 +933,7 @@ fn commit(s: &mut App) {
         // Rules and learned categories; bills may change after an import.
         let bills = cw_core::recurring::refresh(&s.book, s.today);
         if !bills.is_empty() {
-            s.exec_unchecked(Command::Raw { label: "Refresh bills".into(), changes: bills });
+            s.exec(Command::Raw { label: "Refresh bills".into(), changes: bills });
         }
         if let Some(w) = &mut s.import {
             w.step = ImportStep::Done;

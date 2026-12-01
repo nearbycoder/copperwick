@@ -58,7 +58,7 @@ fn main() {
         let out = engine.generate(&prompt, &grammar, 320);
         let ms = t.elapsed().as_millis();
         let rules = cw_ask::parse(q, &ctx);
-        match out.as_deref().map_err(|e| e.to_string()).and_then(|json| cw_ask::prompt::plan_from_model_json(json)) {
+        match out.as_deref().map_err(|e| e.to_string()).and_then(cw_ask::prompt::plan_from_model_json) {
             Ok(plan) => {
                 let (plan, notes) = cw_ask::ground(plan, q, &ctx);
                 ok += 1;

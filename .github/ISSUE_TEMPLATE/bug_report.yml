@@ -1,0 +1,66 @@
+name: Bug report
+description: Report a crash, layout issue, bank import error, or unexpected behavior in Copperwick
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please **do not attach real bank statements or unredacted personal financial data**. If you share a sample bank file, replace real names, account numbers, and amounts with fictional values.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Windows x64 (Installer)
+        - Windows x64 (Portable ZIP)
+        - Linux x86_64 (AppImage)
+        - Linux x86_64 (.deb)
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version (and Linux desktop/display server if applicable)
+      placeholder: e.g., macOS 15.3 / Windows 11 24H2 / Ubuntu 24.04 (GNOME, Wayland)
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Copperwick version
+      placeholder: e.g., 1.1.0 (check Settings → About)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Clear steps so we can reproduce the issue.
+      placeholder: |
+        1. Open Copperwick (or start with sample data)
+        2. Go to ...
+        3. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or terminal output
+      description: If you launched Copperwick from a terminal, paste any relevant output (see docs/TROUBLESHOOTING.md). Remove any personal info first.
+      render: shell
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots (optional)
+      description: Drag and drop screenshots here if helpful (please use sample data or redact real numbers).

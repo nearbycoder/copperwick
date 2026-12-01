@@ -58,11 +58,12 @@ icon!(
     "cw-settings",
     r#"<path d="M3 5h10M3 11h10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="6" cy="5" r="1.6" fill="currentColor"/><circle cx="10.5" cy="11" r="1.6" fill="currentColor"/>"#
 );
-icon!(
-    LOCK,
-    "cw-lock",
-    r#"<rect x="3.5" y="7" width="9" height="6.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.5 7V5.3a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.2"/>"#
-);
+#[allow(dead_code)]
+pub static LOCK: Icon = Icon {
+    name: "cw-lock",
+    view: 16.0,
+    body: r#"<rect x="3.5" y="7" width="9" height="6.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.5 7V5.3a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.2"/>"#,
+};
 icon!(
     UNDO,
     "cw-undo",
@@ -77,11 +78,6 @@ icon!(
     CHEVRON_R,
     "cw-chevron-r",
     r#"<path d="M6.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>"#
-);
-icon!(
-    KEY,
-    "cw-key",
-    r#"<circle cx="5.5" cy="10.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M7.3 8.7L13 3M11 5l1.5 1.5M9.5 6.5L11 8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>"#
 );
 icon!(
     MORE,

@@ -1,71 +1,151 @@
 # Architecture
 
-## Overview
+Copperwick is a native Rust desktop application built on [Rune](https://github.com/anomalyco/rune), [SQLCipher](https://github.com/sqlcipher/sqlcipher), and [`llama.cpp`](https://github.com/ggml-org/llama.cpp). Every financial record, bank import, categorizer model, and plain-English query stays on the user's computer.
 
+## Component overview & data flow
+
+```mermaid
+flowchart TB
+  subgraph UI["UI Thread — copperwick (Rune + rune-kit)"]
+    Views["Screens & Dialogs\n(Overview, Transactions, Budget,\nReports, Ask, Accounts, Bills, Import, Settings)"]
+    Book["In-Memory Ledger\ncw_core::Book + Undo/Redo"]
+    Derived["Derived Projections\n(Totals, Budgets, Cash Flow, Net Worth)"]
+    Views -->|"User actions → Command"| Book
+    Book -->|"Instant state update"| Derived
+    Derived -->|"Declarative El tree"| Views
+  end
+
+  subgraph DBW["Database & I/O Worker Thread"]
+    Keystore["Keystore\n(OS Keychain / Key File / Argon2id)"]
+    SQLCipher["cw_core::Db\n(SQLCipher AES-256 WAL)"]
+    Import["cw_import\n(CSV/OFX/QFX/QIF + Dedup + Transfers)"]
+    Backup["Encrypted Backups\n(sqlcipher_export + rotation)"]
+    Keystore --> SQLCipher
+    Import -->|"Parsed rows"| Views
+    SQLCipher --> Backup
+  end
+
+  subgraph AIW["AI & Network Worker Thread"]
+    RuleParser["cw_ask::parse\n(Deterministic rule parser)"]
+    LLM["cw_llm::Engine\n(llama.cpp · Metal / Vulkan / CPU\nGBNF grammar-constrained JSON)"]
+    Compiler["cw_ask::ground + compile\n(Parameterised SELECT over qa_* views)"]
+    RO["cw_ask::run\n(Read-only SQLite + query_only + authorizer)"]
+    Updater["cw_update\n(Ed25519 manifest check — optional)"]
+    RuleParser -->|"confidence < 0.8 & model installed"| LLM
+    RuleParser -->|"confidence >= 0.8"| Compiler
+    LLM -->|"Structured JSON Plan (never SQL)"| Compiler
+    Compiler --> RO
+    RO -.->|"Read-only SQLCipher handle"| SQLCipher
+  end
+
+  Book -->|"Job::Persist(ChangeSet) via mpsc"| SQLCipher
+  Views -->|"Job::Ask(question)"| RuleParser
+  Views -->|"Job::ReadImport(path)"| Import
+  Views -->|"Job::CheckUpdate / Job::DownloadModel"| Updater
+  DBW -->|"Reply + Rune waker → poll()"| Views
+  AIW -->|"Reply + Rune waker → poll()"| Views
 ```
-┌──────────────────────────── app (Rune UI thread) ─────────────────────────────┐
-│ view(&App) → El      handlers mutate App      poll() drains worker replies   │
-│ Book (whole ledger in memory) ── Command ──▶ Applied { changes, undo }        │
-│        │ instant UI update                       │                            │
-│        ▼                                         ▼ Job::Persist(changes)      │
-│ Derived (reports, budget, net worth) recomputed on change                    │
-└───────────────┬───────────────────────────────────────────────┬──────────────┘
-                │ jobs/replies (mpsc + Rune waker)               │
-     ┌──────────▼──────────┐                         ┌───────────▼──────────┐
-     │ db thread           │                         │ ai thread            │
-     │ cw-core::Db         │  read-only connection   │ cw-llm::Engine       │
-     │ (SQLCipher)         │◀──── cw-ask::run ───────│ (llama.cpp)          │
-     │ backups, files      │                         │ downloads, updates   │
-     └─────────────────────┘                         └──────────────────────┘
-```
 
-- **Nothing touches the disk on the UI thread.** The database, files, keychain, model and network all run on two worker threads; replies wake Rune's loop and land in `poll`. Headless runs and tests use an inline worker so captures are deterministic.
-- **The ledger lives in memory.** `cw_core::Book` holds every account, category, payee and transaction. A `Command` applied to the `Book` returns the entity `ChangeSet` to persist and the `ChangeSet` that undoes it, so edits are instant, undoable and persisted in one SQLite transaction on the worker.
-- **Derived data** (month totals, budget, cash flow, net worth) is recomputed once per change, never per frame.
+## Crates and modules
 
-## Crates
+Copperwick is organized as a Cargo workspace with five library crates, one desktop binary crate, and one maintainer CLI tool:
 
-| Crate | Depends on | Notes |
+| Crate / Path | Responsibility | Key dependencies |
 | --- | --- | --- |
-| `cw-license` | ed25519-dalek | Offline license verification, trial clock with clock-rollback protection, signed update manifests. Shared format with `service/` (test vectors in `testdata/vectors.json`). |
-| `cw-import` | — | Pure parsing and matching; no I/O. Fixture corpus under `fixtures/`. |
-| `cw-core` | cw-import, rusqlite (SQLCipher) | Schema + migrations (`PRAGMA user_version`), `Book`, commands, budgets, reports, categorizer, recurring bills, net worth, backups (`sqlcipher_export`), export, sample household. |
-| `cw-ask` | cw-core, rusqlite | Plan language, rule parser, model prompt/grammar, grounding of model output, SQL compiler, executor. |
-| `cw-llm` | llama-cpp-2, ureq, sysinfo | Model catalogue (pinned Hugging Face revisions + SHA-256), resumable verified downloads, inference with grammar-constrained sampling. |
-| `copperwick` (app) | all of the above, rune, rune-kit, rune-notify | Screens, dialogs, worker, keystore, tray, deep links, UI tests. |
+| `app/` (`copperwick`) | Desktop application: Rune UI screens (`src/ui/`), state (`state.rs`), startup & settings (`boot.rs`, `settings.rs`, `paths.rs`), worker dispatch (`worker.rs`, `replies.rs`), OS keystore (`keystore.rs`), tray icon (`tray.rs`), deterministic scenes (`scenes.rs`), and headless UI tests (`tests.rs`). | `rune`, `rune-kit`, `rune-notify`, `cw-*`, `ureq` |
+| `crates/cw-core` | Core domain & encrypted storage: SQLCipher schema and migrations (`PRAGMA user_version`), in-memory `Book`, undoable `Command` / `ChangeSet`, monthly and envelope budgets, spending/trend/cash-flow reports, net worth, recurring-bill detection, goals, on-device categorizer (rules + merchant memory + naive Bayes), encrypted backups (`sqlcipher_export`), CSV/JSON export, and deterministic sample household. | `cw-import`, `rusqlite` (bundled SQLCipher), `argon2`, `chrono` |
+| `crates/cw-import` | Pure, I/O-free bank file detection and parsing: CSV/TSV/semicolon/pipe (UTF-8, UTF-16, Windows-1252, European/US/Swiss number and date formats, multi-line quoted fields, preamble stripping), OFX 1.x SGML, OFX 2.x XML, QFX, and QIF; merchant name cleanup, duplicate scoring, and cross-account transfer matching. Includes an extensive fixture corpus under `crates/cw-import/fixtures/`. | `chrono`, `serde` |
+| `crates/cw-ask` | Plain-English Q&A engine: structured `Plan` AST, deterministic rule parser (`parse.rs`), GBNF grammar and prompt builder for the optional local LLM (`prompt.rs`), grounding validator (`ground.rs`), parameterised SQL compiler (`compile.rs`), and read-only SQLite authorizer & executor (`run.rs`). | `cw-core`, `rusqlite` |
+| `crates/cw-llm` | On-device model management and inference: compiled-in catalogue of pinned Qwen3 GGUF models with Hugging Face commit SHAs and SHA-256 digests, resumable verified HTTP downloads and offline file import, system RAM detection, and `llama.cpp` inference with grammar-constrained greedy sampling. | `llama-cpp-2`, `ureq`, `sha2`, `sysinfo` |
+| `crates/cw-update` | Signed update manifest parsing, semantic version comparison, and offline Ed25519 signature verification (`DEFAULT_UPDATE_PUB` or `CW_UPDATE_PUBKEYS`). | `ed25519-dalek`, `base64`, `serde_json` |
+| `tools/cw-keygen` | Maintainer CLI for Ed25519 update keypair generation, release manifest creation, signing, and verification (`keypair`, `manifest`, `sign-manifest`, `verify-manifest`). | `cw-update`, `ed25519-dalek`, `sha2` |
+
+## Threading model
+
+- **Nothing touches disk, keychain, model weights, or the network on the UI thread.**
+- Interactive runs spawn two background worker threads (`app/src/worker.rs`):
+  1. **Database & file worker:** owns the read-write `cw_core::Db` SQLCipher connection, OS credential-store reads/writes, bank file reading/detection, backups, restores, and CSV/JSON exports.
+  2. **AI & network worker:** owns the loaded `cw_llm::Engine` context, opens a separate **read-only** SQLCipher connection when answering Ask queries, handles optional resumable model downloads, and runs the optional update-manifest check.
+- Worker results flow back over an `mpsc` channel and wake Rune's event loop through `AppHandle::wake()`, where `poll()` drains replies and updates `App`.
+- **In-memory `Book` + instant undo:** every mutation goes through `App::exec(Command)`, which updates the in-memory `cw_core::Book` immediately, records an inverse `ChangeSet` on the undo stack, recomputes `Derived` projections once per mutation (never per frame), and sends `Job::Persist(ChangeSet)` to the DB worker to commit atomically in a single SQLite transaction.
+- **Deterministic headless mode:** tests and `--snap` / `--script` captures use `Worker::inline()`, running jobs synchronously on the caller's thread so renders and assertions are completely deterministic without sleep timers.
 
 ## Storage and encryption
 
-- The ledger is one SQLCipher database (`copperwick.db`, AES-256, WAL mode) in the data folder (`~/Library/Application Support/Copperwick`, `%APPDATA%\Copperwick`, `~/.local/share/copperwick`).
-- Its 256-bit key is random and kept in the OS credential store (Keychain / Credential Manager / Secret Service), or in a private key file when none is available — or, with a passphrase, derived with Argon2id (64 MiB, 3 passes) and never stored. `copperwick.keyinfo` records which, plus the KDF salt and a key check (no secrets).
-- Backups are encrypted copies made with `sqlcipher_export`, rotated (newest 10 + one per month for 6 months).
-- Settings (`settings.json`) and the license/trial (`license.json`) are plain JSON next to the ledger.
+All persistent user data lives in one OS-standard data folder (overridable via `COPPERWICK_HOME`, or `Data/` beside `Copperwick.exe` when `portable.txt` exists):
 
-## Categorizing
+| Platform | Default data folder |
+| --- | --- |
+| macOS | `~/Library/Application Support/Copperwick` |
+| Windows | `%APPDATA%\Copperwick` |
+| Linux | `$XDG_DATA_HOME/copperwick` (default `~/.local/share/copperwick`) |
 
-Order on import: user rules → merchant memory (your earlier choices) → the bank's own category → the naive Bayes model (≥ 0.6 confidence). The model starts from ~300 seed examples and weights your corrections 4×; every correction also updates merchant memory immediately. On the sample household, held-out precision is above 95% at 90%+ coverage (`cw-core` test `sample_data_accuracy_is_high`; synthetic data, so treat as a sanity check, not a benchmark).
+Inside the data folder:
 
-## Plain-English questions
+- `copperwick.db` — Single SQLCipher database (AES-256-CBC with HMAC-SHA512 page authentication, WAL mode).
+- `copperwick.keyinfo` — Non-secret JSON describing the active key mode (`keychain`, `key_file`, or `passphrase`), Argon2id salt/parameters (when passphrase-protected), and a key-verification tag.
+- `copperwick.key` — Present only in `key_file` mode (when no OS keyring is available or `COPPERWICK_KEYSTORE=file` is set); written atomically with owner-only permissions (`0600` on Unix).
+- `settings.json` — Plain JSON UI preferences needed before unlock (appearance, update check toggle, selected model ID, GPU toggle, tray/notification toggles, daily backup toggle).
+- `backups/` — Encrypted database snapshots created via `sqlcipher_export` (automatic daily backups retain the newest 10 plus 1 per month for 6 months).
+- `models/` — Optional downloaded or imported Qwen3 `.gguf` files and `.sha256` verification markers.
 
-1. The rule parser (`cw_ask::parse`) reads dates (months, quarters, seasons, "last 90 days", "since June", comparisons), measures, groupings, and the ledger's own category/merchant/account names, and reports how much of the question it understood.
-2. At ≥ 0.8 confidence its plan is used. Otherwise, if the on-device model is installed, the model writes a plan as JSON under a GBNF grammar that only allows the ledger's real names; `cw_ask::ground` then drops any filter the question doesn't mention and fixes common slips.
-3. `cw_ask::compile` turns the plan into parameterised `SELECT`s over the `qa_transactions` / `qa_accounts` views.
-4. `cw_ask::run` executes them on a connection opened read-only, with `PRAGMA query_only = ON` and an authorizer that denies everything except reading the `qa_*` views and a short list of pure functions. Tests prove `DELETE`, `UPDATE`, `INSERT`, `DROP`, `PRAGMA`, `ATTACH`, direct table reads and extension loading all fail.
-5. The answer keeps the plan, the exact SQL and the matching transactions for "Show work".
+**Key modes (`app/src/keystore.rs`):**
 
-The model never writes SQL and never sees a database connection.
+1. **System keychain (default):** a random 256-bit key is generated on first launch and stored in macOS Keychain, Windows Credential Manager, or Linux Secret Service under service `io.github.nearbycoder.Copperwick.ledger`.
+2. **Private key file (fallback):** if the OS credential store is unavailable or declined, the 256-bit key is written atomically to `copperwick.key`.
+3. **Passphrase (optional, strongest):** a 256-bit key is derived on each unlock with **Argon2id** (`64 MiB` memory, `3` iterations) and never written to disk or keychain. Rekeying (`Settings → Security`) re-encrypts `copperwick.db` in place via `PRAGMA rekey` and deletes any previously stored keychain entry or key file.
 
-## On-device model
+## Categorizing pipeline
 
-Qwen3 GGUF files (Apache-2.0), pinned to a Hugging Face revision and SHA-256: 0.6B Q8 under 8 GB of RAM, 1.7B Q8 otherwise; 4B Q4_K_M is offered on 16 GB+. Downloads resume and are verified before use; an existing file can be imported offline. Inference: Metal on Apple silicon, CPU on Intel Macs, Vulkan through llama.cpp's loadable backends on Windows/Linux (CPU when no Vulkan driver), greedy decoding with grammar-constrained sampling.
+When transactions are imported, Copperwick assigns a category in strict priority order:
 
-## Licensing
+1. **User rules** (`Organize → Rules`): explicit substring/merchant/account/amount rules evaluated first.
+2. **Merchant memory**: exact normalized merchant matches learned from your previous edits and review-queue choices.
+3. **Bank-supplied category**: if the OFX/QFX/QIF/CSV file includes a category column that maps cleanly to an existing category.
+4. **On-device naive Bayes text classifier**: seeded with ~300 general merchant patterns and continuously retrained locally with your corrections weighted `4×` (applied only when confidence ≥ `0.6`).
 
-Keys are `CW1-<base64url(JSON)>.<base64url(Ed25519 signature)>` (`docs/LICENSE_FORMAT.md`), verified offline against public keys compiled in at build time (`CW_LICENSE_PUBKEYS`). The trial is 14 days from first launch; `TrialClock` remembers the latest time seen, so turning the clock back doesn't extend it. After the trial, every editing command is refused at one choke point (`App::exec`) and the paywall explains what still works. `copperwick://activate?key=…` links reach the app through Rune's URL handling (Info.plist scheme on macOS, a per-user registry entry from the installer on Windows, the desktop entry on Linux, with `rune::single_instance` forwarding links to the running app).
+## Plain-English questions (`cw-ask`)
+
+```mermaid
+flowchart LR
+  Q["User Question"] --> P["cw_ask::parse\n(Rule Parser)"]
+  P -->|"confidence >= 0.8"| C["cw_ask::compile\n(Parameterised SELECT)"]
+  P -->|"confidence < 0.8\n& model installed"| M["cw_llm::Engine\n(Qwen3 + GBNF Grammar)"]
+  M --> G["cw_ask::ground\n(Verify filters against\nquestion & real names)"]
+  G --> C
+  C --> E["cw_ask::run\n(Read-only SQLCipher\nPRAGMA query_only = ON\nSQLite Authorizer)"]
+  E --> A["Answer + Chart +\nExact SQL + Matching Txns"]
+```
+
+1. **Rule parser first (`cw_ask::parse`):** handles dates (months, quarters, seasons, relative windows like "last 60 days", "October vs September"), measures (spend, income, net/savings, count, top merchants/categories), and names present in the user's ledger.
+2. **Optional local model (`cw_llm::Engine`):** if confidence is below `0.8` and a Qwen3 GGUF model is installed, `llama.cpp` generates a compact JSON `Plan` under a dynamically constructed GBNF grammar that restricts category, group, merchant, and account strings to names actually present in the user's ledger. `cw_ask::ground` then strips hallucinated filters not grounded in the question.
+3. **Safe compilation & sandboxed execution:** `cw_ask::compile` translates the validated `Plan` into parameterised `SELECT` queries targeting only the read-only `qa_transactions` and `qa_accounts` views. `cw_ask::run` executes them on a connection opened with `SQLITE_OPEN_READ_ONLY`, `PRAGMA query_only = ON`, and a custom SQLite authorizer callback that permits only `SELECT` reads on `qa_*` views and a short allowlist of pure scalar/aggregate functions. Automated tests prove `INSERT`, `UPDATE`, `DELETE`, `DROP`, `PRAGMA`, `ATTACH`, direct base-table reads, and extension loading are all rejected.
+4. **Transparency:** every answer returns the exact SQL statements and matching transaction rows so the user can inspect or copy the SQL via **Show work**.
+
+**The language model never writes SQL and never holds a database handle.**
+
+## On-device model management (`cw-llm`)
+
+Copperwick offers three Apache-2.0 **Qwen3** GGUF models, each pinned in [`crates/cw-llm/src/lib.rs`](crates/cw-llm/src/lib.rs) to an exact Hugging Face commit revision and SHA-256 checksum:
+
+| Model | File | Size | Selection rule |
+| --- | --- | --- | --- |
+| Qwen3 0.6B (`Q8_0`) | `Qwen3-0.6B-Q8_0.gguf` | ~639 MB | Recommended on `< 8 GB` RAM |
+| Qwen3 1.7B (`Q8_0`) | `Qwen3-1.7B-Q8_0.gguf` | ~1.83 GB | Recommended on `>= 8 GB` RAM |
+| Qwen3 4B (`Q4_K_M`) | `Qwen3-4B-Q4_K_M.gguf` | ~2.50 GB | Optional on `>= 16 GB` RAM |
+
+Downloads support HTTP Range resume (`.part` file), verify the full SHA-256 digest before moving the file into place, and write a `.sha256` marker. Users on offline machines can import any of the three GGUF files from disk (`Settings → On-device AI → Choose file…`) with the same SHA-256 verification.
+
+GPU acceleration uses **Metal** on Apple silicon macOS, **CPU** on Intel macOS, and `llama.cpp` loadable **Vulkan** backends on Windows/Linux (falling back automatically to CPU when no Vulkan driver is present or when **Use the graphics card** is toggled off).
+
+## Update mechanism (`cw-update`)
+
+- When **Check for updates** is enabled (Settings → About), Copperwick fetches `https://nearbycoder.github.io/copperwick-site/update-manifest.json` on launch or when the user clicks **Check now**.
+- Only the manifest's **Ed25519 signature** is trusted, verified offline against public keys compiled into the binary (`DEFAULT_UPDATE_PUB`, overridable at build time via `CW_UPDATE_PUBKEYS`).
+- Copperwick never self-downloads or silently executes binaries: if a newer version is signed and available, it displays the version and opens the download page in the user's default browser when clicked.
 
 ## Testing
 
-- Unit and integration tests in every crate (`cargo test --workspace`): license vectors shared with the TypeScript service, import fixtures, budgets, reports vs SQL answers, read-only enforcement, backups and wrong-key refusal, downloads with resume and checksum failure.
-- Headless UI tests (`app/src/tests.rs`) drive the real app through Rune's runtime: onboarding, passphrase lock/unlock, categorizing from the review queue (with undo), editing, budget cells, envelope mode, trial expiry, license activation by dialog and deep link, deactivation, Ask with shown work, error states, keyboard focus, and an accessibility audit that every button has a name.
-- `scripts/smoke.sh` renders every screen to PNG in light and dark with the real renderer (CI runs it on all three OSes).
-- `service/`: 145 tests against stripe-mock and fabricated signed webhooks (see `PAYMENTS.md`).
+- **Unit & integration tests** (`cargo test --workspace`): import fixture corpus across international banks, budget & report math cross-checked against SQL answers, read-only SQL authorizer enforcement, SQLCipher encryption/backup/wrong-key tests, resumable download & SHA-256 verification tests, and Ed25519 update-manifest signature verification tests.
+- **Headless UI tests** (`app/src/tests.rs`): exercise the real `App` inside Rune's headless runtime (onboarding, passphrase lock/unlock, legacy beta upgrade cleanup, review-queue categorizing & undo, transaction editing, monthly & envelope budgets, Ask with read-only SQL, Settings → About, keyboard navigation, and an automated accessibility audit requiring every interactive button to have a label).
+- **Cross-platform headless smoke renders** (`scripts/smoke.sh`): renders every screen in light and dark modes with the real GPU/software renderer and fonts on macOS, Windows, and Linux in CI.

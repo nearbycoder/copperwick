@@ -1,10 +1,9 @@
-//! Settings: license, appearance, the on-device model, security, backups, currencies, export,
-//! updates and privacy.
+//! Settings: about & updates, appearance, the on-device model, security, backups, currencies,
+//! export and privacy.
 
 use chrono::NaiveDate;
 use cw_core::keys::{KeyInfo, KeyMode};
 use cw_core::{Command, format_minor};
-use cw_license::Entitlement;
 use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Field, Kit, SegmentedControl, Switch, TextInput};
 
@@ -36,52 +35,126 @@ fn setting_row(title: &str, detail: &str, control: El, c: &Colors) -> El {
         .child(control)
 }
 
-fn license_section(s: &App, k: &Kit, c: &Colors) -> El {
-    let mut sec = section("set-license", "License", c);
-    match &s.ent {
-        Entitlement::Licensed(l) => {
-            sec = sec
-                .child(row().gap(10.0).center_y().child(w::pill("Licensed", c.sage, c.sage_soft)).child(text(format!("Licensed to {}", l.holder())).font(ty::BODY).color(c.ink)))
-                .child(w::small(format!("License {} · issued {} · includes every Copperwick {}.x update", l.id(), l.payload.iat, l.payload.mv), c))
-                .child(setting_row(
-                    "Move to another computer",
-                    "Remove the license here, then enter the same key on the other computer. Your purchase email has it, or recover it on the website.",
-                    Button::new("Remove from this computer").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(|s: &mut App| s.dialog = Some(Dialog::Confirm(Confirm::Deactivate))).build(k).key("deactivate"),
-                    c,
-                ));
-        }
-        other => {
-            let msg = match other {
-                Entitlement::Trial { days_left, ends } => format!(
-                    "Free trial: {days_left} day{} left (ends {}). Everything works until then.",
-                    if *days_left == 1 { "" } else { "s" },
-                    ends.format("%b %-d, %Y")
+fn about_section(s: &App, k: &Kit, c: &Colors) -> El {
+    let update_status = match &s.update {
+        UpdateState::Idle => format!("Version {} · not checked yet.", env!("CARGO_PKG_VERSION")),
+        UpdateState::Checking => "Checking for updates…".into(),
+        UpdateState::UpToDate => format!("You have the latest version ({}).", env!("CARGO_PKG_VERSION")),
+        UpdateState::Available(m) => format!(
+            "Copperwick {} is available{}.",
+            m.version,
+            if m.notes.is_empty() { String::new() } else { format!(": {}", m.notes) }
+        ),
+        UpdateState::Failed(e) => format!("Couldn't check for updates: {e}"),
+    };
+    let mut sec = section("set-about", "About", c)
+        .child(
+            row()
+                .w_full()
+                .flex_wrap()
+                .justify_between()
+                .center_y()
+                .gap(12.0)
+                .child(
+                    row()
+                        .gap(10.0)
+                        .center_y()
+                        .child(super::coin(c, 26.0))
+                        .child(
+                            col()
+                                .gap(2.0)
+                                .child(
+                                    row()
+                                        .gap(8.0)
+                                        .center_y()
+                                        .child(
+                                            text(format!("Copperwick {}", env!("CARGO_PKG_VERSION")))
+                                                .font(ty::BODY_MEDIUM)
+                                                .color(c.ink),
+                                        )
+                                        .child(w::pill("Free and open source (MIT)", c.sage, c.sage_soft)),
+                                )
+                                .child(w::small("No account, no subscription, no telemetry.", c)),
+                        ),
+                )
+                .child(
+                    row()
+                        .gap(8.0)
+                        .center_y()
+                        .child(
+                            Button::new("View source")
+                                .variant(ButtonVariant::Neutral)
+                                .control_size(ControlSize::Small)
+                                .on_press_tx(|s: &mut App, tx: &mut Tx| {
+                                    crate::actions::open_url(s, tx, crate::boot::SOURCE_URL);
+                                })
+                                .build(k)
+                                .key("set-source"),
+                        )
+                        .child(
+                            Button::new("Report a bug")
+                                .variant(ButtonVariant::Ghost)
+                                .control_size(ControlSize::Small)
+                                .on_press_tx(|s: &mut App, tx: &mut Tx| {
+                                    crate::actions::open_url(s, tx, crate::boot::ISSUES_URL);
+                                })
+                                .build(k)
+                                .key("set-issues"),
+                        ),
                 ),
-                _ => "Your trial has ended. Copperwick is read-only: viewing, reports, Ask and export still work."
-                    .to_string(),
-            };
-            sec = sec.child(w::body(msg, c)).child(
-                row()
-                    .gap(10.0)
-                    .child(
-                        Button::new("Buy Copperwick — $39")
-                            .variant(ButtonVariant::Contrast)
-                            .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::open_buy(s, tx))
-                            .build(k)
-                            .key("set-buy"),
-                    )
-                    .child(
-                        Button::new("Enter license key")
-                            .variant(ButtonVariant::Neutral)
-                            .on_press(|s: &mut App| s.dialog = Some(Dialog::License(Default::default())))
-                            .build(k)
-                            .key("set-enter-key"),
-                    ),
-            );
-            if let Some(e) = &s.license.stored_key_error {
-                sec = sec.child(text(format!("The saved key didn't verify: {e}")).font(ty::SMALL).color(c.rose).wrap());
-            }
-        }
+        )
+        .child(el().w_full().h(1.0).fill(c.rule))
+        .child(setting_row(
+            "Check for updates",
+            "One small request to GitHub when Copperwick opens, for a signed list of the latest version. No data about you or your money is sent. Turn off to make Copperwick fully silent.",
+            Switch::new(s.settings.check_updates)
+                .label("Check for updates")
+                .hide_label()
+                .on_toggle(|s: &mut App| {
+                    s.settings.check_updates = !s.settings.check_updates;
+                    s.save_settings();
+                })
+                .build(k),
+            c,
+        ))
+        .child(
+            row()
+                .w_full()
+                .justify_between()
+                .center_y()
+                .gap(10.0)
+                .child(w::small(update_status, c).wrap().shrink())
+                .child(
+                    row()
+                        .gap(8.0)
+                        .center_y()
+                        .child(
+                            Button::new("Check now")
+                                .variant(ButtonVariant::Ghost)
+                                .control_size(ControlSize::Small)
+                                .on_press(|s: &mut App| {
+                                    s.update = UpdateState::Checking;
+                                    s.worker.send(Job::CheckUpdate { url: crate::boot::update_url() });
+                                })
+                                .build(k)
+                                .key("check-updates"),
+                        ),
+                ),
+        );
+    if let UpdateState::Available(m) = &s.update {
+        let url = if m.download_page.is_empty() {
+            "https://nearbycoder.github.io/copperwick-site/download/".to_string()
+        } else {
+            m.download_page.clone()
+        };
+        sec = sec.child(
+            Button::new("Get the update")
+                .variant(ButtonVariant::Contrast)
+                .control_size(ControlSize::Small)
+                .on_press_tx(move |s: &mut App, tx: &mut Tx| crate::actions::open_url(s, tx, &url))
+                .build(k)
+                .key("get-update"),
+        );
     }
     sec
 }
@@ -208,6 +281,7 @@ fn ai_section(s: &App, k: &Kit, c: &Colors) -> El {
         },
         Switch::new(s.settings.use_gpu)
             .label("Use the graphics card")
+            .hide_label()
             .on_toggle(|s: &mut App| {
                 s.settings.use_gpu = !s.settings.use_gpu;
                 s.save_settings();
@@ -261,9 +335,7 @@ fn security_section(s: &App, k: &Kit, c: &Colors) -> El {
                     .variant(ButtonVariant::Neutral)
                     .control_size(ControlSize::Small)
                     .on_press(|s: &mut App| {
-                        if s.can_edit() {
-                            s.dialog = Some(Dialog::Passphrase(PassForm::default()));
-                        }
+                        s.dialog = Some(Dialog::Passphrase(PassForm::default()));
                     })
                     .build(k)
                     .key("set-passphrase"),
@@ -273,9 +345,7 @@ fn security_section(s: &App, k: &Kit, c: &Colors) -> El {
                     .variant(ButtonVariant::Ghost)
                     .control_size(ControlSize::Small)
                     .on_press(|s: &mut App| {
-                        if s.can_edit() {
-                            s.dialog = Some(Dialog::Passphrase(PassForm { remove: true, ..Default::default() }));
-                        }
+                        s.dialog = Some(Dialog::Passphrase(PassForm { remove: true, ..Default::default() }));
                     })
                     .build(k)
                     .key("remove-passphrase")
@@ -290,7 +360,7 @@ fn backups_section(s: &App, k: &Kit, c: &Colors) -> El {
         .child(setting_row(
             "Back up every day",
             "An encrypted copy of your ledger, kept on this computer. The newest ten and one a month for six months are kept.",
-            Switch::new(s.settings.daily_backup).label("Back up every day").on_toggle(|s: &mut App| {
+            Switch::new(s.settings.daily_backup).label("Back up every day").hide_label().on_toggle(|s: &mut App| {
                 s.settings.daily_backup = !s.settings.daily_backup;
                 s.save_settings();
             }).build(k),
@@ -313,9 +383,7 @@ fn backups_section(s: &App, k: &Kit, c: &Colors) -> El {
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Small)
                 .on_press(move |s: &mut App| {
-                    if s.can_edit() {
-                        s.dialog = Some(Dialog::Confirm(Confirm::Restore(p.clone())));
-                    }
+                    s.dialog = Some(Dialog::Confirm(Confirm::Restore(p.clone())));
                 })
                 .build(k),
             c,
@@ -346,14 +414,12 @@ fn currency_section(s: &App, k: &Kit, c: &Colors) -> El {
                 .variant(ButtonVariant::Neutral)
                 .control_size(ControlSize::Small)
                 .on_press(move |s: &mut App| {
-                    if s.can_edit() {
-                        s.dialog = Some(Dialog::Rate(RateForm {
-                            currency: cur2.clone(),
-                            date: TextEdit::new(today.format("%Y-%m-%d").to_string()),
-                            rate: TextEdit::new(""),
-                            error: None,
-                        }));
-                    }
+                    s.dialog = Some(Dialog::Rate(RateForm {
+                        currency: cur2.clone(),
+                        date: TextEdit::new(today.format("%Y-%m-%d").to_string()),
+                        rate: TextEdit::new(""),
+                        error: None,
+                    }));
                 })
                 .build(k)
                 .key(format!("rate-{cur}")),
@@ -391,9 +457,10 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         .child(setting_row("Appearance", "Follow the system, or always light or dark.", appearance, c))
         .child(setting_row(
             "Notifications",
-            "Bills due tomorrow, finished imports and the end of the trial.",
+            "Bills due tomorrow and finished imports.",
             Switch::new(s.settings.notifications)
                 .label("Notifications")
+                .hide_label()
                 .on_toggle(|s: &mut App| {
                     s.settings.notifications = !s.settings.notifications;
                     s.save_settings();
@@ -401,51 +468,31 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                 .build(k),
             c,
         ));
-    let update_status = match &s.update {
-        UpdateState::Idle => "Not checked yet.".to_string(),
-        UpdateState::Checking => "Checking…".into(),
-        UpdateState::UpToDate => format!("You have the latest version ({}).", env!("CARGO_PKG_VERSION")),
-        UpdateState::Available(m) => format!(
-            "Copperwick {} is available{}.",
-            m.version,
-            if m.notes.is_empty() { String::new() } else { format!(": {}", m.notes) }
-        ),
-        UpdateState::Failed(e) => format!("Couldn't check: {e}"),
-    };
-    let mut updates = section("set-updates", "Updates", c)
-        .child(setting_row(
-            "Check for updates",
-            "One small request to GitHub when Copperwick opens, for a signed list of the latest version. No data about you or your money is sent. Turn off to make Copperwick fully silent.",
-            Switch::new(s.settings.check_updates).label("Check for updates").on_toggle(|s: &mut App| {
-                s.settings.check_updates = !s.settings.check_updates;
-                s.save_settings();
-            }).build(k),
+    let export = section("set-export", "Your data", c)
+        .child(w::body(
+            "Export at any time. CSV opens in any spreadsheet; JSON holds everything, for moving to another app.",
             c,
         ))
-        .child(row().gap(10.0).center_y().child(w::small(update_status, c).wrap().shrink()).child(Button::new("Check now").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(|s: &mut App| {
-            s.update = UpdateState::Checking;
-            s.worker.send(Job::CheckUpdate { url: crate::boot::update_url() });
-        }).build(k).key("check-updates")));
-    if let UpdateState::Available(m) = &s.update {
-        let url = if m.download_page.is_empty() {
-            "https://nearbycoder.github.io/copperwick-site/download/".to_string()
-        } else {
-            m.download_page.clone()
-        };
-        updates = updates.child(
-            Button::new("Get the update")
-                .variant(ButtonVariant::Contrast)
-                .control_size(ControlSize::Small)
-                .on_press_tx(move |_: &mut App, tx: &mut Tx| {
-                    let _ = tx.open_url(&url);
-                })
-                .build(k)
-                .key("get-update"),
-        );
-    }
-    let export = section("set-export", "Your data", c)
-        .child(w::body("Export works any time, even after the trial. CSV opens in any spreadsheet; JSON holds everything, for moving to another app.", c))
-        .child(row().gap(10.0).child(Button::new("Export transactions (CSV)").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::export(s, tx, false)).build(k).key("export-csv")).child(Button::new("Export everything (JSON)").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::export(s, tx, true)).build(k).key("export-json")))
+        .child(
+            row()
+                .gap(10.0)
+                .child(
+                    Button::new("Export transactions (CSV)")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Small)
+                        .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::export(s, tx, false))
+                        .build(k)
+                        .key("export-csv"),
+                )
+                .child(
+                    Button::new("Export everything (JSON)")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Small)
+                        .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::export(s, tx, true))
+                        .build(k)
+                        .key("export-json"),
+                ),
+        )
         .child(w::small(format!("Data folder: {}", s.paths.root.display()), c).wrap());
     let privacy = section("set-privacy", "Privacy", c).child(w::body(
         "Copperwick has no account, no analytics and no telemetry. Your ledger, your questions and your files stay on this computer. The only network requests are the optional update check above and the one-time model download, both to GitHub or Hugging Face, carrying nothing about you.",
@@ -455,14 +502,13 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         .key("settings")
         .w_full()
         .gap(16.0)
-        .child(license_section(s, k, c))
+        .child(about_section(s, k, c))
         .child(general)
         .child(ai_section(s, k, c))
         .child(security_section(s, k, c))
         .child(backups_section(s, k, c))
         .child(currency_section(s, k, c))
         .child(export)
-        .child(updates)
         .child(privacy)
 }
 

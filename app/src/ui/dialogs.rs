@@ -1,7 +1,7 @@
 //! Modal dialogs and the in-window pop-up menu (for Linux, which has no native pop-up menus).
 
 use rune::{El, PopupMenuRequest, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog as KitDialog, Kit, Menu, TextArea};
+use rune_kit::{Button, ButtonVariant, Dialog as KitDialog, Kit, Menu};
 
 use super::widgets as w;
 use crate::state::*;
@@ -95,21 +95,11 @@ pub fn build(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) {
         Dialog::Passphrase(f) => {
             ("dlg-passphrase", "Passphrase".into(), None, super::settings::passphrase_form(s, f, k, c), 440.0)
         }
-        Dialog::License(f) => (
-            "dlg-license",
-            "Enter your license key".into(),
-            Some(
-                "It's in your purchase email. Copperwick checks it on this computer; nothing is sent anywhere.".into(),
-            ),
-            license_form(f, k, c),
-            480.0,
-        ),
-        Dialog::Paywall => ("dlg-paywall", "Your trial has ended".into(), None, paywall(k, c), 460.0),
         Dialog::Confirm(cf) => {
             let (t, b, action) = confirm_text(s, cf);
             ("dlg-confirm", t, Some(b), confirm_buttons(cf.clone(), action, k), 420.0)
         }
-        Dialog::About => ("dlg-about", "About Copperwick".into(), None, about(s, k, c), 440.0),
+        Dialog::About => ("dlg-about", "About Copperwick".into(), None, about(k, c), 440.0),
     };
     let body = col().key("dlg-body").w_full().px(18.0).pb(18.0).child(body);
     let mut dlg = KitDialog::new(key, title).open(true).fit().width(width).child(body).on_close(close);
@@ -120,98 +110,14 @@ pub fn build(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) {
     layer.extend(sub);
 }
 
-fn license_form(f: &LicenseForm, k: &Kit, c: &Colors) -> El {
-    let mut b = col().w_full().gap(12.0).child(
-        TextArea::new(&f.key)
-            .label("License key")
-            .placeholder("CW1-…")
-            .width(None)
-            .invalid(f.error.is_some())
-            .on_edit(|s: &mut App| match &mut s.dialog {
-                Some(Dialog::License(f)) => &mut f.key,
-                _ => &mut s.ask.input,
-            })
-            .build(k)
-            .key("license-input"),
-    );
-    if let Some(e) = error_line(&f.error, c) {
-        b = b.child(e);
-    }
-    b.child(buttons(vec![
-        Button::new("Buy a license")
-            .variant(ButtonVariant::Ghost)
-            .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::open_buy(s, tx))
-            .build(k)
-            .key("license-buy"),
-        Button::new("Activate")
-            .variant(ButtonVariant::Contrast)
-            .on_press(|s: &mut App| {
-                let Some(Dialog::License(f)) = &s.dialog else { return };
-                let key = f.key.text.clone();
-                match s.license.activate(&key) {
-                    Ok(l) => {
-                        s.save_license();
-                        s.dialog = None;
-                        s.toast(format!("Activated for {}. Thank you!", l.holder()), ToastKind::Success);
-                    }
-                    Err(e) => {
-                        if let Some(Dialog::License(f)) = &mut s.dialog {
-                            f.error = Some(e.to_string());
-                        }
-                    }
-                }
-            })
-            .build(k)
-            .key("license-activate"),
-    ]))
-}
-
-fn paywall(k: &Kit, c: &Colors) -> El {
-    let line = |ok: bool, s_: &str| {
-        row()
-            .gap(10.0)
-            .center_y()
-            .child(text(if ok { "✓" } else { "—" }).font(ty::BODY_MEDIUM).color(if ok { c.sage } else { c.ink_faint }))
-            .child(text(s_.to_string()).font(ty::BODY).color(if ok { c.ink } else { c.ink_faint }))
-    };
-    col()
-        .w_full()
-        .gap(14.0)
-        .child(super::onboarding::vault_dial(c, 64.0))
-        .child(w::body("Your ledger is safe and still yours. Copperwick is read-only until you buy a license: one payment, no subscription, every 1.x update included.", c))
-        .child(
-            col()
-                .gap(6.0)
-                .child(line(true, "View everything, run reports and ask questions"))
-                .child(line(true, "Export to CSV and JSON at any time"))
-                .child(line(false, "Import new files, edit, budget and categorize")),
-        )
-        .child(
-            row()
-                .gap(10.0)
-                .center_y()
-                .child(text("$39").font(ty::FIGURE_L).color(c.ink))
-                .child(text("$59").font(ty::BODY).color(c.ink_faint).strike(0, 3, None))
-                .child(w::small("launch price · 14-day refunds", c)),
-        )
-        .child(buttons(vec![
-            Button::new("I have a key")
-                .variant(ButtonVariant::Ghost)
-                .on_press(|s: &mut App| s.dialog = Some(Dialog::License(Default::default())))
-                .build(k)
-                .key("paywall-key"),
-            Button::new("Buy Copperwick")
-                .variant(ButtonVariant::Contrast)
-                .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::open_buy(s, tx))
-                .build(k)
-                .key("paywall-buy"),
-        ]))
-}
-
 fn confirm_text(s: &App, cf: &Confirm) -> (String, String, &'static str) {
     match cf {
         Confirm::DeleteTxns(ids) => (
-            if ids.len() == 1 { "Delete this transaction?".into() } else { format!("Delete {} transactions?", ids.len()) },
+            if ids.len() == 1 {
+                "Delete this transaction?".into()
+            } else {
+                format!("Delete {} transactions?", ids.len())
+            },
             "You can undo this right after.".into(),
             "Delete",
         ),
@@ -224,25 +130,29 @@ fn confirm_text(s: &App, cf: &Confirm) -> (String, String, &'static str) {
             "Its transactions become uncategorized and its budgets are removed.".into(),
             "Delete",
         ),
-        Confirm::DeleteRule(_) => ("Delete this rule?".into(), "Transactions it already categorized keep their category.".into(), "Delete"),
+        Confirm::DeleteRule(_) => {
+            ("Delete this rule?".into(), "Transactions it already categorized keep their category.".into(), "Delete")
+        }
         Confirm::DeleteGoal(_) => ("Delete this goal?".into(), "Your money isn't touched.".into(), "Delete"),
         Confirm::RemoveAccount(id) => {
             let has = s.book.txns.iter().any(|t| t.account_id == *id);
             (
                 "Remove this account?".into(),
-                if has { "It has transactions, so it will be closed and hidden; its history stays in reports.".into() } else { "It has no transactions and will be deleted.".into() },
+                if has {
+                    "It has transactions, so it will be closed and hidden; its history stays in reports.".into()
+                } else {
+                    "It has no transactions and will be deleted.".into()
+                },
                 "Remove",
             )
         }
         Confirm::Restore(p) => (
             "Restore this backup?".into(),
-            format!("Your current ledger is saved as a backup first, then replaced with {}.", crate::paths::file_name(p)),
+            format!(
+                "Your current ledger is saved as a backup first, then replaced with {}.",
+                crate::paths::file_name(p)
+            ),
             "Restore",
-        ),
-        Confirm::Deactivate => (
-            "Remove the license from this computer?".into(),
-            "Copperwick becomes read-only here. Enter the same key on your other computer; you can re-enter it here any time.".into(),
-            "Remove license",
         ),
         Confirm::LeaveSample => (
             "Start your own ledger?".into(),
@@ -292,11 +202,6 @@ fn run_confirm(s: &mut App, cf: Confirm) {
             s.exec(Command::RemoveAccount(id));
         }
         Confirm::Restore(p) => s.worker.send(Job::Restore { backup: p }),
-        Confirm::Deactivate => {
-            s.license.deactivate();
-            s.save_license();
-            s.toast("License removed from this computer.", ToastKind::Info);
-        }
         Confirm::LeaveSample => leave_sample(s),
     }
 }
@@ -322,7 +227,7 @@ fn leave_sample(s: &mut App) {
     for r in &s.book.rules {
         cs.push(cw_core::Change::RuleDeleted(r.id));
     }
-    for ((m, c), _) in &s.book.budgets {
+    for (m, c) in s.book.budgets.keys() {
         cs.push(cw_core::Change::Budget { month: *m, category_id: *c, amount: None });
     }
     for i in &s.book.imports {
@@ -350,23 +255,31 @@ fn leave_sample(s: &mut App) {
     s.undo.clear();
     s.redo.clear();
     s.cats = cw_core::categorize::Categorizer::train(&s.book);
-    s.sync_trial();
     s.after_change();
     s.go(crate::state::Screen::Import);
     s.toast("Your new ledger is ready. Start by importing a file from your bank.", ToastKind::Success);
 }
 
-fn about(s: &App, k: &Kit, c: &Colors) -> El {
-    let lic = match s.ent.license() {
-        Some(l) => format!("Licensed to {}", l.holder()),
-        None => s.ent.badge(),
-    };
+fn about(k: &Kit, c: &Colors) -> El {
     col()
         .w_full()
-        .gap(10.0)
-        .child(row().gap(10.0).center_y().child(super::coin(c, 30.0)).child(text(format!("Copperwick {}", env!("CARGO_PKG_VERSION"))).font(ty::TITLE).color(c.ink)))
-        .child(w::body("A private, local-first budget. Your data stays on this computer.", c))
-        .child(w::small(lic, c))
-        .child(w::small("Built with Rune. On-device model: Qwen3 (Apache-2.0) via llama.cpp (MIT). Full notices: THIRD_PARTY_NOTICES.md in the app folder.", c))
-        .child(buttons(vec![Button::new("Close").variant(ButtonVariant::Neutral).on_press(close).build(k).key("about-close")]))
+        .gap(12.0)
+        .child(
+            row()
+                .gap(10.0)
+                .center_y()
+                .child(super::coin(c, 30.0))
+                .child(text(format!("Copperwick {}", env!("CARGO_PKG_VERSION"))).font(ty::TITLE).color(c.ink))
+                .child(w::pill("MIT", c.sage, c.sage_soft)),
+        )
+        .child(w::body("A private, local-first budget. Free and open source (MIT). Your financial data never leaves this computer.", c))
+        .child(w::small("Built with Rune. On-device model: Qwen3 (Apache-2.0) via llama.cpp (MIT). Full notices: THIRD_PARTY_NOTICES.md.", c))
+        .child(buttons(vec![
+            Button::new("View source on GitHub")
+                .variant(ButtonVariant::Ghost)
+                .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::open_url(s, tx, crate::boot::SOURCE_URL))
+                .build(k)
+                .key("about-source"),
+            Button::new("Close").variant(ButtonVariant::Neutral).on_press(close).build(k).key("about-close"),
+        ]))
 }

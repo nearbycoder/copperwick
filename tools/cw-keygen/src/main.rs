@@ -1,22 +1,17 @@
-//! `cw-keygen` — license and update keys for Copperwick.
+//! `cw-keygen` — update signing keys and signed update manifests for Copperwick.
 //!
 //! ```text
 //! cw-keygen keypair                                  # new Ed25519 keypair (seed + public key, base64url)
-//! cw-keygen mint --seed-file F --email E [--name N] [--id ID] [--date YYYY-MM-DD]
-//! cw-keygen verify <key>                             # against the keys this build trusts
+//! cw-keygen manifest --version V --dir D --base-url U [--notes TEXT]  # unsigned manifest from release files
 //! cw-keygen sign-manifest --seed-file F <manifest.json>   # prints the signed envelope
 //! cw-keygen verify-manifest <update-manifest.json>   # checks a signed manifest as the app does
-//! cw-keygen manifest --version V --dir D --base-url U [--notes TEXT]  # unsigned manifest from release files
 //! ```
 
 use std::process::ExitCode;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use cw_license::{
-    LicensePayload, PRODUCT, UpdateArtifact, UpdateManifest, decode_signing_seed, sign_license, sign_manifest,
-    verify_license,
-};
+use cw_update::{PRODUCT, UpdateArtifact, UpdateManifest, decode_signing_seed, sign_manifest};
 use ed25519_dalek::SigningKey;
 use sha2::{Digest, Sha256};
 
@@ -30,13 +25,6 @@ fn seed_from(args: &[String]) -> Result<SigningKey, String> {
     decode_signing_seed(&text).ok_or_else(|| format!("{path}: not a base64url 32-byte Ed25519 seed"))
 }
 
-fn random_id() -> String {
-    const ALPHABET: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-    let bytes: [u8; 16] = rand::random();
-    let s: String = bytes.iter().map(|b| ALPHABET[(*b as usize) % 32] as char).collect();
-    format!("lic_{s}")
-}
-
 fn run(args: Vec<String>) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("keypair") => {
@@ -45,37 +33,10 @@ fn run(args: Vec<String>) -> Result<(), String> {
             println!("public key:                 {}", URL_SAFE_NO_PAD.encode(key.verifying_key().to_bytes()));
             Ok(())
         }
-        Some("mint") => {
-            let key = seed_from(&args)?;
-            let payload = LicensePayload {
-                v: 1,
-                p: PRODUCT.into(),
-                id: arg(&args, "--id").unwrap_or_else(random_id),
-                e: arg(&args, "--email").ok_or("--email is required")?,
-                n: arg(&args, "--name"),
-                ed: "personal".into(),
-                mv: arg(&args, "--major").and_then(|m| m.parse().ok()).unwrap_or(cw_license::APP_MAJOR),
-                iat: arg(&args, "--date").unwrap_or_else(|| chrono::Utc::now().format("%Y-%m-%d").to_string()),
-            };
-            let lic = sign_license(&payload, &key);
-            println!("{lic}");
-            eprintln!("{}", cw_license::activation_link(&lic));
-            Ok(())
-        }
-        Some("verify") => {
-            let key = args.get(1).ok_or("usage: cw-keygen verify <key>")?;
-            match verify_license(key, cw_license::APP_MAJOR) {
-                Ok(l) => {
-                    println!("valid: {} ({}), id {}, signed by {}", l.holder(), l.payload.ed, l.id(), l.key_id);
-                    Ok(())
-                }
-                Err(e) => Err(e.to_string()),
-            }
-        }
         Some("verify-manifest") => {
             let path = args.get(1).ok_or("usage: cw-keygen verify-manifest <update-manifest.json>")?;
             let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-            match cw_license::verify_manifest(&text) {
+            match cw_update::verify_manifest(&text) {
                 Ok(m) => {
                     println!(
                         "valid: {} {} ({} installers), published {}",
@@ -139,10 +100,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
             println!("{}", serde_json::to_string_pretty(&m).map_err(|e| e.to_string())?);
             Ok(())
         }
-        _ => Err(
-            "usage: cw-keygen keypair | mint | verify | verify-manifest | sign-manifest | manifest (see source header)"
-                .into(),
-        ),
+        _ => Err("usage: cw-keygen keypair | manifest | sign-manifest | verify-manifest (see source header)".into()),
     }
 }
 

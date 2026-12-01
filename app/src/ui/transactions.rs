@@ -22,9 +22,6 @@ fn selected_ids(s: &App) -> Vec<Id> {
 
 /// The category pop-up: the categoriser's suggestions first, then every category by group.
 pub fn category_menu(s: &mut App, ids: Vec<Id>, anchor: String, tx: &mut Tx) {
-    if !s.can_edit() {
-        return;
-    }
     let mut m = PopupMenu::new();
     if let Some(t) = ids.first().and_then(|id| s.book.txn(*id)) {
         let sugg = s.cats.suggestions(s.book.payee_name(t), &t.raw_payee, &t.memo, t.amount, 3);
@@ -87,7 +84,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
         .current(Some(&acct_current))
         .open(s.open_popup.as_deref() == Some("txn-account"))
         .label("Account")
-        .width(180.0)
+        .width(156.0)
         .on_toggle(|s: &mut App| toggle(s, "txn-account"))
         .on_close(|s: &mut App| s.open_popup = None)
         .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
@@ -113,11 +110,14 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
     let search = TextInput::new(&s.txv.search)
         .label("Search transactions")
         .placeholder("Search payee, category, amount…")
-        .width(Some(260.0))
+        .width(None)
         .on_edit(|s: &mut App| &mut s.txv.search)
         .on_change(|s: &mut App, _: &mut Tx| s.refresh_txn_rows())
         .build(k)
-        .key("txn-search");
+        .key("txn-search")
+        .grow(1.0)
+        .min_w(165.0)
+        .max_w(280.0);
     let add = Button::new("Add")
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Small)
@@ -127,7 +127,8 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
     let filters = row()
         .key("txn-filters")
         .w_full()
-        .gap(10.0)
+        .gap(8.0)
+        .flex_wrap()
         .center_y()
         .child(search)
         .child(acct_select)
@@ -182,9 +183,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                     .variant(ButtonVariant::Danger)
                     .control_size(ControlSize::Small)
                     .on_press(move |s: &mut App| {
-                        if s.can_edit() {
-                            s.dialog = Some(Dialog::Confirm(Confirm::DeleteTxns(ids2.clone())));
-                        }
+                        s.dialog = Some(Dialog::Confirm(Confirm::DeleteTxns(ids2.clone())));
                     })
                     .build(k)
                     .key("bulk-delete"),
@@ -207,11 +206,11 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
         |s: &App, i| Cow::Owned(s.txv.rows[i].to_string()),
     )
     .name("Transactions")
-    .column(TableColumn::new("date", "Date").width(104.0).min(88.0).sortable())
-    .column(TableColumn::new("payee", "Payee").flex(2.0).min(160.0).sortable())
-    .column(TableColumn::new("category", "Category").flex(1.3).min(150.0).sortable())
-    .column(TableColumn::new("account", "Account").flex(1.0).min(110.0).sortable())
-    .column(TableColumn::new("amount", "Amount").width(120.0).min(96.0).align(Align::End).sortable())
+    .column(TableColumn::new("date", "Date").width(86.0).min(74.0).sortable())
+    .column(TableColumn::new("payee", "Payee").flex(2.0).min(125.0).sortable())
+    .column(TableColumn::new("category", "Category").flex(1.3).min(118.0).sortable())
+    .column(TableColumn::new("account", "Account").flex(1.0).min(96.0).sortable())
+    .column(TableColumn::new("amount", "Amount").width(104.0).min(90.0).align(Align::End).sortable())
     .cell(move |s: &App, i, column| {
         let Some(t) = s.txv.rows.get(i).and_then(|id| s.book.txn(*id)) else { return Cell::text("") };
         let b = &s.book;
@@ -248,6 +247,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                     .py(3.0)
                     .radius(7.0)
                     .hover_fill(cc.well)
+                    .focus_ring(2.0, 1.0, cc.copper)
                     .role("button")
                     .label(format!("Category: {label}. Change"))
                     .focusable(true)
@@ -337,9 +337,6 @@ fn toggle(s: &mut App, key: &str) {
 }
 
 pub fn new_transaction(s: &mut App) {
-    if !s.can_edit() {
-        return;
-    }
     let account_id =
         s.txv.account.or_else(|| s.book.accounts.iter().find(|a| !a.closed && !a.kind.is_manual()).map(|a| a.id));
     let Some(account_id) = account_id else {
@@ -418,7 +415,7 @@ fn save_editor(s: &mut App) {
     }
 }
 
-fn edit<'a>(s: &'a mut App, which: u8) -> &'a mut TextEdit {
+fn edit(s: &mut App, which: u8) -> &mut TextEdit {
     match &mut s.dialog {
         Some(Dialog::EditTxn(f)) => match which {
             0 => &mut f.date,

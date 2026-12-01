@@ -14,14 +14,14 @@ VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "Copperwick"
 VIAddVersionKey "FileDescription" "Copperwick installer"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "Copyright 2026 Copperwick"
+VIAddVersionKey "LegalCopyright" "Copyright 2026 nearbycoder and contributors (MIT)"
 
 !define MUI_ICON "${STAGE}\Copperwick.ico"
 !define MUI_UNICON "${STAGE}\Copperwick.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Copperwick.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Open Copperwick"
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_LICENSE "${STAGE}\EULA.txt"
+!insertmacro MUI_PAGE_LICENSE "${STAGE}\LICENSE.txt"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -33,11 +33,8 @@ Section "Copperwick" SecMain
   SetOutPath "$INSTDIR"
   File /r "${STAGE}\*.*"
   WriteRegStr HKCU "Software\Copperwick" "InstallDir" "$INSTDIR"
-  ; copperwick:// links (license activation from the browser).
-  WriteRegStr HKCU "Software\Classes\copperwick" "" "URL:Copperwick"
-  WriteRegStr HKCU "Software\Classes\copperwick" "URL Protocol" ""
-  WriteRegStr HKCU "Software\Classes\copperwick\DefaultIcon" "" "$INSTDIR\Copperwick.exe,0"
-  WriteRegStr HKCU "Software\Classes\copperwick\shell\open\command" "" '"$INSTDIR\Copperwick.exe" "%1"'
+  ; Clean up any legacy URL scheme left by 1.0.0 pre-releases.
+  DeleteRegKey HKCU "Software\Classes\copperwick"
   CreateShortcut "$SMPROGRAMS\Copperwick.lnk" "$INSTDIR\Copperwick.exe" "" "$INSTDIR\Copperwick.exe" 0
   WriteUninstaller "$INSTDIR\Uninstall Copperwick.exe"
   !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\Copperwick"

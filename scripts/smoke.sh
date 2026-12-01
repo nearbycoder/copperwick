@@ -16,7 +16,7 @@ if [[ "$(uname -s)" == Linux* ]]; then
   done
 fi
 fail=0
-for scene in welcome unlock overview transactions budget envelope reports reports-trends ask accounts bills organize import settings expired paywall enter-license edit-txn; do
+for scene in welcome unlock failed overview transactions review budget envelope reports reports-trends reports-merchants reports-cashflow ask accounts bills organize import import-review import-empty settings edit-txn; do
   for theme in light dark; do
     f="$OUT/$scene-$theme.png"
     if ! "$BIN" --scene "$scene" --snap "$f" --size 1280x820 --scale 1 --theme "$theme" --settle >/dev/null 2>"$OUT/$scene-$theme.log"; then

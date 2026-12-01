@@ -71,9 +71,6 @@ pub fn goal_progress(s: &App, g: &Goal) -> (i64, String) {
 }
 
 pub fn new_goal(s: &mut App) {
-    if !s.can_edit() {
-        return;
-    }
     let mut name = TextEdit::new("");
     name.focused = true;
     s.dialog = Some(Dialog::Goal(GoalForm {
@@ -288,9 +285,6 @@ pub fn goal_form(s: &App, f: &GoalForm, k: &Kit, c: &Colors, sub: &mut Vec<El>) 
 }
 
 fn edit_goal(s: &mut App, id: Id) {
-    if !s.can_edit() {
-        return;
-    }
     let Some(g) = s.book.goals.iter().find(|g| g.id == id).cloned() else { return };
     let digits = cw_core::money::minor_digits(s.currency());
     s.dialog = Some(Dialog::Goal(GoalForm {
@@ -312,6 +306,8 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
     let mut bills = w::card(c).key("bills-card").child(
         row()
             .w_full()
+            .gap(8.0)
+            .flex_wrap()
             .justify_between()
             .center_y()
             .child(w::label("Bills · next 31 days", c))
@@ -323,27 +319,35 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
     }
     for (d, r) in upcoming.iter().take(14) {
         let days = (*d - s.today).num_days();
-        bills =
-            bills.child(w::ledger_line(
-                row()
-                    .gap(12.0)
-                    .center_y()
-                    .child(
-                        col()
-                            .w(54.0)
-                            .items_center()
-                            .padding(4.0)
-                            .radius(8.0)
-                            .fill(if days <= 3 { c.copper_soft } else { c.well })
-                            .child(text(d.format("%b").to_string().to_uppercase()).font(ty::LABEL).color(c.ink_faint))
-                            .child(text(d.format("%-d").to_string()).font(ty::TITLE).color(c.ink)),
-                    )
-                    .child(col().gap(2.0).child(text(r.name.clone()).font(ty::BODY_MEDIUM).color(c.ink)).child(
-                        w::small(format!("{} · {}", r.cadence.label(), s.book.category_name(r.category_id)), c),
-                    )),
-                text(format_minor(r.amount.abs(), &r.currency)).font(ty::MONEY_STRONG).color(c.ink),
-                c,
-            ));
+        bills = bills.child(w::ledger_line(
+            row()
+                .gap(12.0)
+                .center_y()
+                .min_w(0.0)
+                .child(
+                    col()
+                        .w(50.0)
+                        .items_center()
+                        .padding(4.0)
+                        .radius(8.0)
+                        .fill(if days <= 3 { c.copper_soft } else { c.well })
+                        .child(text(d.format("%b").to_string().to_uppercase()).font(ty::LABEL).color(c.ink_faint))
+                        .child(text(d.format("%-d").to_string()).font(ty::TITLE).color(c.ink)),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(text(r.name.clone()).font(ty::BODY_MEDIUM).color(c.ink).truncate())
+                        .child(
+                            w::small(format!("{} · {}", r.cadence.label(), s.book.category_name(r.category_id)), c)
+                                .truncate(),
+                        ),
+                ),
+            text(format_minor(r.amount.abs(), &r.currency)).font(ty::MONEY_STRONG).color(c.ink),
+            c,
+        ));
     }
     // All series, with controls.
     let mut series = w::card(c).key("series-card").child(w::label("Recurring charges", c));
@@ -363,8 +367,14 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         series = series.child(w::ledger_line(
             col()
                 .gap(2.0)
-                .child(text(r.name.clone()).font(ty::BODY_MEDIUM).color(if active { c.ink } else { c.ink_faint }))
-                .child(w::small(status, c)),
+                .min_w(0.0)
+                .child(
+                    text(r.name.clone())
+                        .font(ty::BODY_MEDIUM)
+                        .color(if active { c.ink } else { c.ink_faint })
+                        .truncate(),
+                )
+                .child(w::small(status, c).truncate()),
             row()
                 .gap(10.0)
                 .center_y()
@@ -376,6 +386,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                 .child(
                     Switch::new(r.remind && active)
                         .label(format!("Remind me about {}", r.name))
+                        .hide_label()
                         .on_toggle(move |s: &mut App| {
                             let mut x = r2.clone();
                             x.remind = !x.remind;
@@ -433,9 +444,10 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                 .child(
                     row()
                         .w_full()
+                        .gap(10.0)
                         .justify_between()
                         .center_y()
-                        .child(text(g.name.clone()).font(ty::BODY_MEDIUM).color(c.ink))
+                        .child(text(g.name.clone()).font(ty::BODY_MEDIUM).color(c.ink).truncate().grow(1.0).min_w(0.0))
                         .child(
                             row()
                                 .gap(10.0)
@@ -455,16 +467,14 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                         ),
                 )
                 .child(goal_bar(frac, c, id))
-                .child(w::small(note, c)),
+                .child(w::small(note, c).wrap()),
         );
     }
     col()
         .key("bills")
         .w_full()
         .gap(16.0)
-        .child(
-            row().w_full().gap(16.0).items_start().child(bills.grow(1.0).min_w(0.0)).child(goals.grow(1.0).min_w(0.0)),
-        )
+        .child(el().w_full().auto_fit_columns(360.0).gap(16.0).items_start().child(bills).child(goals))
         .child(series)
 }
 

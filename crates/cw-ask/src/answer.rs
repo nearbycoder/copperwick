@@ -92,10 +92,18 @@ pub(crate) fn headline(
     let money = |v: i64| format_minor(v, currency);
     let subj = subject(plan);
     let mut details = vec![];
-    let label = |i: usize| values.get(i).map(|v| v.label.clone()).unwrap_or_default();
+    let label = |i: usize| {
+        values
+            .get(i)
+            .map(|v| v.label.clone())
+            .or_else(|| plan.periods.get(i).map(|p| p.label.clone()))
+            .unwrap_or_default()
+    };
     let in_period = |i: usize| {
         let l = label(i);
-        if l.starts_with("Last ")
+        if l.is_empty() {
+            String::new()
+        } else if l.starts_with("Last ")
             || l.starts_with("This ")
             || l.starts_with("Since ")
             || l.contains("so far")

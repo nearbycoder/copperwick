@@ -283,7 +283,7 @@ pub fn trends(book: &Book, month: Month, window: i32) -> Vec<Trend> {
             });
         }
     }
-    out.sort_by(|a, b| b.change.abs().cmp(&a.change.abs()));
+    out.sort_by_key(|a| std::cmp::Reverse(a.change.abs()));
     out
 }
 

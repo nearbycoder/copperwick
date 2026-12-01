@@ -66,9 +66,11 @@ fn delta(now: i64, before: i64, cur: &str, good_when_down: bool, c: &Colors) -> 
         "•"
     };
     row()
-        .gap(6.0)
+        .gap(5.0)
+        .flex_wrap()
+        .center_y()
         .child(text(format!("{arrow} {} ({pct:+}%)", format_minor(diff.abs(), cur))).font(ty::MONEY_SMALL).color(color))
-        .child(w::small("vs last month", c))
+        .child(w::small("vs last mo", c))
 }
 
 pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
@@ -76,7 +78,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
     let d = &s.d;
     let money = |v: i64| format_minor(v, &cur);
 
-    let header = row().w_full().justify_between().center_y().child(month_nav(s, k, c)).child(
+    let header = row().w_full().gap(10.0).flex_wrap().justify_between().center_y().child(month_nav(s, k, c)).child(
         Button::new("Ask a question")
             .variant(ButtonVariant::Ghost)
             .control_size(ControlSize::Small)
@@ -87,9 +89,10 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
 
     let nw = d.networth.last().map(|p| p.net).unwrap_or(0);
     let nw_prev = if d.networth.len() >= 2 { d.networth[d.networth.len() - 2].net } else { 0 };
-    let tiles = row()
+    let tiles = rune::el()
         .key("tiles")
         .w_full()
+        .auto_fit_columns(195.0)
         .gap(14.0)
         .child(w::tile(
             "tile-spent",
@@ -280,8 +283,6 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
     if let Some(r) = review {
         page = page.child(r);
     }
-    page.child(
-        row().w_full().gap(16.0).items_start().child(spending.grow(1.0).min_w(0.0)).child(cash.grow(1.0).min_w(0.0)),
-    )
-    .child(row().w_full().gap(16.0).items_start().child(budget.grow(1.0).min_w(0.0)).child(bills.grow(1.0).min_w(0.0)))
+    page.child(rune::el().w_full().auto_fit_columns(360.0).gap(16.0).items_start().child(spending).child(cash))
+        .child(rune::el().w_full().auto_fit_columns(360.0).gap(16.0).items_start().child(budget).child(bills))
 }

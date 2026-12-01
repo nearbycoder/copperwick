@@ -44,9 +44,6 @@ impl Paths {
     pub fn settings(&self) -> PathBuf {
         self.root.join("settings.json")
     }
-    pub fn license(&self) -> PathBuf {
-        self.root.join("license.json")
-    }
     pub fn backups(&self) -> PathBuf {
         self.root.join("backups")
     }

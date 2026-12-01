@@ -41,7 +41,7 @@ pub fn list(dir: &Path) -> Vec<BackupFile> {
             Some(BackupFile { path: e.path(), taken, reason, bytes })
         })
         .collect();
-    out.sort_by(|a, b| b.taken.cmp(&a.taken));
+    out.sort_by_key(|a| std::cmp::Reverse(a.taken));
     out
 }
 

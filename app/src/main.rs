@@ -1,4 +1,4 @@
-//! Copperwick: a private, local-first budget with on-device AI. Pay once.
+//! Copperwick: a private, local-first budget with on-device AI.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -6,7 +6,6 @@
 mod actions;
 mod boot;
 mod keystore;
-mod license;
 mod paths;
 mod replies;
 mod scenes;
@@ -58,7 +57,8 @@ fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.sidebar.toggle();
         return true;
     }
-    let pairs: [(&str, &dyn Fn(&mut App, &mut Tx)); 12] = [
+    type ShortcutAction = &'static dyn Fn(&mut App, &mut Tx);
+    let pairs: [(&str, ShortcutAction); 12] = [
         ("mod+k", &|s, _| s.go(Screen::Ask)),
         ("mod+i", &|s, tx| actions::pick_import_file(s, tx)),
         ("mod+f", &|s, tx| {
@@ -132,8 +132,8 @@ fn menus() -> Vec<MenuItem<App>> {
         item("Export Everything (JSON)…", "export-json", None).menu("File"),
         item("Back Up Now", "backup", None).menu("File"),
         item("Ask a Question", "ask", Some("cmd+k")).menu("View"),
-        item("Enter License Key…", "enter-license", None).menu("Help"),
-        item("Buy Copperwick…", "buy", None).menu("Help"),
+        item("Check for Updates…", "check-updates", None).menu("Help"),
+        item("View Source on GitHub…", "source", None).menu("Help"),
     ]
 }
 
@@ -149,7 +149,6 @@ pub fn build_app(init: impl FnOnce() -> App + 'static) -> rune::App<App> {
     let mut app = rune::App::new(spec)
         .init(init)
         .chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 25.0)), drag_regions: true })
-        .on_open_url(|s: &mut App, url: &str, _tx: &mut Tx| boot::link(s, url))
         .on_open_files(|s: &mut App, paths: &[std::path::PathBuf], _tx: &mut Tx| boot::open_files(s, paths))
         .on_popup_menu(ui::dialogs::popup_fallback)
         .standard_menus();
@@ -163,8 +162,7 @@ fn main() {
     let headless = headless_args();
     if !headless {
         rune::prewarm_gpu();
-        rune::url_schemes(["copperwick"]);
-        // Windows and Linux: a second launch (a clicked activation link) hands its arguments to
+        // Windows and Linux: a second launch (e.g. opening a bank file) hands its arguments to
         // the running app and exits.
         if !rune::single_instance(APP_ID) {
             return;
@@ -172,6 +170,7 @@ fn main() {
         let _ = rune_notify::register(&rune_notify::Identity::new(APP_ID, "Copperwick"));
     }
     theme::register_fonts();
+    #[allow(clippy::arc_with_non_send_sync)]
     let worker = Arc::new(if headless { worker::Worker::inline() } else { worker::Worker::threaded() });
     let w = worker.clone();
     let mut app = build_app(move || boot::init(w, headless));

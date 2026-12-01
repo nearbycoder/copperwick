@@ -1,6 +1,6 @@
 [package]
 name = "copperwick"
-description = "Copperwick: a private, local-first budget with on-device AI. Pay once."
+description = "Copperwick: a private, local-first budget with on-device AI."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,8 +13,8 @@ default = []
 hot = ["rune/hot"]
 # Headless --snap/--tree/--script in release builds (for site captures). Debug builds always have it.
 tooling = ["rune/tooling", "rune/keys-overlay"]
-# Trust the throwaway test license key in a release build (local end-to-end testing only).
-dev-keys = ["cw-license/dev-keys"]
+# Trust the throwaway test update key in a release build (local testing only).
+dev-keys = ["cw-update/dev-keys"]
 # Windows/Linux: llama.cpp with Vulkan as a loadable backend (CPU fallback).
 vulkan = ["cw-llm/vulkan"]
 
@@ -23,7 +23,7 @@ vulkan = ["cw-llm/vulkan"]
 rune = { workspace = true, features = ["accessibility", "dbus", "embedded-fonts", "metal-backend", "png", "svg", "wayland-csd-title", "native-file-dialog"] }
 rune-kit = { workspace = true }
 rune-notify = { workspace = true }
-cw-license = { workspace = true }
+cw-update = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }

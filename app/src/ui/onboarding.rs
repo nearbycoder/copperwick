@@ -58,14 +58,15 @@ pub fn welcome(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
     let wv = &s.welcome;
     let left = col()
         .key("welcome-story")
-        .w(380.0)
-        .gap(22.0)
+        .w(370.0)
+        .gap(20.0)
         .child(
             row()
                 .gap(10.0)
                 .center_y()
                 .child(super::coin(c, 34.0))
-                .child(text("Copperwick").font(ty::DISPLAY).color(c.ink)),
+                .child(text("Copperwick").font(ty::DISPLAY).color(c.ink))
+                .child(w::pill("MIT · Free", c.sage, c.sage_soft)),
         )
         .child(text("A private ledger that lives on this computer.").font(ty::FIGURE_L).color(c.ink).wrap())
         .child(
@@ -78,12 +79,12 @@ pub fn welcome(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                 ))
                 .child(promise(
                     "Locked like a vault",
-                    "Your ledger is encrypted on disk. Add a passphrase if you like.",
+                    "Your ledger is encrypted on disk with SQLCipher AES-256. Add a passphrase if you like.",
                     c,
                 ))
                 .child(promise(
                     "Answers that show their work",
-                    "Ask in plain English; see the query and every matching transaction.",
+                    "Ask in plain English; see the read-only query and every matching transaction.",
                     c,
                 )),
         );
@@ -198,12 +199,13 @@ pub fn welcome(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
 
     let right = col()
         .key("welcome-actions")
-        .w(400.0)
+        .w(396.0)
         .gap(18.0)
         .padding(24.0)
         .radius(16.0)
         .fill(c.card)
         .border(1.0, c.rule)
+        .shadow(4.0, 20.0, c.shadow)
         .child(sample)
         .child(fresh);
 
@@ -214,7 +216,7 @@ pub fn welcome(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
         .center()
         .fill(c.paper)
         .scroll(rune::ScrollSpec::default())
-        .child(row().key("welcome-row").gap(64.0).padding(40.0).items_center().child(left).child(right))
+        .child(row().key("welcome-row").gap(48.0).padding(32.0).items_center().child(left).child(right))
 }
 
 fn try_unlock(s: &mut App) {
@@ -230,14 +232,15 @@ pub fn unlock(s: &App, k: &Kit, c: &Colors) -> El {
     let u = &s.unlock;
     let mut card = col()
         .key("unlock")
-        .w(380.0)
+        .w(388.0)
         .gap(16.0)
         .padding(28.0)
-        .radius(16.0)
+        .radius(18.0)
         .fill(c.card)
         .border(1.0, c.rule)
+        .shadow(6.0, 24.0, c.shadow)
         .items_center()
-        .child(vault_dial(c, 86.0))
+        .child(vault_dial(c, 92.0))
         .child(text("Your ledger is locked").font(ty::TITLE).color(c.ink))
         .child(w::body("Enter your passphrase to open it. It never leaves this computer.", c).align(Align::Center))
         .child(
@@ -262,21 +265,24 @@ pub fn unlock(s: &App, k: &Kit, c: &Colors) -> El {
                 .live_region(rune::LiveRegion::Assertive),
         );
     }
-    card = card.child(
-        Button::new(if u.busy { "Unlocking…" } else { "Unlock" })
-            .variant(ButtonVariant::Contrast)
-            .disabled(u.busy)
-            .on_press(try_unlock)
-            .build(k)
-            .key("unlock-button")
-            .w_full(),
-    );
+    card = card
+        .child(
+            Button::new(if u.busy { "Unlocking…" } else { "Unlock" })
+                .variant(ButtonVariant::Contrast)
+                .disabled(u.busy)
+                .on_press(try_unlock)
+                .build(k)
+                .key("unlock-button")
+                .w_full(),
+        )
+        .child(w::small("SQLCipher AES-256 · Argon2id · stored only on this computer", c).align(Align::Center));
     col().key("unlock-screen").w_full().h_full().center().fill(c.paper).child(card)
 }
 
 /// The vault door: rim, bolts and dial.
 pub fn vault_dial(c: &Colors, size: f32) -> El {
     let rim = c.copper;
+    let rim_inner = c.copper.mix(c.gold, 0.25);
     let face = c.well;
     let bolt = c.ink_faint;
     let tick = c.ink_soft;
@@ -292,24 +298,27 @@ pub fn vault_dial(c: &Colors, size: f32) -> El {
                 })
                 .collect::<Vec<_>>()
         };
-        let mut shape = rune::Shape::new().fill(circle(r, cx, cy), rim).fill(circle(r * 0.86, cx, cy), face);
+        let mut shape = rune::Shape::new()
+            .fill(circle(r, cx, cy), rim)
+            .fill(circle(r * 0.90, cx, cy), rim_inner)
+            .fill(circle(r * 0.84, cx, cy), face);
         for i in 0..8 {
             let a = i as f32 / 8.0 * std::f32::consts::TAU;
-            shape = shape.fill(circle(r * 0.06, cx + a.cos() * r * 0.73, cy + a.sin() * r * 0.73), bolt);
+            shape = shape.fill(circle(r * 0.055, cx + a.cos() * r * 0.71, cy + a.sin() * r * 0.71), bolt);
         }
-        shape = shape.fill(circle(r * 0.36, cx, cy), rim).fill(circle(r * 0.28, cx, cy), face);
+        shape = shape.fill(circle(r * 0.37, cx, cy), rim).fill(circle(r * 0.29, cx, cy), face);
         for i in 0..12 {
             let a = i as f32 / 12.0 * std::f32::consts::TAU;
             shape = shape.stroke(
                 vec![
-                    [cx + a.cos() * r * 0.29, cy + a.sin() * r * 0.29],
-                    [cx + a.cos() * r * 0.34, cy + a.sin() * r * 0.34],
+                    [cx + a.cos() * r * 0.30, cy + a.sin() * r * 0.30],
+                    [cx + a.cos() * r * 0.35, cy + a.sin() * r * 0.35],
                 ],
                 1.2,
                 tick,
             );
         }
-        shape.stroke(vec![[cx, cy], [cx + r * 0.18, cy - r * 0.18]], 2.0, rim)
+        shape.stroke(vec![[cx, cy], [cx + r * 0.18, cy - r * 0.18]], 2.0, rim).fill(circle(r * 0.06, cx, cy), rim)
     })
     .key("vault")
     .size(size, size)
@@ -317,22 +326,29 @@ pub fn vault_dial(c: &Colors, size: f32) -> El {
 }
 
 pub fn failed(msg: &str, k: &Kit, c: &Colors) -> El {
-    col()
-        .key("failed")
-        .w_full()
-        .h_full()
-        .center()
+    let card = col()
+        .w(440.0)
         .gap(14.0)
-        .padding(40.0)
-        .fill(c.paper)
-        .child(text("Copperwick couldn't open your ledger").font(ty::TITLE).color(c.ink))
-        .child(w::body(msg.to_string(), c).max_w(520.0).align(Align::Center))
-        .child(w::small("Your data hasn't been changed. Backups are in the backups folder next to the ledger.", c))
+        .padding(28.0)
+        .radius(18.0)
+        .fill(c.card)
+        .border(1.0, c.rule)
+        .shadow(6.0, 24.0, c.shadow)
+        .items_center()
+        .child(vault_dial(c, 72.0))
+        .child(text("Copperwick couldn't open your ledger").font(ty::TITLE).color(c.ink).align(Align::Center))
+        .child(w::body(msg.to_string(), c).align(Align::Center))
+        .child(
+            w::small("Your data hasn't been changed. Backups are in the backups folder next to the ledger.", c)
+                .wrap()
+                .align(Align::Center),
+        )
         .child(
             Button::new("Quit")
                 .variant(ButtonVariant::Neutral)
                 .control_size(ControlSize::Small)
                 .on_press_tx(|_: &mut App, tx: &mut Tx| tx.quit())
                 .build(k),
-        )
+        );
+    col().key("failed").w_full().h_full().center().padding(40.0).fill(c.paper).child(card)
 }

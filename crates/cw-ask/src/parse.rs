@@ -953,12 +953,12 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
     for g in &ctx.groups {
         phrases.push((g.to_lowercase(), g.clone(), true));
     }
-    phrases.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    phrases.sort_by_key(|a| std::cmp::Reverse(a.0.len()));
 
     // Merchants: whole names first (longest first), then "at <word>" prefixes.
     let mut merchant_phrases: Vec<(String, String)> =
         ctx.merchants.iter().map(|m| (m.to_lowercase().replace(['.', ','], ""), m.clone())).collect();
-    merchant_phrases.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    merchant_phrases.sort_by_key(|a| std::cmp::Reverse(a.0.len()));
     for (p, name) in &merchant_phrases {
         if p.len() < 3 {
             continue;
@@ -1016,7 +1016,7 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
             }
         }
     }
-    account_phrases.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    account_phrases.sort_by_key(|a| std::cmp::Reverse(a.0.len()));
     for (p, name) in &account_phrases {
         if let Some(span) = find_words(&s, p) {
             if !filters.accounts.contains(name) {

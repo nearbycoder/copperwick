@@ -80,6 +80,10 @@ pub enum Job {
         profile: Profile,
         account: Option<Id>,
     },
+    /// Quietly clean up legacy files from 1.0.0 pre-releases.
+    CleanupLegacy {
+        dir: PathBuf,
+    },
     // The model thread.
     LoadModel {
         path: PathBuf,
@@ -103,8 +107,10 @@ pub enum Job {
     },
 }
 
+pub type OpenedLedger = (Book, Vec<(Profile, Option<Id>)>);
+
 pub enum Reply {
-    Opened(Result<(Book, Vec<(Profile, Option<Id>)>), OpenError>),
+    Opened(Result<OpenedLedger, OpenError>),
     PassphraseChanged(Result<cw_core::KeyMode, String>),
     Saved(Result<(), String>),
     BackedUp(Result<BackupFile, String>),
@@ -118,7 +124,7 @@ pub enum Reply {
     Planned { question: String, result: Result<String, String>, ms: u128 },
     DownloadProgress(cw_llm::Progress),
     Downloaded(Result<&'static cw_llm::ModelSpec, String>),
-    UpdateChecked(Result<cw_license::UpdateManifest, String>),
+    UpdateChecked(Result<cw_update::UpdateManifest, String>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -291,6 +297,7 @@ impl DbThread {
             Job::Open { path, key, init } => {
                 if let Some(dir) = path.parent() {
                     let _ = std::fs::create_dir_all(dir);
+                    let _ = std::fs::remove_file(dir.join("license.json"));
                 }
                 let result = Db::open(&path, &key)
                     .and_then(|mut db| {
@@ -400,9 +407,12 @@ impl DbThread {
                 Reply::Answered(r)
             }
             Job::WriteFile { path, bytes, label } => {
-                let result = cw_core::keys::write_atomic(&path, &bytes, label == "license" || label == "settings")
-                    .map_err(|e| e.to_string());
+                let result = cw_core::keys::write_atomic(&path, &bytes, label == "settings").map_err(|e| e.to_string());
                 Reply::Wrote { label, path, result }
+            }
+            Job::CleanupLegacy { dir } => {
+                let _ = std::fs::remove_file(dir.join("license.json"));
+                return None;
             }
             Job::ReadImport { path } => {
                 let result = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| {
@@ -468,7 +478,7 @@ fn ai_run(
             send(Reply::Downloaded(cw_llm::import_file(&src, &dir).map_err(|e| e.to_string())));
         }
         Job::CheckUpdate { url } => {
-            let r = fetch_text(&url).and_then(|text| cw_license::verify_manifest(&text).map_err(|e| e.to_string()));
+            let r = fetch_text(&url).and_then(|text| cw_update::verify_manifest(&text).map_err(|e| e.to_string()));
             send(Reply::UpdateChecked(r));
         }
         _ => {}

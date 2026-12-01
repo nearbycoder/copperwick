@@ -17,7 +17,7 @@ pub enum Appearance {
 #[serde(default)]
 pub struct Settings {
     pub appearance: Appearance,
-    /// Check the website's signed update manifest for a new version at launch (one request; no data sent).
+    /// Check the signed update manifest for a new version at launch (one request; no data sent).
     pub check_updates: bool,
     /// The on-device model to use (`cw_llm::MODELS` id); None = the recommended one.
     pub model: Option<String>,
@@ -30,11 +30,7 @@ pub struct Settings {
     pub daily_backup: bool,
     /// Where the last import came from, for the file dialog.
     pub last_import_dir: Option<String>,
-    /// The checkout page the Buy button opens.
-    pub buy_url: String,
 }
-
-pub const DEFAULT_BUY_URL: &str = "https://nearbycoder.github.io/copperwick-site/buy/";
 
 impl Default for Settings {
     fn default() -> Self {
@@ -47,7 +43,6 @@ impl Default for Settings {
             tray: true,
             daily_backup: true,
             last_import_dir: None,
-            buy_url: DEFAULT_BUY_URL.into(),
         }
     }
 }

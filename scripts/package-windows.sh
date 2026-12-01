@@ -21,7 +21,7 @@ BACKENDS=$(find "$TARGET_DIR/dist/build" -type d -path '*llama-cpp-sys-2*/out/ba
 if [[ -n "$BACKENDS" ]]; then mkdir -p "$STAGE/llama-backends" && cp "$BACKENDS"/* "$STAGE/llama-backends/"; fi
 cp packaging/icons/Copperwick.ico "$STAGE/Copperwick.ico"
 cp THIRD_PARTY_NOTICES.md "$STAGE/" 2>/dev/null || true
-cp EULA.md "$STAGE/EULA.txt" 2>/dev/null || echo "See https://nearbycoder.github.io/copperwick-site/terms/" > "$STAGE/EULA.txt"
+cp LICENSE "$STAGE/LICENSE.txt"
 
 sign() {
   local f="$1"
@@ -33,12 +33,12 @@ sign() {
 }
 sign "$STAGE/Copperwick.exe"
 
-SETUP="dist/Copperwick-$VERSION-windows-x64-setup.exe"
+SETUP="dist/Copperwick-windows-x64-setup.exe"
 makensis -V2 -DVERSION="$VERSION" -DSTAGE="$(cygpath -w "$PWD/$STAGE")" -DOUTFILE="$(cygpath -w "$PWD/$SETUP")" packaging/windows/copperwick.nsi
 sign "$SETUP"
 
 PORTABLE="dist/windows/Copperwick"
 mkdir -p "$PORTABLE" && cp -r "$STAGE"/* "$PORTABLE/"
 echo "Copperwick keeps its data in the Data folder next to this file while it exists." > "$PORTABLE/portable.txt"
-(cd dist/windows && 7z a -tzip "../Copperwick-$VERSION-windows-x64-portable.zip" Copperwick >/dev/null)
+(cd dist/windows && 7z a -tzip "../Copperwick-windows-x64-portable.zip" Copperwick >/dev/null)
 ls -la dist/

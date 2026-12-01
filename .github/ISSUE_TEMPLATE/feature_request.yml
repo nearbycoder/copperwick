@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest an improvement, new bank format support, or workflow idea
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to accomplish in Copperwick today, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you envision this working while keeping Copperwick local-first and private.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or extra context (optional)
+      description: Any workarounds you currently use, screenshots, or sanitized example files.

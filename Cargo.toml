@@ -3,10 +3,10 @@ resolver = "3"
 members = ["app", "crates/*", "tools/*"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
-license = "LicenseRef-Copperwick-EULA"
-authors = ["Copperwick"]
+license = "MIT"
+authors = ["nearbycoder and contributors"]
 publish = false
 rust-version = "1.99"
 
@@ -19,7 +19,7 @@ rune-notify = { git = "https://github.com/anomalyco/rune", rev = "b36eb8295e3dba
 cw-core = { path = "crates/cw-core" }
 cw-import = { path = "crates/cw-import" }
 cw-ask = { path = "crates/cw-ask" }
-cw-license = { path = "crates/cw-license" }
+cw-update = { path = "crates/cw-update" }
 cw-llm = { path = "crates/cw-llm" }
 
 serde = { version = "1", features = ["derive"] }

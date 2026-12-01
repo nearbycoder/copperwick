@@ -16,7 +16,6 @@ pub mod settings;
 pub mod transactions;
 pub mod widgets;
 
-use cw_license::Entitlement;
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 use rune_kit::shell::{Sidebar, SidebarRow, SidebarToggle, SplitView, Toolbar};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
@@ -88,8 +87,7 @@ fn sidebar(s: &App, k: &Kit, c: &Colors) -> El {
         }
         sb = sb.child(r.build(k).key(format!("nav-{}", sc.key())));
     }
-    let lic = license_row(s, k, c);
-    sb = sb.footer(lic).footer(
+    sb = sb.footer(
         SidebarRow::new("Settings")
             .icon(&icons::SETTINGS)
             .selected(s.screen == Screen::Settings)
@@ -139,29 +137,6 @@ fn widgets_circle(center: [f32; 2], r: f32) -> Vec<[f32; 2]> {
         .collect()
 }
 
-fn license_row(s: &App, k: &Kit, c: &Colors) -> El {
-    let (label, color) = match &s.ent {
-        Entitlement::Licensed(_) => ("Licensed".to_string(), c.sage),
-        Entitlement::Trial { days_left, .. } => {
-            (format!("Trial · {days_left} day{} left", if *days_left == 1 { "" } else { "s" }), c.copper)
-        }
-        Entitlement::Expired { .. } => ("Trial ended · read-only".to_string(), c.rose),
-    };
-    SidebarRow::new(label)
-        .icon(&icons::KEY)
-        .title_style(ty::SMALL_MEDIUM)
-        .trailing(rune::el().size(7.0, 7.0).radius(4.0).fill(color))
-        .on_select(|s: &mut App, _: &mut Tx| {
-            if s.ent.is_licensed() {
-                s.go(Screen::Settings);
-            } else {
-                s.dialog = Some(Dialog::License(Default::default()));
-            }
-        })
-        .build(k)
-        .key("license-row")
-}
-
 fn toolbar_actions(s: &App, k: &Kit) -> El {
     let mut r = row().gap(4.0).center_y();
     if !s.undo.is_empty() {
@@ -202,70 +177,27 @@ fn toolbar_actions(s: &App, k: &Kit) -> El {
     r
 }
 
-fn banners(s: &App, k: &Kit, c: &Colors) -> El {
-    let mut col_ = col().w_full().gap(8.0);
-    match &s.ent {
-        Entitlement::Expired { .. } => {
-            col_ = col_.child(widgets::banner(
-                "banner-readonly",
-                row()
-                    .gap(10.0)
-                    .center_y()
-                    .child(rune::icon(&icons::LOCK, 14.0).color(c.rose))
-                    .child(text("Your trial has ended. Copperwick is read-only: reports, Ask and export still work. Buy once to import and edit again.").font(ty::BODY).color(c.ink).wrap()),
-                Some(
-                    Button::new("Buy Copperwick — $39")
-                        .variant(ButtonVariant::Contrast)
-                        .control_size(ControlSize::Small)
-                        .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::open_buy(s, tx))
-                        .build(k)
-                        .key("banner-buy"),
-                ),
-                c.ink,
-                c.rose_soft,
-            ));
-        }
-        Entitlement::Trial { days_left, .. } if *days_left <= 3 => {
-            col_ = col_.child(widgets::banner(
-                "banner-trial",
-                text(format!(
-                    "{days_left} day{} left in your trial. Buy once and keep everything; no subscription.",
-                    if *days_left == 1 { "" } else { "s" }
-                ))
-                .font(ty::BODY)
-                .color(c.ink)
-                .wrap(),
-                Some(
-                    Button::new("Buy")
-                        .variant(ButtonVariant::Contrast)
-                        .control_size(ControlSize::Small)
-                        .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::open_buy(s, tx))
-                        .build(k)
-                        .key("banner-buy"),
-                ),
-                c.ink,
-                c.copper_soft,
-            ));
-        }
-        _ => {}
+fn banners(s: &App, k: &Kit, c: &Colors) -> Option<El> {
+    if !s.book.is_sample() {
+        return None;
     }
-    if s.book.is_sample() {
-        col_ = col_.child(widgets::banner(
-            "banner-sample",
-            text("You're exploring sample data. Nothing here is real.").font(ty::BODY).color(c.ink).wrap(),
-            Some(
-                Button::new("Start my own ledger")
-                    .variant(ButtonVariant::Neutral)
-                    .control_size(ControlSize::Small)
-                    .on_press(|s: &mut App| s.dialog = Some(Dialog::Confirm(crate::state::Confirm::LeaveSample)))
-                    .build(k)
-                    .key("banner-leave-sample"),
-            ),
-            c.ink,
-            c.well,
-        ));
-    }
-    col_
+    Some(widgets::banner(
+        "banner-sample",
+        row().gap(10.0).center_y().child(widgets::pill("Sample", c.copper, c.copper_soft)).child(
+            text("You're exploring sample data. Nothing here is real.").font(ty::BODY).color(c.ink).wrap().shrink(),
+        ),
+        Some(
+            Button::new("Start my own ledger")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Small)
+                .on_press(|s: &mut App| s.dialog = Some(Dialog::Confirm(crate::state::Confirm::LeaveSample)))
+                .build(k)
+                .key("banner-leave-sample"),
+        ),
+        c.ink,
+        c.well,
+        c.rule,
+    ))
 }
 
 fn shell(s: &App, cx: &mut Cx<App>, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
@@ -281,32 +213,21 @@ fn shell(s: &App, cx: &mut Cx<App>, k: &Kit, c: &Colors, layer: &mut Vec<El>) ->
         Screen::Import => import::view(s, k, c, layer),
         Screen::Settings => settings::view(s, k, c, layer),
     };
-    // Transactions brings its own scrolling table; everything else scrolls as a page.
+    let banner = banners(s, k, c);
+    // Transactions brings its own scrolling table; everything else scrolls as a centered page.
     let page = if s.screen == Screen::Transactions {
-        col()
-            .key("page")
-            .w_full()
-            .h_full()
-            .min_h(0.0)
-            .px(24.0)
-            .pt(8.0)
-            .pb(16.0)
-            .gap(12.0)
-            .child(banners(s, k, c))
-            .child(content.grow(1.0).min_h(0.0))
+        let mut p = col().key("page").w_full().h_full().min_h(0.0).px(24.0).pt(8.0).pb(16.0).gap(12.0);
+        if let Some(b) = banner {
+            p = p.child(b);
+        }
+        p.child(content.grow(1.0).min_h(0.0))
     } else {
-        col().key("page-scroll").w_full().h_full().min_h(0.0).scroll(ScrollSpec::default()).child(
-            col()
-                .key("page")
-                .w_full()
-                .max_w(1180.0)
-                .px(28.0)
-                .pt(8.0)
-                .pb(36.0)
-                .gap(16.0)
-                .child(banners(s, k, c))
-                .child(content),
-        )
+        let mut inner = col().key("page").w_full().max_w(1180.0).px(28.0).pt(8.0).pb(36.0).gap(16.0);
+        if let Some(b) = banner {
+            inner = inner.child(b);
+        }
+        inner = inner.child(content);
+        col().key("page-scroll").w_full().h_full().min_h(0.0).items_center().scroll(ScrollSpec::default()).child(inner)
     };
     let main = col().key("main").w_full().h_full().min_h(0.0).fill(c.paper).child(page);
     SplitView::new(main)

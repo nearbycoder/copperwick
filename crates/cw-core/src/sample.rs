@@ -398,7 +398,7 @@ pub fn changes(opts: SampleOptions) -> ChangeSet {
                 None,
             );
         }
-        if month.month % 2 == 0 {
+        if month.month.is_multiple_of(2) {
             g.txn(
                 CARD,
                 day(rng.range(5, 25) as u32),

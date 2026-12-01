@@ -8,5 +8,5 @@ Icon=copperwick
 Terminal=false
 Categories=Office;Finance;
 Keywords=budget;money;finance;bank;ledger;
-MimeType=x-scheme-handler/copperwick;text/csv;application/x-ofx;application/vnd.intu.qfx;application/x-qw;
+MimeType=text/csv;application/x-ofx;application/vnd.intu.qfx;application/x-qw;
 StartupWMClass=copperwick

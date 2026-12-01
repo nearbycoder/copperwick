@@ -90,10 +90,12 @@ fn model_status(s: &App, k: &Kit, c: &Colors) -> El {
     let spec = crate::boot::chosen_model(&s.paths, &s.settings);
     let line = |dot: rune::Color, msg: String| {
         row()
+            .grow(1.0)
+            .min_w(0.0)
             .gap(8.0)
             .center_y()
             .child(el().size(7.0, 7.0).radius(4.0).fill(dot))
-            .child(text(msg).font(ty::SMALL).color(c.ink_soft).wrap().shrink())
+            .child(text(msg).font(ty::SMALL).color(c.ink_soft).wrap().grow(1.0).min_w(0.0))
     };
     match &s.ai {
         AiStatus::Ready(d) => line(c.sage, format!("On-device model ready: {} ({d}). Your questions never leave this computer.", spec.name)),
@@ -113,7 +115,9 @@ fn model_status(s: &App, k: &Kit, c: &Colors) -> El {
         AiStatus::Missing | AiStatus::Failed(_) => row()
             .w_full()
             .gap(10.0)
+            .flex_wrap()
             .center_y()
+            .justify_between()
             .child(line(
                 c.ink_faint,
                 match &s.ai {
@@ -172,7 +176,7 @@ fn answer_card(s: &App, i: usize, a: &Answer, k: &Kit, c: &Colors) -> El {
                     .w_full()
                     .gap(10.0)
                     .center_y()
-                    .child(row().w(140.0).child(text(v.label.clone()).font(ty::SMALL).color(c.ink_soft).truncate()))
+                    .child(row().w(116.0).child(text(v.label.clone()).font(ty::SMALL).color(c.ink_soft).truncate()))
                     .child(
                         el().grow(1.0).h(10.0).radius(5.0).fill(c.rule).child(
                             el().key(format!("cmp-{j}"))
@@ -182,7 +186,7 @@ fn answer_card(s: &App, i: usize, a: &Answer, k: &Kit, c: &Colors) -> El {
                                 .fill(if j == 0 { c.copper } else { c.rule_strong }),
                         ),
                     )
-                    .child(row().w(110.0).justify_end().child(text(shown).font(ty::MONEY).color(c.ink))),
+                    .child(row().w(96.0).justify_end().child(text(shown).font(ty::MONEY).color(c.ink))),
             );
         }
         card = card.child(bars);
@@ -212,24 +216,55 @@ fn answer_card(s: &App, i: usize, a: &Answer, k: &Kit, c: &Colors) -> El {
     }
     // Show the work.
     if s.ask.show_work {
+        let all_sql = a.sql.join(";\n\n");
         let mut work = col()
             .key("work")
             .w_full()
-            .gap(8.0)
+            .gap(10.0)
             .padding(14.0)
-            .radius(10.0)
+            .radius(11.0)
+            .border(1.0, c.rule)
             .fill(c.well)
-            .child(w::label("How this was answered", c))
-            .child(text(format!("Understood by: {}", a.interpreted_by)).font(ty::SMALL).color(c.ink_soft))
-            .child(text(format!("Plan: {}", a.plan.describe())).font(ty::SMALL).color(c.ink_soft).wrap())
-            .child(w::small("Read-only queries on your local database (they can't change anything):", c));
+            .child(
+                row()
+                    .w_full()
+                    .gap(8.0)
+                    .flex_wrap()
+                    .justify_between()
+                    .center_y()
+                    .child(row().gap(8.0).center_y().child(w::label("How this was answered", c)).child(w::pill(
+                        "Read-only SQL",
+                        c.sage,
+                        c.sage_soft,
+                    )))
+                    .child(
+                        Button::new("Copy SQL")
+                            .variant(ButtonVariant::Ghost)
+                            .control_size(ControlSize::Small)
+                            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                                tx.copy(all_sql.clone());
+                                s.toast("Copied read-only SQL to clipboard.", ToastKind::Info);
+                            })
+                            .build(k)
+                            .key(format!("copy-sql-{i}")),
+                    ),
+            )
+            .child(
+                col()
+                    .w_full()
+                    .gap(3.0)
+                    .child(text(format!("Understood by: {}", a.interpreted_by)).font(ty::SMALL).color(c.ink_soft))
+                    .child(text(format!("Plan: {}", a.plan.describe())).font(ty::SMALL).color(c.ink_soft).wrap()),
+            );
         for sql in &a.sql {
             work = work.child(
-                text(sql.clone())
-                    .font(rune::tok::TextStyle { family: rune::tok::Family::SystemMono, ..ty::SMALL })
-                    .color(c.ink)
-                    .selectable(true)
-                    .wrap(),
+                col().w_full().px(12.0).py(10.0).radius(8.0).border(1.0, c.rule).fill(c.paper).child(
+                    text(sql.clone())
+                        .font(rune::tok::TextStyle { family: rune::tok::Family::SystemMono, ..ty::SMALL })
+                        .color(c.ink)
+                        .selectable(true)
+                        .wrap(),
+                ),
             );
         }
         let n = a.transactions.len();
@@ -240,17 +275,17 @@ fn answer_card(s: &App, i: usize, a: &Answer, k: &Kit, c: &Colors) -> El {
             tl = tl.child(
                 row()
                     .w_full()
-                    .py(4.0)
+                    .py(5.0)
                     .gap(10.0)
                     .border_sides([0.0, 0.0, 1.0, 0.0], c.rule)
                     .child(
                         row()
-                            .w(76.0)
+                            .w(66.0)
                             .child(text(t.date.format("%b %-d").to_string()).font(ty::SMALL).color(c.ink_faint)),
                     )
-                    .child(text(t.merchant.clone()).font(ty::SMALL).color(c.ink).truncate().grow(1.0))
-                    .child(row().w(140.0).child(text(t.category.clone()).font(ty::SMALL).color(c.ink_soft).truncate()))
-                    .child(row().w(96.0).justify_end().child(
+                    .child(text(t.merchant.clone()).font(ty::SMALL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+                    .child(row().w(120.0).child(text(t.category.clone()).font(ty::SMALL).color(c.ink_soft).truncate()))
+                    .child(row().w(88.0).justify_end().child(
                         text(format_minor(t.amount, &t.currency)).font(ty::MONEY_SMALL).color(if t.amount > 0 {
                             c.sage
                         } else {
@@ -264,7 +299,6 @@ fn answer_card(s: &App, i: usize, a: &Answer, k: &Kit, c: &Colors) -> El {
         }
         card = card.child(work.child(tl));
     }
-    let _ = k;
     card
 }
 
@@ -301,6 +335,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                 .radius(14.0)
                 .border(1.0, c.rule_strong)
                 .hover_fill(c.well)
+                .focus_ring(2.0, 1.0, c.copper)
                 .role("button")
                 .focusable(true)
                 .label(format!("Ask: {ex}"))

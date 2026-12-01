@@ -9,11 +9,9 @@ use cw_core::model::*;
 use cw_core::reports::{self, Range};
 use cw_core::{Applied, Book, Command};
 use cw_import::{Detection, Profile};
-use cw_license::Entitlement;
 use rune::TextEdit;
 use rune_kit::{PaneState, TableState};
 
-use crate::license::LicenseState;
 use crate::paths::Paths;
 use crate::settings::Settings;
 use crate::worker::Worker;
@@ -232,12 +230,6 @@ pub struct PassForm {
     pub busy: bool,
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct LicenseForm {
-    pub key: TextEdit,
-    pub error: Option<String>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum Confirm {
     DeleteTxns(Vec<Id>),
@@ -247,10 +239,10 @@ pub enum Confirm {
     DeleteGoal(Id),
     RemoveAccount(Id),
     Restore(std::path::PathBuf),
-    Deactivate,
     LeaveSample,
 }
 
+#[allow(clippy::large_enum_variant)]
 pub enum Dialog {
     EditTxn(EditTxn),
     Account(AccountForm),
@@ -260,9 +252,6 @@ pub enum Dialog {
     Value(ValueForm),
     Rate(RateForm),
     Passphrase(PassForm),
-    License(LicenseForm),
-    /// The trial has ended: what still works and how to unlock.
-    Paywall,
     Confirm(Confirm),
     About,
 }
@@ -371,7 +360,7 @@ pub enum UpdateState {
     Idle,
     Checking,
     UpToDate,
-    Available(cw_license::UpdateManifest),
+    Available(cw_update::UpdateManifest),
     Failed(String),
 }
 
@@ -390,8 +379,6 @@ pub struct App {
     pub profiles: Vec<(Profile, Option<Id>)>,
     pub undo: Vec<Applied>,
     pub redo: Vec<Applied>,
-    pub license: LicenseState,
-    pub ent: Entitlement,
     pub sidebar: PaneState,
     pub month: Month,
     pub toasts: Vec<Toast>,
@@ -477,30 +464,8 @@ impl App {
         }
     }
 
-    pub fn refresh_entitlement(&mut self) {
-        self.ent = self.license.entitlement(self.now);
-    }
-
-    /// Whether editing is allowed; otherwise show the paywall and say no.
-    pub fn can_edit(&mut self) -> bool {
-        if self.ent.can_edit() {
-            true
-        } else {
-            self.dialog = Some(Dialog::Paywall);
-            false
-        }
-    }
-
     /// Apply a command to the ledger: instant in the UI, persisted by the worker, undoable.
     pub fn exec(&mut self, cmd: Command) -> bool {
-        if !self.can_edit() {
-            return false;
-        }
-        self.exec_unchecked(cmd)
-    }
-
-    /// Changes that are allowed in read-only mode too (none edit the ledger's data).
-    pub fn exec_unchecked(&mut self, cmd: Command) -> bool {
         let learn = matches!(cmd, Command::SetCategory { .. } | Command::UpdateTxn(_));
         match self.book.apply(cmd) {
             Ok(applied) => {
@@ -538,9 +503,6 @@ impl App {
     }
 
     pub fn undo(&mut self) {
-        if !self.can_edit() {
-            return;
-        }
         if let Some(a) = self.undo.pop() {
             let redo_changes = self.book.inverse_of(&a.undo);
             self.book.apply_changes(&a.undo);
@@ -552,9 +514,6 @@ impl App {
     }
 
     pub fn redo(&mut self) {
-        if !self.can_edit() {
-            return;
-        }
         if let Some(a) = self.redo.pop() {
             let undo_changes = self.book.inverse_of(&a.undo);
             self.book.apply_changes(&a.undo);
@@ -669,82 +628,43 @@ impl App {
         });
     }
 
-    pub fn save_license(&mut self) {
-        self.worker.send(crate::worker::Job::WriteFile {
-            path: self.paths.license(),
-            bytes: self.license.file.to_json().into_bytes(),
-            label: "license".into(),
-        });
-        self.refresh_entitlement();
-    }
-
-    /// The ledger opened: set everything up.
+    /// The ledger opened: set everything up and quietly remove any legacy 1.0.0 beta state.
     pub fn on_opened(&mut self, book: Book, profiles: Vec<(Profile, Option<Id>)>) {
         self.book = book;
         self.profiles = profiles;
         self.cats = Categorizer::train(&self.book);
         self.phase = Phase::Ready;
         self.month = Month::of(self.today);
+        // Quietly clean up legacy 1.0.0 pre-release clock metadata if present.
+        if self.book.meta.contains_key("trial_clock") {
+            let cs = cw_core::ChangeSet(vec![cw_core::Change::Meta { key: "trial_clock".into(), value: None }]);
+            self.book.apply_changes(&cs);
+            self.worker.send(crate::worker::Job::Persist(cs));
+        }
         // Bills drift; refresh detection at every open.
         let bills = cw_core::recurring::refresh(&self.book, self.today);
         if !bills.is_empty() {
             self.book.apply_changes(&bills);
             self.worker.send(crate::worker::Job::Persist(bills));
         }
-        self.sync_trial();
         self.after_change();
     }
 
-    /// Keep the trial clock in `license.json` and a copy inside the (encrypted) ledger in step,
-    /// so deleting either file doesn't restart the trial. Sample ledgers don't count.
-    pub fn sync_trial(&mut self) {
-        use cw_core::book::META_TRIAL;
-        if self.book.is_sample() {
-            return;
-        }
-        let Some(clock) = self.license.file.trial.as_mut() else { return };
-        let stored: Option<cw_license::TrialClock> =
-            self.book.meta.get(META_TRIAL).and_then(|v| serde_json::from_str(v).ok());
-        let file_changed = stored.as_ref().is_some_and(|st| clock.merge(st));
-        if stored.as_ref() != Some(&*clock) {
-            let cs = cw_core::ChangeSet(vec![cw_core::Change::Meta {
-                key: META_TRIAL.into(),
-                value: Some(serde_json::to_string(&*clock).unwrap_or_default()),
-            }]);
-            self.book.apply_changes(&cs);
-            self.worker.send(crate::worker::Job::Persist(cs));
-        }
-        if file_changed && !self.headless {
-            self.save_license();
-        } else {
-            self.refresh_entitlement();
-        }
-    }
-
-    /// The wall clock moved on (a long-running session): update today, the trial clock and
-    /// everything that depends on the date. Returns whether anything changed.
+    /// The wall clock moved on (a long-running session): update today and everything that depends
+    /// on the date. Returns whether anything changed.
     pub fn tick_clock(&mut self, now: DateTime<Utc>, today: NaiveDate) -> bool {
         let new_day = today != self.today;
         if !new_day && now.timestamp() / 60 == self.now.timestamp() / 60 {
             return false; // polls come often; once a minute is plenty
         }
         self.now = now;
-        let observed = self.license.file.trial.as_mut().is_some_and(|c| c.observe(now));
         if !new_day {
-            let before = self.ent.clone();
-            self.refresh_entitlement();
-            return self.ent != before;
+            return false;
         }
         let follow_month = self.month == Month::of(self.today);
         self.today = today;
         if follow_month {
             self.month = Month::of(today);
-        }
-        if observed {
-            self.save_license();
-            self.sync_trial();
-        } else {
-            self.refresh_entitlement();
         }
         let bills = cw_core::recurring::refresh(&self.book, self.today);
         if !bills.is_empty() {
@@ -753,27 +673,5 @@ impl App {
         }
         self.after_change();
         true
-    }
-
-    /// `copperwick://activate?key=…` (from the browser after buying).
-    pub fn handle_link(&mut self, url: &str) {
-        let Some(key) = cw_license::parse_activation_link(url) else {
-            self.toast("That link isn't a Copperwick activation link.", ToastKind::Warning);
-            return;
-        };
-        match self.license.activate(&key) {
-            Ok(l) => {
-                self.save_license();
-                self.dialog = None;
-                self.toast(
-                    format!("Copperwick is activated. Thank you, {}!", l.name().unwrap_or(l.email())),
-                    ToastKind::Success,
-                );
-            }
-            Err(e) => {
-                self.dialog =
-                    Some(Dialog::License(LicenseForm { key: TextEdit::new(key), error: Some(e.to_string()) }));
-            }
-        }
     }
 }

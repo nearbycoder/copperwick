@@ -11,9 +11,6 @@ use crate::state::*;
 use crate::theme::{Colors, ty};
 
 fn start_edit(s: &mut App, cat: Id) {
-    if !s.can_edit() {
-        return;
-    }
     let cur = s.currency().to_string();
     let v = s.book.budgets.get(&(s.month, cat)).copied().unwrap_or(0);
     let digits = cw_core::money::minor_digits(&cur);
@@ -58,12 +55,13 @@ fn amount_cell(s: &App, r: &BudgetRow, k: &Kit, c: &Colors) -> El {
     let id = r.category_id;
     row()
         .key(format!("bud-amt-{id}"))
-        .w(110.0)
+        .w(104.0)
         .justify_end()
         .px(8.0)
         .py(4.0)
         .radius(6.0)
         .hover_fill(c.well)
+        .focus_ring(2.0, 1.0, c.copper)
         .role("button")
         .focusable(true)
         .label(format!("Budget for {}: {}. Edit", r.name, format_minor(r.budgeted, cur)))
@@ -89,59 +87,72 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         })
         .build(k);
     let month = s.month;
-    let header = row().w_full().justify_between().center_y().child(super::overview::month_nav(s, k, c)).child(
-        row()
-            .gap(8.0)
-            .center_y()
-            .child(mode)
-            .child(
-                Button::new("Copy last month")
-                    .variant(ButtonVariant::Neutral)
-                    .control_size(ControlSize::Small)
-                    .on_press(move |s: &mut App| {
-                        if s.exec(Command::CopyBudgets { from: month.prev(), to: month }) {
-                            s.toast(
-                                format!("Copied {} budgets into {}", month.prev().label(), month.label()),
-                                ToastKind::Success,
-                            );
-                        }
-                    })
-                    .build(k)
-                    .key("bud-copy"),
-            )
-            .child(
-                Button::new("Fill from history")
-                    .variant(ButtonVariant::Neutral)
-                    .control_size(ControlSize::Small)
-                    .help("Set each category to its average over the last three months")
-                    .on_press(move |s: &mut App| {
-                        let sugg = cw_core::budget::suggest(&s.book, month);
-                        let mut cs = cw_core::ChangeSet::default();
-                        for (cat, amt) in sugg {
-                            cs.push(cw_core::Change::Budget { month, category_id: cat, amount: Some(amt) });
-                        }
-                        let n = cs.len();
-                        if s.exec(Command::Raw { label: "Fill budget from history".into(), changes: cs }) {
-                            s.toast(format!("Filled {n} categories from your last three months"), ToastKind::Success);
-                        }
-                    })
-                    .build(k)
-                    .key("bud-fill"),
-            ),
-    );
+    let header = row()
+        .w_full()
+        .gap(10.0)
+        .flex_wrap()
+        .justify_between()
+        .center_y()
+        .child(super::overview::month_nav(s, k, c))
+        .child(
+            row()
+                .gap(8.0)
+                .flex_wrap()
+                .center_y()
+                .child(mode)
+                .child(
+                    Button::new("Copy last month")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Small)
+                        .on_press(move |s: &mut App| {
+                            if s.exec(Command::CopyBudgets { from: month.prev(), to: month }) {
+                                s.toast(
+                                    format!("Copied {} budgets into {}", month.prev().label(), month.label()),
+                                    ToastKind::Success,
+                                );
+                            }
+                        })
+                        .build(k)
+                        .key("bud-copy"),
+                )
+                .child(
+                    Button::new("Fill from history")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Small)
+                        .help("Set each category to its average over the last three months")
+                        .on_press(move |s: &mut App| {
+                            let sugg = cw_core::budget::suggest(&s.book, month);
+                            let mut cs = cw_core::ChangeSet::default();
+                            for (cat, amt) in sugg {
+                                cs.push(cw_core::Change::Budget { month, category_id: cat, amount: Some(amt) });
+                            }
+                            let n = cs.len();
+                            if s.exec(Command::Raw { label: "Fill budget from history".into(), changes: cs }) {
+                                s.toast(
+                                    format!("Filled {n} categories from your last three months"),
+                                    ToastKind::Success,
+                                );
+                            }
+                        })
+                        .build(k)
+                        .key("bud-fill"),
+                ),
+        );
 
     // Summary strip.
-    let mut summary = row().key("bud-summary").w_full().gap(14.0);
+    let mut summary = el().key("bud-summary").w_full().auto_fit_columns(185.0).gap(14.0);
     if envelope {
         let lta = bm.left_to_assign;
         summary = summary
             .child(
                 col()
                     .key("left-to-assign")
-                    .grow(1.0)
+                    .w_full()
+                    .min_w(0.0)
                     .padding(16.0)
                     .gap(4.0)
-                    .radius(12.0)
+                    .radius(13.0)
+                    .border(1.0, if lta < 0 { c.rose.alpha(0.35) } else { c.sage.alpha(0.35) })
                     .fill(if lta < 0 { c.rose_soft } else { c.sage_soft })
                     .child(w::label("Left to assign", c))
                     .child(text(format_minor(lta, &cur)).font(ty::FIGURE_L).color(if lta < 0 {
@@ -149,16 +160,19 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                     } else {
                         c.sage
                     }))
-                    .child(w::small(
-                        if lta > 0 {
-                            "Give every dollar a job: assign it to a category below.".to_string()
-                        } else if lta < 0 {
-                            "You've assigned more than you have. Lower a category or two.".to_string()
-                        } else {
-                            "Every dollar has a job.".to_string()
-                        },
-                        c,
-                    )),
+                    .child(
+                        w::small(
+                            if lta > 0 {
+                                "Give every dollar a job: assign it to a category below.".to_string()
+                            } else if lta < 0 {
+                                "You've assigned more than you have. Lower a category or two.".to_string()
+                            } else {
+                                "Every dollar has a job.".to_string()
+                            },
+                            c,
+                        )
+                        .wrap(),
+                    ),
             )
             .child(w::tile(
                 "bud-income",
@@ -208,16 +222,24 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
 
     // Groups.
     let head = |t: &str| text(t.to_string()).font(ty::LABEL).color(c.ink_faint);
-    let mut table =
-        col().key("bud-table").w_full().fill(c.card).radius(12.0).border(1.0, c.rule).px(18.0).py(10.0).child(
+    let mut table = col()
+        .key("bud-table")
+        .w_full()
+        .fill(c.card)
+        .radius(13.0)
+        .border(1.0, c.rule)
+        .shadow(1.5, 6.0, c.shadow)
+        .px(18.0)
+        .py(10.0)
+        .child(
             row()
                 .w_full()
                 .py(8.0)
                 .gap(12.0)
                 .child(head("CATEGORY").grow(1.0))
-                .child(row().w(110.0).justify_end().child(head(if envelope { "ASSIGNED" } else { "BUDGETED" })))
-                .child(row().w(110.0).justify_end().child(head("SPENT")))
-                .child(row().w(120.0).justify_end().child(head(if envelope { "AVAILABLE" } else { "LEFT" }))),
+                .child(row().w(104.0).px(8.0).justify_end().child(head(if envelope { "ASSIGNED" } else { "BUDGETED" })))
+                .child(row().w(100.0).justify_end().child(head("SPENT")))
+                .child(row().w(108.0).justify_end().child(head(if envelope { "AVAILABLE" } else { "LEFT" }))),
         );
     for g in &bm.groups {
         table = table.child(
@@ -231,19 +253,20 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                 .child(text(g.name.clone()).font(ty::HEADING).color(c.ink).grow(1.0))
                 .child(
                     row()
-                        .w(110.0)
+                        .w(104.0)
+                        .px(8.0)
                         .justify_end()
                         .child(text(format_minor(g.budgeted, &cur)).font(ty::MONEY_SMALL).color(c.ink_soft)),
                 )
                 .child(
                     row()
-                        .w(110.0)
+                        .w(100.0)
                         .justify_end()
                         .child(text(format_minor(g.spent, &cur)).font(ty::MONEY_SMALL).color(c.ink_soft)),
                 )
                 .child(
                     row()
-                        .w(120.0)
+                        .w(108.0)
                         .justify_end()
                         .child(text(format_minor(g.remaining, &cur)).font(ty::MONEY_SMALL).color(c.ink_soft)),
                 ),
@@ -272,12 +295,12 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                             .child(amount_cell(s, r, k, c))
                             .child(
                                 row()
-                                    .w(110.0)
+                                    .w(100.0)
                                     .justify_end()
                                     .child(text(format_minor(r.spent, &cur)).font(ty::MONEY).color(c.ink_soft)),
                             )
                             .child(
-                                row().w(120.0).justify_end().child(
+                                row().w(108.0).justify_end().child(
                                     text(format_minor(r.remaining, &cur))
                                         .font(ty::MONEY_STRONG)
                                         .color(remaining_color)

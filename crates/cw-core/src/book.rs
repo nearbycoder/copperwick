@@ -83,8 +83,6 @@ pub const META_BASE_CURRENCY: &str = "base_currency";
 pub const META_BUDGET_MODE: &str = "budget_mode";
 pub const META_SAMPLE: &str = "sample_data";
 pub const META_CREATED: &str = "created_at";
-/// A copy of the trial clock (JSON), so deleting `license.json` doesn't restart the trial.
-pub const META_TRIAL: &str = "trial_clock";
 
 impl Book {
     pub fn base_currency(&self) -> &str {

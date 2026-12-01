@@ -21,8 +21,6 @@ pub fn load_sample(s: &mut App) {
     s.worker.send(crate::worker::Job::Open { path: s.paths.db(), key: key.clone(), init: Some(merge(cs, extra)) });
     s.key = Some(key);
     let _ = s.worker.drain();
-    s.license = crate::license::LicenseState::from_file(crate::license::LicenseFile::default(), s.now);
-    s.refresh_entitlement();
     s.on_opened(book, vec![]);
     let demo = std::env::var("COPPERWICK_DEMO").ok();
     if demo.is_some() {
@@ -33,7 +31,7 @@ pub fn load_sample(s: &mut App) {
         // The demo video's import: a savings deposit whose checking side arrives with the
         // imported statement, so the import shows a transfer match.
         if let Some(savings) = s.book.accounts.iter().find(|a| a.name == "Rainy Day Savings").map(|a| a.id) {
-            s.exec_unchecked(cw_core::Command::AddTxn(cw_core::command::NewTxn {
+            s.exec(cw_core::Command::AddTxn(cw_core::command::NewTxn {
                 account_id: savings,
                 date: s.today - chrono::Days::new(1),
                 amount: 25_000,
@@ -58,9 +56,12 @@ fn screen(s: &mut App, sc: Screen) {
     let _ = s.worker.drain();
 }
 
-pub const SCENES: &[(&str, fn(&mut App))] = &[
+pub type SceneEntry = (&'static str, fn(&mut App));
+
+pub const SCENES: &[SceneEntry] = &[
     ("welcome", |s| s.phase = Phase::Welcome),
     ("unlock", |s| s.phase = Phase::Locked),
+    ("failed", |s| s.phase = Phase::Failed("The ledger's key doesn't open it.".into())),
     ("sample", load_sample),
     ("overview", |s| screen(s, Screen::Overview)),
     ("transactions", |s| screen(s, Screen::Transactions)),
@@ -72,7 +73,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("budget", |s| screen(s, Screen::Budget)),
     ("envelope", |s| {
         screen(s, Screen::Budget);
-        s.exec_unchecked(cw_core::Command::SetBudgetMode(cw_core::BudgetMode::Envelope));
+        s.exec(cw_core::Command::SetBudgetMode(cw_core::BudgetMode::Envelope));
     }),
     ("reports", |s| screen(s, Screen::Reports)),
     ("reports-trends", |s| {
@@ -100,35 +101,11 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         load_sample(s);
         crate::ui::import::open_fixture(s);
     }),
-    ("trial-ending", |s| {
+    ("import-review", |s| {
         load_sample(s);
-        s.now += chrono::Duration::days(12);
-        s.refresh_entitlement();
+        crate::ui::import::open_fixture_review(s);
     }),
-    ("expired", |s| {
-        load_sample(s);
-        s.now += chrono::Duration::days(30);
-        s.refresh_entitlement();
-    }),
-    ("paywall", |s| {
-        load_sample(s);
-        s.now += chrono::Duration::days(30);
-        s.refresh_entitlement();
-        s.dialog = Some(Dialog::Paywall);
-    }),
-    ("enter-license", |s| {
-        load_sample(s);
-        s.dialog = Some(Dialog::License(Default::default()));
-    }),
-    ("licensed", |s| {
-        load_sample(s);
-        let raw = include_str!("../../crates/cw-license/testdata/vectors.json");
-        let v: serde_json::Value = serde_json::from_str(raw).expect("vectors");
-        let key = v["licenses"][0]["key"].as_str().expect("key").to_string();
-        let _ = s.license.activate(&key);
-        s.refresh_entitlement();
-        s.go(Screen::Settings);
-    }),
+    ("import-empty", |s| screen(s, Screen::Import)),
     ("edit-txn", |s| {
         screen(s, Screen::Transactions);
         if let Some(id) = s.txv.rows.first().copied() {

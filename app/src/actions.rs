@@ -4,21 +4,17 @@ use std::path::PathBuf;
 
 use rune::{FileDialogOptions, PopupItem, PopupMenu, Tx};
 
-use crate::state::{App, Dialog, Screen, ToastKind};
+use crate::state::{App, Dialog, Screen, ToastKind, UpdateState};
 use crate::worker::Job;
 
-pub fn open_buy(s: &mut App, tx: &mut Tx) {
-    let url = s.settings.buy_url.clone();
-    if tx.open_url(&url).is_err() {
-        tx.copy(url.clone());
+pub fn open_url(s: &mut App, tx: &mut Tx, url: &str) {
+    if tx.open_url(url).is_err() {
+        tx.copy(url.to_string());
         s.toast(format!("Couldn't open your browser. The link is copied: {url}"), ToastKind::Warning);
     }
 }
 
 pub fn pick_import_file(s: &mut App, tx: &mut Tx) {
-    if !s.can_edit() {
-        return;
-    }
     let dir = s.settings.last_import_dir.clone().map(PathBuf::from).or_else(crate::paths::downloads);
     let mut opts = FileDialogOptions { title: "Import a bank or card file".into(), ..Default::default() }
         .filter("Bank files", &["csv", "tsv", "txt", "ofx", "qfx", "qif"])
@@ -35,9 +31,6 @@ pub fn pick_import_file(s: &mut App, tx: &mut Tx) {
 
 /// Read and sniff a file (worker), then show the wizard.
 pub fn start_import(s: &mut App, path: PathBuf) {
-    if !s.can_edit() {
-        return;
-    }
     if let Some(dir) = path.parent() {
         s.settings.last_import_dir = Some(dir.to_string_lossy().to_string());
         s.save_settings();
@@ -66,7 +59,7 @@ pub fn export(_s: &mut App, tx: &mut Tx, json: bool) {
 
 /// The toolbar's "More" menu (the menu bar's items, for Windows and Linux too).
 pub fn more_menu(s: &mut App, tx: &mut Tx) {
-    let mut m = PopupMenu::new()
+    let m = PopupMenu::new()
         .item(PopupItem::new("import", "Import a bank file…"))
         .item(PopupItem::new("export-csv", "Export transactions (CSV)…"))
         .item(PopupItem::new("export-json", "Export everything (JSON)…"))
@@ -74,15 +67,10 @@ pub fn more_menu(s: &mut App, tx: &mut Tx) {
         .item(PopupItem::new("undo", "Undo").enabled(!s.undo.is_empty()))
         .item(PopupItem::new("redo", "Redo").enabled(!s.redo.is_empty()))
         .item(PopupItem::new("backup", "Back up now"))
-        .separator();
-    if s.ent.is_licensed() {
-        m = m.item(PopupItem::new("license", "License…"));
-    } else {
-        m = m
-            .item(PopupItem::new("buy", "Buy Copperwick…"))
-            .item(PopupItem::new("enter-license", "Enter license key…"));
-    }
-    m = m.item(PopupItem::new("settings", "Settings")).item(PopupItem::new("about", "About Copperwick"));
+        .separator()
+        .item(PopupItem::new("settings", "Settings"))
+        .item(PopupItem::new("check-updates", "Check for updates…"))
+        .item(PopupItem::new("about", "About Copperwick"));
     tx.popup_menu(m, "tb-more", |s: &mut App, picked, tx: &mut Tx| {
         if let Some(id) = picked {
             menu_action(s, id, tx);
@@ -98,9 +86,13 @@ pub fn menu_action(s: &mut App, id: &str, tx: &mut Tx) {
         "undo" => s.undo(),
         "redo" => s.redo(),
         "backup" => s.worker.send(Job::Backup { dir: s.paths.backups(), reason: "manual".into() }),
-        "buy" => open_buy(s, tx),
-        "enter-license" => s.dialog = Some(Dialog::License(Default::default())),
-        "license" | "settings" => s.go(Screen::Settings),
+        "check-updates" => {
+            s.go(Screen::Settings);
+            s.update = UpdateState::Checking;
+            s.worker.send(Job::CheckUpdate { url: crate::boot::update_url() });
+        }
+        "source" => open_url(s, tx, crate::boot::SOURCE_URL),
+        "settings" => s.go(Screen::Settings),
         "about" => s.dialog = Some(Dialog::About),
         "ask" => s.go(Screen::Ask),
         _ => {}

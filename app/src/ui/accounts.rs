@@ -13,9 +13,6 @@ use crate::state::*;
 use crate::theme::{Colors, ty};
 
 pub fn new_account(s: &mut App) {
-    if !s.can_edit() {
-        return;
-    }
     let mut name = TextEdit::new("");
     name.focused = true;
     s.dialog = Some(Dialog::Account(AccountForm {
@@ -31,9 +28,6 @@ pub fn new_account(s: &mut App) {
 }
 
 fn edit_account(s: &mut App, id: Id) {
-    if !s.can_edit() {
-        return;
-    }
     let Some(a) = s.book.account(id).cloned() else { return };
     let digits = cw_core::money::minor_digits(&a.currency);
     s.dialog = Some(Dialog::Account(AccountForm {
@@ -280,11 +274,14 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
             axis = axis.child(w::small(m.clone(), c));
         }
     }
+    let (nw_lo, nw_hi) = values.iter().fold((i64::MAX, i64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
     let hero = w::card(c)
         .key("networth-card")
         .child(
             row()
                 .w_full()
+                .gap(16.0)
+                .flex_wrap()
                 .justify_between()
                 .items_end()
                 .child(
@@ -310,6 +307,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                 .child(
                     row()
                         .gap(22.0)
+                        .center_y()
                         .child(
                             col().gap(2.0).child(w::label("Assets", c)).child(
                                 text(format_compact(last.map(|p| p.assets).unwrap_or(0), &cur))
@@ -323,9 +321,22 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                                     .font(ty::FIGURE_L)
                                     .color(c.ink),
                             ),
+                        )
+                        .child(
+                            Button::new("Add account")
+                                .variant(ButtonVariant::Neutral)
+                                .control_size(ControlSize::Small)
+                                .on_press(new_account)
+                                .build(k)
+                                .key("add-account"),
                         ),
                 ),
         )
+        .child(row().w_full().justify_between().child(w::small("12-month trajectory", c)).child(if values.len() >= 2 {
+            w::small(format!("{} – {}", format_compact(nw_lo, &cur), format_compact(nw_hi, &cur)), c)
+        } else {
+            el()
+        }))
         .child(charts::area("networth-chart", &values, c, 150.0))
         .child(axis);
 
@@ -366,14 +377,12 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                         .variant(ButtonVariant::Ghost)
                         .control_size(ControlSize::Small)
                         .on_press(move |s: &mut App| {
-                            if s.can_edit() {
-                                s.dialog = Some(Dialog::Value(ValueForm {
-                                    account: id,
-                                    date: TextEdit::new(today.format("%Y-%m-%d").to_string()),
-                                    value: TextEdit::new(""),
-                                    error: None,
-                                }));
-                            }
+                            s.dialog = Some(Dialog::Value(ValueForm {
+                                account: id,
+                                date: TextEdit::new(today.format("%Y-%m-%d").to_string()),
+                                value: TextEdit::new(""),
+                                error: None,
+                            }));
                         })
                         .build(k)
                         .key(format!("value-{id}")),
@@ -405,6 +414,8 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                 col()
                     .gap(2.0)
                     .min_w(0.0)
+                    .radius(6.0)
+                    .focus_ring(2.0, 2.0, c.copper)
                     .role("button")
                     .focusable(true)
                     .label(format!("{}: show transactions", b.name))
@@ -414,8 +425,8 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                         s.refresh_txn_rows();
                         s.go(Screen::Transactions);
                     })
-                    .child(text(b.name.clone()).font(ty::BODY_MEDIUM).color(c.ink))
-                    .child(w::small(detail, c)),
+                    .child(text(b.name.clone()).font(ty::BODY_MEDIUM).color(c.ink).truncate())
+                    .child(w::small(detail, c).truncate()),
                 right,
                 c,
             ));
@@ -434,8 +445,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         .key("accounts")
         .w_full()
         .gap(16.0)
-        .child(row().w_full().justify_end().child(Button::new("Add account").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(new_account).build(k).key("add-account")))
         .child(hero)
         .child(list)
-        .child(w::small("Balances come from your opening balance plus every transaction. Homes, cars and loans you track by value: update them now and then.", c))
+        .child(w::small("Balances come from your opening balance plus every transaction. Homes, cars and loans you track by value: update them now and then.", c).wrap())
 }

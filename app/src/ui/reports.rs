@@ -45,7 +45,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
             s.open_popup = None;
         })
         .build(k, layer);
-    let header = row().w_full().justify_between().center_y().child(tabs).child(range_select);
+    let header = row().w_full().gap(10.0).flex_wrap().justify_between().center_y().child(tabs).child(range_select);
     let period = w::small(format!("{} – {}", range.start.format("%b %-d, %Y"), range.end.format("%b %-d, %Y")), c);
     let money = |v: i64| format_minor(v, &cur);
     let compact = |v: i64| format_compact(v, &cur);
@@ -79,6 +79,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                             .focusable(true)
                             .label(format!("{}: {} ({pct:.0}%). Show transactions", x.name, money(x.amount)))
                             .hover_fill(c.well)
+                            .focus_ring(2.0, 1.0, c.copper)
                             .on_press(move |s: &mut App| {
                                 s.txv.category = Some(cat);
                                 s.txv.month = None;
@@ -91,19 +92,27 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                                     .grow(1.0)
                                     .min_w(0.0)
                                     .child(text(x.name.clone()).font(ty::BODY_MEDIUM).color(c.ink).truncate())
-                                    .child(w::small(
-                                        format!(
-                                            "{} · {} transaction{}",
-                                            x.group,
-                                            x.count,
-                                            if x.count == 1 { "" } else { "s" }
-                                        ),
-                                        c,
-                                    )),
+                                    .child(
+                                        w::small(
+                                            format!(
+                                                "{} · {} transaction{}",
+                                                x.group,
+                                                x.count,
+                                                if x.count == 1 { "" } else { "s" }
+                                            ),
+                                            c,
+                                        )
+                                        .truncate(),
+                                    ),
                             )
-                            .child(text(format!("{pct:.0}%")).font(ty::MONEY_SMALL).color(c.ink_faint))
                             .child(
-                                row().w(110.0).justify_end().child(text(money(x.amount)).font(ty::MONEY).color(c.ink)),
+                                row()
+                                    .w(40.0)
+                                    .justify_end()
+                                    .child(text(format!("{pct:.0}%")).font(ty::MONEY_SMALL).color(c.ink_faint)),
+                            )
+                            .child(
+                                row().w(96.0).justify_end().child(text(money(x.amount)).font(ty::MONEY).color(c.ink)),
                             ),
                     );
                 }
@@ -119,13 +128,14 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                         ghost: None,
                     })
                     .collect();
-                row()
-                    .w_full()
+                el().w_full()
+                    .auto_fit_columns(340.0)
                     .gap(16.0)
                     .items_start()
                     .child(
                         col()
-                            .w(320.0)
+                            .w_full()
+                            .min_w(0.0)
                             .gap(16.0)
                             .child(
                                 w::card(c)
@@ -133,7 +143,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                                     .w_full()
                                     .items_center()
                                     .child(w::label("Spending", c))
-                                    .child(charts::donut("report-donut", &parts, compact(total), "total", 220.0, c))
+                                    .child(charts::donut("report-donut", &parts, compact(total), "total", 210.0, c))
                                     .child(period),
                             )
                             .child(
@@ -145,7 +155,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                             ),
                     )
                     .child(
-                        w::card(c).key("spend-list").grow(1.0).min_w(0.0).child(w::label("By category", c)).child(list),
+                        w::card(c).key("spend-list").w_full().min_w(0.0).child(w::label("By category", c)).child(list),
                     )
             }
         }
@@ -205,9 +215,37 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                         .child(
                             row()
                                 .w_full()
+                                .gap(10.0)
+                                .flex_wrap()
                                 .justify_between()
+                                .center_y()
                                 .child(w::label("Spending by month", c))
-                                .child(w::small(format!("Average {}", money(avg)), c)),
+                                .child(
+                                    row()
+                                        .gap(10.0)
+                                        .center_y()
+                                        .child(
+                                            row()
+                                                .gap(5.0)
+                                                .center_y()
+                                                .child(el().w(12.0).h(2.0).radius(1.0).fill(c.copper.alpha(0.7)))
+                                                .child(w::small(format!("Avg {}", money(avg)), c)),
+                                        )
+                                        .child(
+                                            row()
+                                                .gap(5.0)
+                                                .center_y()
+                                                .child(el().size(8.0, 8.0).radius(2.0).fill(c.sage))
+                                                .child(w::small("Below avg", c)),
+                                        )
+                                        .child(
+                                            row()
+                                                .gap(5.0)
+                                                .center_y()
+                                                .child(el().size(8.0, 8.0).radius(2.0).fill(c.copper))
+                                                .child(w::small("Above avg", c)),
+                                        ),
+                                ),
                         )
                         .child(charts::columns("spend-columns", &bars, 160.0, &money, c)),
                 )
@@ -224,18 +262,33 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
             let flow = reports::cash_flow(&s.book, last, months);
             let items: Vec<(String, i64, i64)> =
                 flow.iter().map(|f| (f.month.short().to_string(), f.income, f.spending)).collect();
-            let mut table = col().key("flow-table").w_full();
+            let mut table = col().key("flow-table").w_full().child(
+                row()
+                    .w_full()
+                    .pb(6.0)
+                    .gap(12.0)
+                    .border_sides([0.0, 0.0, 1.0, 0.0], c.rule_strong)
+                    .child(w::label("Month", c).grow(1.0))
+                    .child(row().w(96.0).justify_end().child(w::label("In", c)))
+                    .child(row().w(96.0).justify_end().child(w::label("Out", c)))
+                    .child(row().w(134.0).justify_end().child(w::label("Kept", c))),
+            );
             let (ti, ts) = flow.iter().fold((0, 0), |(a, b), f| (a + f.income, b + f.spending));
             for f in flow.iter().rev() {
                 let rate = if f.income > 0 { f.net as f64 * 100.0 / f.income as f64 } else { 0.0 };
                 table = table.child(w::ledger_line(
-                    text(f.month.label()).font(ty::BODY).color(c.ink),
+                    text(f.month.label()).font(ty::BODY).color(c.ink).truncate(),
                     row()
-                        .gap(18.0)
-                        .child(text(money(f.income)).font(ty::MONEY).color(c.sage))
-                        .child(text(money(f.spending)).font(ty::MONEY).color(c.ink_soft))
+                        .gap(12.0)
+                        .child(row().w(96.0).justify_end().child(text(money(f.income)).font(ty::MONEY).color(c.sage)))
                         .child(
-                            row().w(140.0).justify_end().child(
+                            row()
+                                .w(96.0)
+                                .justify_end()
+                                .child(text(money(f.spending)).font(ty::MONEY).color(c.ink_soft)),
+                        )
+                        .child(
+                            row().w(134.0).justify_end().child(
                                 text(format!("{} ({rate:.0}%)", money(f.net)))
                                     .font(ty::MONEY_STRONG)
                                     .color(if f.net >= 0 { c.ink } else { c.rose }),
@@ -248,8 +301,8 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                 .w_full()
                 .gap(16.0)
                 .child(
-                    row()
-                        .w_full()
+                    el().w_full()
+                        .auto_fit_columns(180.0)
                         .gap(14.0)
                         .child(w::tile("cf-in", "Money in", money(ti), w::small(format!("over {months} months"), c), c))
                         .child(w::tile("cf-out", "Money out", money(ts), w::small("excluding transfers", c), c))
@@ -271,7 +324,26 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                 .child(
                     w::card(c)
                         .key("cf-chart")
-                        .child(w::label("In and out", c))
+                        .child(
+                            row().w_full().justify_between().child(w::label("In and out", c)).child(
+                                row()
+                                    .gap(12.0)
+                                    .child(
+                                        row()
+                                            .gap(5.0)
+                                            .center_y()
+                                            .child(el().size(8.0, 8.0).radius(2.0).fill(c.sage))
+                                            .child(w::small("In", c)),
+                                    )
+                                    .child(
+                                        row()
+                                            .gap(5.0)
+                                            .center_y()
+                                            .child(el().size(8.0, 8.0).radius(2.0).fill(c.copper))
+                                            .child(w::small("Out", c)),
+                                    ),
+                            ),
+                        )
                         .child(charts::paired("cf-bars", &items, 160.0, &compact, c)),
                 )
                 .child(w::card(c).key("cf-table").child(w::label("Month by month", c)).child(table))

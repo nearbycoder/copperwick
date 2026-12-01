@@ -4,9 +4,9 @@ use rune::{Align, Color, El, col, el, row, text};
 
 use crate::theme::{Colors, ty};
 
-/// A paper card with a hairline border.
+/// A tactile paper ledger card with a hairline border and soft shadow.
 pub fn card(c: &Colors) -> El {
-    col().w_full().fill(c.card).radius(12.0).border(1.0, c.rule).padding(18.0).gap(12.0)
+    col().w_full().fill(c.card).radius(13.0).border(1.0, c.rule).shadow(1.5, 6.0, c.shadow).padding(18.0).gap(12.0)
 }
 
 /// Section label: small, spaced capitals feel.
@@ -26,15 +26,16 @@ pub fn small(s: impl Into<String>, c: &Colors) -> El {
 pub fn tile(key: &str, label_s: &str, value: String, note: El, c: &Colors) -> El {
     col()
         .key(key.to_string())
-        .grow(1.0)
-        .min_w(150.0)
+        .w_full()
+        .min_w(0.0)
         .fill(c.card)
-        .radius(12.0)
+        .radius(13.0)
         .border(1.0, c.rule)
+        .shadow(1.0, 5.0, c.shadow)
         .padding(16.0)
         .gap(6.0)
         .child(label(label_s, c))
-        .child(text(value).key("value").font(ty::FIGURE_L).color(c.ink))
+        .child(text(value).key("value").font(ty::FIGURE_L).color(c.ink).truncate())
         .child(note)
 }
 
@@ -61,7 +62,7 @@ pub fn progress(fraction: f64, c: &Colors, key: impl Into<String>) -> El {
 
 /// A rounded pill with text.
 pub fn pill(s: impl Into<String>, fg: Color, bg: Color) -> El {
-    row().px(8.0).py(2.0).radius(10.0).fill(bg).child(text(s.into()).font(ty::SMALL_MEDIUM).color(fg))
+    row().px(8.0).py(2.5).radius(10.0).fill(bg).child(text(s.into()).font(ty::SMALL_MEDIUM).color(fg))
 }
 
 /// Centered message for empty lists.
@@ -133,31 +134,33 @@ pub fn receipt_mark(c: &Colors) -> El {
 }
 
 /// A row of label and value, ruled underneath like a ledger line.
+/// The left child always grows and can shrink to zero width so long labels never collide with right-hand controls.
 pub fn ledger_line(left: El, right: El, c: &Colors) -> El {
     row()
         .w_full()
-        .py(8.0)
+        .py(9.0)
         .gap(12.0)
         .center_y()
         .justify_between()
         .border_sides([0.0, 0.0, 1.0, 0.0], c.rule)
-        .child(left.shrink())
+        .child(left.grow(1.0).min_w(0.0))
         .child(right)
 }
 
 /// A banner across the top of the main pane.
-pub fn banner(key: &str, msg: El, action: Option<El>, fg: Color, bg: Color) -> El {
+pub fn banner(key: &str, msg: El, action: Option<El>, fg: Color, bg: Color, border: Color) -> El {
     let mut r = row()
         .key(key.to_string())
         .w_full()
-        .px(16.0)
+        .px(15.0)
         .py(9.0)
         .gap(12.0)
         .center_y()
         .justify_between()
         .fill(bg)
-        .radius(10.0)
-        .child(msg.shrink());
+        .border(1.0, border)
+        .radius(11.0)
+        .child(msg.grow(1.0).min_w(0.0));
     if let Some(a) = action {
         r = r.child(a);
     }
