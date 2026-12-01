@@ -1,0 +1,26 @@
+[package]
+name = "copperwick"
+description = "Copperwick: a private, local-first budget with on-device AI. Pay once."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+default-run = "copperwick"
+
+[features]
+default = []
+# Live function-body patching under `rune dev`.
+hot = ["rune/hot"]
+# Headless --snap/--tree/--script in release builds (for site captures). Debug builds always have it.
+tooling = ["rune/tooling", "rune/keys-overlay"]
+# Trust the throwaway test license key in a release build (local end-to-end testing only).
+dev-keys = ["cw-license/dev-keys"]
+
+[dependencies]
+rune = { workspace = true, features = ["native-file-dialog"] }
+rune-kit = { workspace = true }
+rune-notify = { workspace = true }
+cw-license = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }

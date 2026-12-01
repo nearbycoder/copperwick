@@ -1,0 +1,4 @@
+[dev]
+patch = ["app/src/view.rs", "app/src/ui/**/*.rs"]
+features = []
+bin = "copperwick"

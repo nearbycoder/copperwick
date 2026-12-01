@@ -1,0 +1,16 @@
+[package]
+name = "cw-keygen"
+description = "Copperwick key tool: generate Ed25519 keypairs, mint and verify license keys, sign update manifests."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+cw-license = { workspace = true, features = ["dev-keys"] }
+ed25519-dalek = { workspace = true, features = ["rand_core"] }
+base64 = { workspace = true }
+rand = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+chrono = { workspace = true }
