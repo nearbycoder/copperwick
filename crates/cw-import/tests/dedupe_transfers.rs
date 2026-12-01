@@ -263,3 +263,23 @@ fn keywords_matter_without_them_only_close_dates_count() {
     assert!(pairs[0].confidence >= pairs[1].confidence);
     assert_eq!(pairs[0].from_id, 3);
 }
+
+#[test]
+fn thousands_of_equal_amounts_stay_fast() {
+    let existing: Vec<LedgerTxn> = (0..5_000)
+        .map(|i| ledger(i, 1, 5, -275, "Metro ride"))
+        .collect();
+    let incoming: Vec<RawTxn> = (0..5_000).map(|_| raw(5, -275, "METRO RIDE")).collect();
+    let start = std::time::Instant::now();
+    let m = find_duplicates(1, &existing, &incoming);
+    assert_eq!(m.len(), 5_000);
+    let mut ledger_rows: Vec<LedgerTxn> =
+        (0..3_000).map(|i| tx(i, 10, 5, -275, "Transfer")).collect();
+    ledger_rows.extend((3_000..6_000).map(|i| tx(i, 20, 5, 275, "Transfer")));
+    assert_eq!(match_transfers(&ledger_rows).len(), 3_000);
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(20),
+        "{:?}",
+        start.elapsed()
+    );
+}

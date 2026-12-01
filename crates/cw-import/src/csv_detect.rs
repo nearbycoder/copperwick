@@ -21,6 +21,8 @@ const HEADER_SEARCH_ROWS: usize = 50;
 const SAMPLE_ROWS: usize = 500;
 const PREVIEW_ROWS: usize = 20;
 const MAX_MONEY_CANDIDATES: usize = 8;
+/// Columns beyond this are ignored (bank exports have a few dozen at most).
+const MAX_COLUMNS: usize = 1_000;
 
 pub(crate) struct Detected {
     pub layout: CsvLayout,
@@ -400,7 +402,10 @@ pub(crate) fn detect(text: &str, file_name: Option<&str>) -> Result<Detected, Im
         .collect();
     let header = header_idx.map(|h| &records[h]);
     let width = sample.iter().map(|r| r.fields.len()).max().unwrap_or(0);
-    let ncols = header.map_or(0, |h| h.effective_len()).max(width);
+    let ncols = header
+        .map_or(0, |h| h.effective_len())
+        .max(width)
+        .min(MAX_COLUMNS);
     let headers: Vec<String> = (0..ncols)
         .map(|i| {
             let name = header.map(|h| collapse_ws(h.get(i))).unwrap_or_default();
@@ -588,7 +593,7 @@ pub(crate) fn detect(text: &str, file_name: Option<&str>) -> Result<Detected, Im
         .iter()
         .filter(|r| !r.is_blank())
         .take(PREVIEW_ROWS)
-        .map(|r| r.fields.clone())
+        .map(|r| r.fields.iter().take(MAX_COLUMNS).cloned().collect())
         .collect();
     let mut account = preamble_hint;
     account.currency = account.currency.or_else(|| layout.currency.clone());

@@ -9,6 +9,8 @@
 
 use crate::text::collapse_ws;
 
+const MAX_INPUT_CHARS: usize = 512;
+
 /// Leading boilerplate, longest phrases first within each group (matched on whole tokens).
 const PREFIXES: &[&str] = &[
     "PURCHASE AUTHORIZED ON",
@@ -295,7 +297,12 @@ pub fn normalize_merchant(raw: &str) -> String {
     if trimmed.is_empty() {
         return trimmed;
     }
-    let cleaned = clean(raw);
+    // Descriptors are short; a runaway field (an unterminated quote) shouldn't cost more.
+    let head = raw
+        .char_indices()
+        .nth(MAX_INPUT_CHARS)
+        .map_or(raw, |(i, _)| &raw[..i]);
+    let cleaned = clean(head);
     if cleaned.trim().is_empty() {
         trimmed
     } else {

@@ -31,6 +31,22 @@ pub struct DuplicateMatch {
 pub const DUPLICATE_MAX_DAY_GAP: i64 = 3;
 /// Weakest match reported.
 const MIN_CONFIDENCE: f32 = 0.5;
+/// Candidates kept per incoming row, so thousands of same-amount rows stay fast.
+const MAX_CANDIDATES_PER_ROW: usize = 32;
+
+/// (confidence, day gap, incoming index, existing index, reason, tie rank).
+type Candidate = (f32, i64, usize, usize, DuplicateReason, usize);
+
+/// Keep only the best candidates of the row whose candidates start at `from`. Ties are ordered
+/// by `rank`, a rotation that makes incoming row *i* prefer the *i*-th same-amount row, so a
+/// run of identical rows still pairs up one to one.
+fn keep_best(candidates: &mut Vec<Candidate>, from: usize) {
+    if candidates.len() - from > MAX_CANDIDATES_PER_ROW {
+        candidates[from..]
+            .sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)).then(a.5.cmp(&b.5)));
+        candidates.truncate(from + MAX_CANDIDATES_PER_ROW);
+    }
+}
 
 /// The comparison key of a payee: the cleaned merchant name, folded.
 pub(crate) fn payee_key(payee: &str) -> String {
@@ -101,8 +117,9 @@ pub fn find_duplicates(
         }
     }
     let mut keys: Vec<Option<String>> = vec![None; mine.len()];
-    let mut candidates: Vec<(f32, i64, usize, usize, DuplicateReason)> = Vec::new();
+    let mut candidates: Vec<Candidate> = Vec::new();
     for (i, inc) in incoming.iter().enumerate() {
+        let row_start = candidates.len();
         let inc_id = inc
             .bank_id
             .as_deref()
@@ -111,14 +128,16 @@ pub fn find_duplicates(
         if let Some(id) = inc_id {
             for &e in by_id.get(id).into_iter().flatten() {
                 let gap = (inc.date - mine[e].date).num_days().abs();
-                candidates.push((1.0, gap, i, e, DuplicateReason::SameBankId));
+                candidates.push((1.0, gap, i, e, DuplicateReason::SameBankId, 0));
             }
         }
         let Some(same_amount) = by_amount.get(&inc.amount_minor) else {
+            keep_best(&mut candidates, row_start);
             continue;
         };
         let inc_key = payee_key(&inc.payee);
-        for &e in same_amount {
+        let len = same_amount.len();
+        for (k, &e) in same_amount.iter().enumerate() {
             let ex = mine[e];
             let ex_id = ex
                 .bank_id
@@ -152,9 +171,10 @@ pub fn find_duplicates(
                     day_gap: gap,
                     payee_similarity: sim,
                 };
-                candidates.push((confidence, gap, i, e, reason));
+                candidates.push((confidence, gap, i, e, reason, (k + len - i % len) % len));
             }
         }
+        keep_best(&mut candidates, row_start);
     }
     candidates.sort_by(|a, b| {
         b.0.total_cmp(&a.0)
@@ -165,7 +185,7 @@ pub fn find_duplicates(
     let mut used_in = HashSet::new();
     let mut used_ex = HashSet::new();
     let mut out = Vec::new();
-    for (confidence, _, i, e, reason) in candidates {
+    for (confidence, _, i, e, reason, _) in candidates {
         if used_in.contains(&i) || used_ex.contains(&e) {
             continue;
         }

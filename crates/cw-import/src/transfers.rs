@@ -21,6 +21,7 @@ pub struct TransferPair {
 /// Largest date difference (days) between the two sides of a transfer.
 pub const TRANSFER_MAX_DAY_GAP: i64 = 5;
 const MIN_CONFIDENCE: f32 = 0.5;
+const MAX_CANDIDATES_PER_ROW: usize = 32;
 
 /// Folded words that suggest money moved between the user's own accounts.
 const TRANSFER_WORDS: &[&str] = &[
@@ -77,8 +78,9 @@ pub fn match_transfers(txns: &[LedgerTxn]) -> Vec<TransferPair> {
         }
     }
     let words: Vec<bool> = txns.iter().map(|t| transferish(&t.payee)).collect();
-    let mut candidates: Vec<(f32, i64, usize, usize)> = Vec::new();
+    let mut candidates: Vec<(f32, i64, usize, usize, usize)> = Vec::new();
     for (a, out) in txns.iter().enumerate() {
+        let row_start = candidates.len();
         if out.amount_minor >= 0 || out.is_transfer {
             continue;
         }
@@ -88,7 +90,8 @@ pub fn match_transfers(txns: &[LedgerTxn]) -> Vec<TransferPair> {
         let Some(ins) = incoming.get(&(magnitude, out.currency.trim().to_ascii_uppercase())) else {
             continue;
         };
-        for &b in ins {
+        let len = ins.len();
+        for (k, &b) in ins.iter().enumerate() {
             let inn = &txns[b];
             if inn.account_id == out.account_id {
                 continue;
@@ -105,8 +108,15 @@ pub fn match_transfers(txns: &[LedgerTxn]) -> Vec<TransferPair> {
             let closeness = 1.0 - gap as f32 / (TRANSFER_MAX_DAY_GAP + 1) as f32;
             let confidence = (0.3 + 0.3 * closeness + 0.4 * keyword).min(1.0);
             if confidence >= MIN_CONFIDENCE {
-                candidates.push((confidence, gap, a, b));
+                // The rank spreads ties: outgoing row a prefers the a-th equal incoming row.
+                candidates.push((confidence, gap, a, b, (k + len - a % len) % len));
             }
+        }
+        // Keep the best few per outgoing row so thousands of equal amounts stay fast.
+        if candidates.len() - row_start > MAX_CANDIDATES_PER_ROW {
+            candidates[row_start..]
+                .sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)).then(x.4.cmp(&y.4)));
+            candidates.truncate(row_start + MAX_CANDIDATES_PER_ROW);
         }
     }
     candidates.sort_by(|x, y| {
@@ -117,7 +127,7 @@ pub fn match_transfers(txns: &[LedgerTxn]) -> Vec<TransferPair> {
     });
     let mut used = HashSet::new();
     let mut pairs = Vec::new();
-    for (confidence, gap, a, b) in candidates {
+    for (confidence, gap, a, b, _) in candidates {
         if used.contains(&a) || used.contains(&b) {
             continue;
         }

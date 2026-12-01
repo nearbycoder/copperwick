@@ -145,6 +145,19 @@ fn hostile_structures_never_panic() {
         ("ofx empty".into(), b"OFXHEADER:100\n<OFX></OFX>".to_vec()),
         ("ofx entities".into(), b"<OFX><STMTRS><STMTTRN><DTPOSTED>20261005<TRNAMT>1<NAME>&#xFFFFFFFF;&#0;&#55296;&".to_vec()),
     ];
+    // One enormous quoted field (an unterminated quote swallowing the file) and a huge row.
+    let mut runaway = b"Date,Description,Amount\n10/05/2026,\"".to_vec();
+    runaway.extend(b"10/06/2026,Coffee,-1.00 ".repeat(100_000));
+    cases.push(("runaway quote".into(), runaway));
+    let mut huge_row = String::from("Date,Description,Amount\n10/05/2026,Coffee,-1.00");
+    huge_row.push_str(&",x".repeat(1_000_000));
+    for i in 0..300 {
+        huge_row.push_str(&format!("\n10/{:02}/2026,Shop {i},-2.00", 1 + i % 28));
+    }
+    cases.push((
+        "one row with a million fields".into(),
+        huge_row.into_bytes(),
+    ));
     let mut wide = String::from("Date");
     for i in 0..3000 {
         wide.push_str(&format!(",C{i}"));
