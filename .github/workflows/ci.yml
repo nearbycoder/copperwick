@@ -124,6 +124,8 @@ jobs:
         shell: bash
         env:
           COPPERWICK_FEATURES: ${{ matrix.features }}
+          # Git Bash's own perl can't configure OpenSSL; use the runner's Strawberry Perl.
+          OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
           WINDOWS_SIGN_CERT_PFX_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_PFX_BASE64 }}
           WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
         run: |

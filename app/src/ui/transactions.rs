@@ -33,7 +33,8 @@ pub fn category_menu(s: &mut App, ids: Vec<Id>, anchor: String, tx: &mut Tx) {
             for c in sugg {
                 if let Some(cat) = s.book.category(c) {
                     m = m.item(
-                        PopupItem::new(format!("cat-{c}"), format!("✦ {}", cat.name)).checked(current == Some(c)),
+                        // Suggestions repeat categories listed below: their ids must differ.
+                        PopupItem::new(format!("sug-{c}"), format!("✦ {}", cat.name)).checked(current == Some(c)),
                     );
                 }
             }
@@ -50,7 +51,14 @@ pub fn category_menu(s: &mut App, ids: Vec<Id>, anchor: String, tx: &mut Tx) {
     m = m.separator().item(PopupItem::new("cat-none", "Uncategorized"));
     tx.popup_menu(m, anchor, move |s: &mut App, picked, _tx: &mut Tx| {
         let Some(p) = picked else { return };
-        let cat = if p == "cat-none" { None } else { p.strip_prefix("cat-").and_then(|x| x.parse().ok()) };
+        let cat = if p == "cat-none" {
+            None
+        } else {
+            match p.strip_prefix("cat-").or_else(|| p.strip_prefix("sug-")).and_then(|x| x.parse().ok()) {
+                Some(id) => Some(id),
+                None => return, // not one of ours: change nothing
+            }
+        };
         s.set_category(ids.clone(), cat);
     });
 }

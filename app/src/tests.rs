@@ -216,6 +216,21 @@ fn categorize_from_the_review_queue_teaches_the_categorizer() {
     h.rt.update(|s, _| s.undo());
     h.settle();
     assert_eq!(h.state().book.txn(id).unwrap().category_id, None);
+    // A suggested category (the ✦ items at the top, repeated in the lists below) works too.
+    h.press(&format!("cat-chip-{id}"));
+    let menu = h.rt.popup_menu().expect("category menu opens again").clone();
+    let suggestion = menu.entries().iter().find_map(|e| match e {
+        rune::PopupEntry::Item(i) if i.id().starts_with("sug-") => Some(i.id().to_string()),
+        _ => None,
+    });
+    if let Some(sug) = suggestion {
+        let want: i64 = sug.trim_start_matches("sug-").parse().unwrap();
+        h.rt.resolve_popup(Some(&sug)).unwrap();
+        h.settle();
+        assert_eq!(h.state().book.txn(id).unwrap().category_id, Some(want));
+    } else {
+        h.rt.resolve_popup(None).unwrap();
+    }
 }
 
 #[test]
