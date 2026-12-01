@@ -79,7 +79,7 @@ pub fn init(worker: Arc<Worker>, headless: bool) -> App {
         open_popup: None,
         txv: TxnView::default(),
         import: None,
-        ask: AskView { input: TextEdit::new(""), history: vec![], pending: None, show_work: true, error: None },
+        ask: AskView { input: TextEdit::new(""), history: vec![], pending: None, show_work: true, error: None, fallback: None },
         report_tab: ReportTab::Spending,
         report_range: ReportRange::Last6,
         welcome: Welcome { currency: guess_currency(), ..Default::default() },

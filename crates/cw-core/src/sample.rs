@@ -139,7 +139,7 @@ pub fn changes(opts: SampleOptions) -> ChangeSet {
         (CHECKING, "Everyday Checking", AccountKind::Checking, "USD", Some("Harbor Credit Union"), Some("••••4471"), 245_000, true),
         (SAVINGS, "Rainy Day Savings", AccountKind::Savings, "USD", Some("Harbor Credit Union"), Some("••••9902"), 800_000, false),
         (CARD, "Rewards Visa", AccountKind::Credit, "USD", Some("Juniper Card Services"), Some("••••3318"), 0, true),
-        (EURO, "Euro Travel Account", AccountKind::Checking, "EUR", Some("Kestrel Bank"), Some("••••0157"), 40_000, true),
+        (EURO, "Euro Travel Account", AccountKind::Checking, "EUR", Some("Kestrel Bank"), Some("••••0157"), 120_000, true),
         (HOME, "Home", AccountKind::Asset, "USD", None, None, 41_500_000, false),
         (CAR_LOAN, "Car loan", AccountKind::Liability, "USD", Some("Harbor Credit Union"), None, 1_420_000, false),
     ];

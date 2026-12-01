@@ -284,6 +284,8 @@ pub struct AskView {
     /// Show the SQL and the plan for each answer.
     pub show_work: bool,
     pub error: Option<String>,
+    /// The parser's reading, kept while the model works, in case the model fails.
+    pub fallback: Option<cw_ask::Parsed>,
 }
 
 pub struct ImportWizard {

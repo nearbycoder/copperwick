@@ -57,7 +57,8 @@ pub fn build(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) {
         }
         Dialog::About => ("dlg-about", "About Copperwick".into(), None, about(s, k, c), 440.0),
     };
-    let mut dlg = KitDialog::new(key, title).open(true).width(width).child(body).on_close(close);
+    let body = col().key("dlg-body").w_full().px(18.0).pb(18.0).child(body);
+    let mut dlg = KitDialog::new(key, title).open(true).fit().width(width).child(body).on_close(close);
     if let Some(dd) = desc {
         dlg = dlg.description(dd);
     }
