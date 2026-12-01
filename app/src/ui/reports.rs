@@ -107,18 +107,42 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                             ),
                     );
                 }
+                // Spending per month beside the breakdown, so the period's shape is visible too.
+                let last = Month::of(range.end);
+                let months = range.month_list().len().clamp(2, 12) as i32;
+                let bars: Vec<Bar> = reports::spending_series(&s.book, last, months, None)
+                    .iter()
+                    .map(|(m, v)| Bar {
+                        label: if months > 6 { m.short()[..1].to_string() } else { m.short().to_string() },
+                        value: *v,
+                        color: c.copper,
+                        ghost: None,
+                    })
+                    .collect();
                 row()
                     .w_full()
                     .gap(16.0)
                     .items_start()
                     .child(
-                        w::card(c)
-                            .key("spend-donut")
+                        col()
                             .w(320.0)
-                            .items_center()
-                            .child(w::label("Spending", c))
-                            .child(charts::donut("report-donut", &parts, compact(total), "total", 220.0, c))
-                            .child(period),
+                            .gap(16.0)
+                            .child(
+                                w::card(c)
+                                    .key("spend-donut")
+                                    .w_full()
+                                    .items_center()
+                                    .child(w::label("Spending", c))
+                                    .child(charts::donut("report-donut", &parts, compact(total), "total", 220.0, c))
+                                    .child(period),
+                            )
+                            .child(
+                                w::card(c)
+                                    .key("spend-months")
+                                    .w_full()
+                                    .child(w::label("By month", c))
+                                    .child(charts::columns("spend-month-bars", &bars, 120.0, &compact, c)),
+                            ),
                     )
                     .child(
                         w::card(c).key("spend-list").grow(1.0).min_w(0.0).child(w::label("By category", c)).child(list),

@@ -24,6 +24,23 @@ pub fn load_sample(s: &mut App) {
     s.license = crate::license::LicenseState::from_file(crate::license::LicenseFile::default(), s.now);
     s.refresh_entitlement();
     s.on_opened(book, vec![]);
+    if std::env::var_os("COPPERWICK_DEMO").is_some() {
+        // Captures for the website: the same household, without the "sample data" banner, and
+        // a savings deposit whose checking side arrives with the demo import (a transfer match).
+        s.book.meta.remove(cw_core::book::META_SAMPLE);
+        if let Some(savings) = s.book.accounts.iter().find(|a| a.name == "Rainy Day Savings").map(|a| a.id) {
+            s.exec_unchecked(cw_core::Command::AddTxn(cw_core::command::NewTxn {
+                account_id: savings,
+                date: s.today - chrono::Days::new(1),
+                amount: 25_000,
+                payee: "Transfer from Everyday Checking".into(),
+                memo: "ONLINE TRANSFER FROM CHK ••4471".into(),
+                category_id: None,
+            }));
+            let _ = s.worker.drain();
+            s.undo.clear();
+        }
+    }
 }
 
 fn merge(mut a: cw_core::ChangeSet, b: cw_core::ChangeSet) -> cw_core::ChangeSet {

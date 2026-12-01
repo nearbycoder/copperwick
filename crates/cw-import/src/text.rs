@@ -187,7 +187,16 @@ pub(crate) fn mask_account(raw: &str) -> Option<String> {
     if alnum.is_empty() {
         return None;
     }
-    let keep = if alnum.len() >= 8 { 4 } else { alnum.len() / 2 };
+    // Already masked by the bank (`••4471`, `XXXX-1234`, `****1234`): keep the digits it shows.
+    let masked = raw.chars().any(|c| matches!(c, '•' | '*' | 'X' | 'x'));
+    let shown = alnum.iter().rev().take_while(|c| c.is_ascii_digit()).count();
+    let keep = if masked && shown > 0 {
+        shown.min(4)
+    } else if alnum.len() >= 8 {
+        4
+    } else {
+        alnum.len() / 2
+    };
     let tail: String = alnum[alnum.len() - keep..].iter().collect();
     Some(format!("••••{tail}"))
 }
@@ -195,6 +204,15 @@ pub(crate) fn mask_account(raw: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn masks_account_numbers() {
+        assert_eq!(mask_account("000123456789").as_deref(), Some("••••6789"));
+        assert_eq!(mask_account("••4471").as_deref(), Some("••••4471"));
+        assert_eq!(mask_account("XXXX-XXXX-XXXX-4821").as_deref(), Some("••••4821"));
+        assert_eq!(mask_account("****12").as_deref(), Some("••••12"));
+        assert_eq!(mask_account("123456").as_deref(), Some("••••456"));
+    }
 
     #[test]
     fn folds_headers() {

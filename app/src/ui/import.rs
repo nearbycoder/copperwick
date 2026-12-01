@@ -176,13 +176,13 @@ fn guess_account_name(file: &str) -> String {
 /// Headless scenes: open a bundled sample bank file.
 pub fn open_fixture(s: &mut App) {
     let bytes = SAMPLE_CSV.as_bytes().to_vec();
-    match cw_import::detect(&bytes, Some("harbor-checking-december.csv")) {
-        Ok(d) => on_file_read(s, PathBuf::from("harbor-checking-december.csv"), Ok((bytes, d))),
+    match cw_import::detect(&bytes, Some("harbor-checking-november.csv")) {
+        Ok(d) => on_file_read(s, PathBuf::from("harbor-checking-november.csv"), Ok((bytes, d))),
         Err(e) => s.toast(e.to_string(), ToastKind::Error),
     }
 }
 
-const SAMPLE_CSV: &str = "Account: Everyday Checking ••4471\nStatement period: 11/01/2026 - 11/28/2026\n\nPosting Date,Description,Amount,Type,Balance\n11/26/2026,\"POS DEBIT FERNWOOD MARKET #212 PORTLAND OR\",-64.18,DEBIT,2311.40\n11/25/2026,\"SQ *CORNER GRIND COFFEE\",-5.75,DEBIT,2375.58\n11/24/2026,\"DIRECT DEP HALCYON LABS PAYROLL PPD\",2846.12,CREDIT,2381.33\n11/23/2026,\"BRIGHTLINE ENERGY WEB PMT 0042\",-118.40,DEBIT,-464.79\n11/22/2026,\"ONLINE TRANSFER TO SAV ••9902\",-400.00,DEBIT,-346.39\n11/21/2026,\"WILLOWBROOK HARDWARE 0031\",-42.10,DEBIT,53.61\n";
+const SAMPLE_CSV: &str = "Account: Everyday Checking ••4471\nStatement period: 11/16/2026 - 11/28/2026\n\nPosting Date,Description,Amount,Type\n11/28/2026,\"WILLOWBROOK HARDWARE 0031\",-42.10,DEBIT\n11/27/2026,\"SQ *CORNER GRIND COFFEE\",-5.75,DEBIT\n11/27/2026,\"ONLINE TRANSFER TO SAV ••9902\",-250.00,DEBIT\n11/26/2026,\"POS DEBIT FERNWOOD MARKET #212 PORTLAND OR\",-64.18,DEBIT\n11/25/2026,\"SQ *SATURDAY FARMERS MARKET\",-146.09,DEBIT\n11/25/2026,\"PEERPAY *J MORALES\",-60.00,DEBIT\n11/22/2026,\"CHECK 1042\",-125.00,DEBIT\n11/22/2026,\"JUNIPER CARD SVCS PAYMENT\",-1301.55,DEBIT\n11/20/2026,\"HARBOR CU AUTO LOAN PMT\",-385.00,DEBIT\n11/20/2026,\"DIRECT DEP HALCYON LABS PAYROLL PPD\",2846.12,CREDIT\n11/18/2026,\"CASCADE WATER & SEWER AUTOPAY\",-39.39,DEBIT\n11/16/2026,\"ONLINE TRANSFER TO SAV ••9902\",-400.00,DEBIT\n";
 
 fn wizard_steps(step: ImportStep, c: &Colors) -> El {
     let steps = [
@@ -389,7 +389,7 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
             .current(Some(current))
             .open(s.open_popup.as_deref() == Some(key.as_str()))
             .label(format!("Column {}: {h}", i + 1))
-            .width(170.0)
+            .width(150.0)
             .on_toggle({
                 let key = key.clone();
                 move |s: &mut App| {
@@ -412,7 +412,7 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
                 s.open_popup = None;
             })
             .build(k, layer);
-        let mut sample = col().gap(3.0).w(170.0);
+        let mut sample = col().gap(3.0).w_full().min_w(0.0);
         for r in wz.detection.preview.iter().take(4) {
             sample =
                 sample.child(text(r.get(i).cloned().unwrap_or_default()).font(ty::SMALL).color(c.ink_faint).truncate());
@@ -420,6 +420,8 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
         cols = cols.child(
             col()
                 .key(format!("map-{i}"))
+                .grow(1.0)
+                .min_w(170.0)
                 .gap(6.0)
                 .padding(10.0)
                 .radius(10.0)
@@ -757,13 +759,30 @@ fn review(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
     let n_in = plan.included();
     let dups = plan.duplicates();
     let transfers = plan.transfers.iter().filter(|t| t.include).count();
-    let categorized = plan.categorized();
+    // Transfers need no category; count the rest.
+    let is_transfer = |i: usize| plan.transfers.iter().any(|t| t.row == i && t.include);
+    let (categorized, left) = plan.rows.iter().enumerate().filter(|(i, r)| r.include && !is_transfer(*i)).fold(
+        (0usize, 0usize),
+        |(done, left), (_, r)| if r.category_id.is_some() { (done + 1, left) } else { (done, left + 1) },
+    );
     let summary = row()
         .key("review-summary")
         .w_full()
         .gap(14.0)
         .child(w::tile("rv-new", "To import", n_in.to_string(), w::small(format!("of {} rows", plan.rows.len()), c), c))
-        .child(w::tile("rv-dups", "Already imported", dups.to_string(), w::small("skipped as duplicates", c), c))
+        .child(w::tile(
+            "rv-dups",
+            "Already imported",
+            dups.to_string(),
+            w::small(
+                match plan.possible_duplicates() {
+                    0 => "skipped as duplicates".to_string(),
+                    n => format!("skipped · {n} more to check"),
+                },
+                c,
+            ),
+            c,
+        ))
         .child(w::tile(
             "rv-transfers",
             "Transfers",
@@ -775,7 +794,7 @@ fn review(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
             "rv-cats",
             "Categorized",
             categorized.to_string(),
-            w::small(format!("{} left to review", n_in.saturating_sub(categorized + transfers)), c),
+            w::small(format!("{left} left to review"), c),
             c,
         ));
     let mut extra = col().w_full().gap(6.0);
@@ -806,8 +825,13 @@ fn review(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
             row().gap(8.0).center_y().min_w(0.0).child(
                 text(r.payee.clone()).font(ty::BODY).color(if r.include { c.ink } else { c.ink_faint }).truncate(),
             );
-        if r.duplicate_of.is_some() {
-            payee = payee.child(w::pill("duplicate", c.ink_soft, c.well));
+        if let Some((_, conf)) = r.duplicate_of {
+            let sure = conf >= 0.9;
+            payee = payee.child(w::pill(
+                if sure { "duplicate" } else { "possible duplicate" },
+                if sure { c.ink_soft } else { c.copper },
+                c.well,
+            ));
         }
         list = list.child(
             row()
@@ -820,6 +844,7 @@ fn review(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
                 .child(
                     Checkbox::new(r.include)
                         .label(format!("Import {} {}", r.payee, format_minor(r.raw.amount_minor, &cur)))
+                        .hide_label()
                         .on_toggle(move |s: &mut App| {
                             if let Some(w) = &mut s.import
                                 && let Some(p) = &mut w.plan

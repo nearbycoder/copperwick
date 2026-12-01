@@ -53,7 +53,8 @@ pub fn ledger_txn(book: &Book, t: &Transaction) -> LedgerTxn {
         account_id: t.account_id,
         date: t.date,
         amount_minor: t.amount,
-        payee: book.payee_name(t).to_string(),
+        // The bank's own text when we have it: a renamed payee shouldn't hide a duplicate.
+        payee: if t.raw_payee.trim().is_empty() { book.payee_name(t).to_string() } else { t.raw_payee.clone() },
         bank_id: t.bank_id.clone(),
         currency: book.account_currency(t.account_id).to_string(),
         is_transfer: t.is_transfer(),
@@ -279,8 +280,13 @@ impl ImportPlan {
     pub fn included(&self) -> usize {
         self.rows.iter().filter(|r| r.include).count()
     }
+    /// Rows skipped because they're already in the ledger.
     pub fn duplicates(&self) -> usize {
-        self.rows.iter().filter(|r| r.duplicate_of.is_some()).count()
+        self.rows.iter().filter(|r| r.duplicate_of.is_some() && !r.include).count()
+    }
+    /// Rows that look like ones already imported but are still ticked, for the user to check.
+    pub fn possible_duplicates(&self) -> usize {
+        self.rows.iter().filter(|r| r.duplicate_of.is_some() && r.include).count()
     }
     pub fn categorized(&self) -> usize {
         self.rows.iter().filter(|r| r.include && r.category_id.is_some()).count()
@@ -384,5 +390,42 @@ impl ImportPlan {
             skipped: (self.rows.len() as i64) - added,
         }));
         cs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sample::{self, SampleOptions};
+
+    /// The sample household, and a checking statement that overlaps its last two weeks.
+    fn sample_book() -> Book {
+        let mut book = Book::default();
+        book.apply_changes(&sample::changes(SampleOptions { today: sample::SAMPLE_TODAY, months: 18 }));
+        let _ = sample::finish(&mut book, sample::SAMPLE_TODAY);
+        book
+    }
+
+    const STATEMENT: &str = "Account: Everyday Checking ••4471\nPosting Date,Description,Amount\n\
+        11/28/2026,WILLOWBROOK HARDWARE 0031,-42.10\n\
+        11/25/2026,SQ *SATURDAY FARMERS MARKET,-146.09\n\
+        11/22/2026,CHECK 1042,-125.00\n\
+        11/22/2026,JUNIPER CARD SVCS PAYMENT,-1301.55\n\
+        11/16/2026,ONLINE TRANSFER TO SAV ••9902,-400.00\n";
+
+    #[test]
+    fn rows_already_imported_are_skipped_even_when_payees_were_renamed() {
+        let book = sample_book();
+        let checking = book.accounts.iter().find(|a| a.name == "Everyday Checking").unwrap().id;
+        let det = cw_import::detect(STATEMENT.as_bytes(), Some("checking.csv")).unwrap();
+        assert_eq!(det.account.number_masked.as_deref(), Some("••••4471"), "the bank's own mask is kept");
+        let parsed = cw_import::parse(STATEMENT.as_bytes(), &det).unwrap();
+        let p = plan(&book, &Categorizer::train(&book), &parsed, checking, "checking.csv");
+        // The card payment and the savings transfer are stored under friendlier payee names
+        // ("Rewards Visa", "Transfer to Rainy Day Savings"); the bank text still matches.
+        assert_eq!(p.duplicates(), 4, "{:#?}", p.rows.iter().map(|r| (&r.payee, r.duplicate_of)).collect::<Vec<_>>());
+        assert_eq!(p.possible_duplicates(), 0);
+        assert_eq!(p.included(), 1);
+        assert_eq!(p.duplicates() + p.possible_duplicates() + p.included(), p.rows.len() + p.possible_duplicates());
     }
 }

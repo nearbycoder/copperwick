@@ -419,8 +419,6 @@ pub struct App {
     pub headless: bool,
     /// Derived data for the views, recomputed when the ledger changes.
     pub d: Derived,
-    /// A deep link waiting until the ledger is open.
-    pub pending_link: Option<String>,
     /// A pop-up menu to draw in the window (Linux has no native pop-up menus).
     pub popup: Option<rune::PopupMenuRequest>,
     /// The menu-bar / tray icon, while it shows.
@@ -695,9 +693,6 @@ impl App {
         }
         self.sync_trial();
         self.after_change();
-        if let Some(link) = self.pending_link.take() {
-            self.handle_link(&link);
-        }
     }
 
     /// Keep the trial clock in `license.json` and a copy inside the (encrypted) ledger in step,

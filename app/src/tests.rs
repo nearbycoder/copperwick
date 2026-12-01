@@ -293,6 +293,23 @@ fn deep_link_activates_the_license() {
 }
 
 #[test]
+fn deep_link_works_before_any_ledger_exists() {
+    // Bought right after installing: the link arrives while the welcome screen shows.
+    let mut h = harness(|_| {});
+    assert_eq!(h.state().phase, Phase::Welcome);
+    let link = cw_license::activation_link(&vector_key(1));
+    h.rt.update(move |s, _| crate::boot::link(s, &link));
+    h.settle();
+    assert!(h.state().ent.is_licensed());
+    assert!(h.text().contains("Copperwick is activated"), "{}", h.text());
+    assert!(crate::license::LicenseFile::load(&h.state().paths).key.is_some());
+    // A bad link explains itself in the license dialog, also on the welcome screen.
+    h.rt.update(|s, _| crate::boot::link(s, "copperwick://activate?key=CW1-nope"));
+    h.settle();
+    assert!(matches!(h.state().dialog, Some(Dialog::License(_))));
+}
+
+#[test]
 fn license_dialog_rejects_bad_keys_and_accepts_good_ones() {
     let mut h = harness(|s| {
         crate::scenes::load_sample(s);

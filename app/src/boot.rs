@@ -104,7 +104,6 @@ pub fn init_at(worker: Arc<Worker>, headless: bool, paths: Paths) -> App {
         key: None,
         headless,
         d: Derived::default(),
-        pending_link: None,
         popup: None,
         tray: None,
     }
@@ -226,12 +225,10 @@ fn bill_reminders(s: &App) {
     }
 }
 
+/// `copperwick://…` from the browser. Licenses don't depend on the ledger, so a link works on
+/// the welcome and unlock screens too (dialogs and toasts show in every phase).
 pub fn link(s: &mut App, url: &str) {
-    if s.phase == Phase::Ready {
-        s.handle_link(url);
-    } else {
-        s.pending_link = Some(url.to_string());
-    }
+    s.handle_link(url);
 }
 
 pub fn open_files(s: &mut App, paths: &[std::path::PathBuf]) {
