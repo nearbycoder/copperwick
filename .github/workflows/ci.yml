@@ -133,13 +133,20 @@ jobs:
             export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
           fi
           scripts/package-macos.sh
+      - name: NSIS and Perl for packaging (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          # Git Bash's own perl can't configure OpenSSL; point openssl-src at the runner's Windows Perl.
+          $perl = (Get-Command perl -All | Where-Object { $_.Source -notmatch '\\Git\\' } | Select-Object -First 1).Source
+          Write-Output "OpenSSL will be configured with $perl"
+          "OPENSSL_SRC_PERL=$perl" >> $env:GITHUB_ENV
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: bash
         env:
           COPPERWICK_FEATURES: ${{ matrix.features }}
-          # Git Bash's own perl can't configure OpenSSL; use the runner's Strawberry Perl.
-          OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
           # A short target dir keeps llama.cpp's nested Vulkan builds under the 260-character limit.
           CARGO_TARGET_DIR: C:/t
           WINDOWS_SIGN_CERT_PFX_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_PFX_BASE64 }}
