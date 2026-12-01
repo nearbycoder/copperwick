@@ -9,13 +9,16 @@ VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 # llama.cpp's Vulkan shader generator nests CMake builds deep enough to pass Windows' 260-character
 # path limit under target\x86_64-pc-windows-msvc\dist\build\….
 TARGET_DIR=${CARGO_TARGET_DIR:-target}
-if [[ "${COPPERWICK_FEATURES:-}" == *vulkan* ]]; then
-  # Visual Studio MSBuild can race ExternalProject_Add(vulkan-shaders-gen) configure vs install
-  # steps when built with parallel nodes; serializing CMake prevents the intermittent failure.
-  export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-1}"
-fi
 if [[ "${1:-}" != "--skip-build" ]]; then
-  cargo build --profile dist -p copperwick --features "${COPPERWICK_FEATURES:-}"
+  # Build in parallel first so all Rust crates compile at full speed. Visual Studio 18 MSBuild
+  # intermittently races ExternalProject_Add(vulkan-shaders-gen) configure vs install when
+  # NUM_JOBS > 1; if that happens, wipe llama-cpp-sys-2's out dir and finish cleanly with -j 1
+  # (which sets NUM_JOBS=1 -> cmake --build --parallel 1).
+  if ! cargo build --profile dist -p copperwick --features "${COPPERWICK_FEATURES:-}"; then
+    echo "Initial parallel build failed; cleaning llama-cpp-sys-2 out dir and retrying with -j 1..."
+    rm -rf "$TARGET_DIR"/dist/build/llama-cpp-sys-2-*/out
+    cargo build --profile dist -p copperwick --features "${COPPERWICK_FEATURES:-}" -j 1
+  fi
 fi
 BIN=$TARGET_DIR/dist
 STAGE=dist/windows/stage
