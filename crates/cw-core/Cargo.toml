@@ -1,0 +1,30 @@
+[package]
+name = "cw-core"
+description = "Copperwick's ledger: encrypted SQLite storage, domain model, budgets, reports, rules, categoriser, recurring bills, goals, net worth, backups and export."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+cw-import = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+sha2 = { workspace = true }
+rand = { workspace = true }
+base64 = { workspace = true }
+argon2 = "0.5"
+zeroize = "1.8"
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }
+
+# SQLCipher: Apple's CommonCrypto on macOS, statically vendored OpenSSL elsewhere.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "functions", "hooks"] }
+
+[target.'cfg(not(target_vendor = "apple"))'.dependencies]
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "functions", "hooks"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
