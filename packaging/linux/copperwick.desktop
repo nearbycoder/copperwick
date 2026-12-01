@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Copperwick
+GenericName=Personal budget
+Comment=A private budget that lives on your computer
+Exec=copperwick %U
+Icon=copperwick
+Terminal=false
+Categories=Office;Finance;
+Keywords=budget;money;finance;bank;ledger;
+MimeType=x-scheme-handler/copperwick;text/csv;application/x-ofx;application/vnd.intu.qfx;application/x-qw;
+StartupWMClass=copperwick

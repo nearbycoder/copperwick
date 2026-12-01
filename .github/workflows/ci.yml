@@ -1,0 +1,192 @@
+# Copperwick CI.
+#
+# Kept lean for a private repo's Actions minutes:
+#  - Branches and pull requests: one quick Linux job (format, lints, core tests).
+#  - main, tags and manual runs: the full macOS / Windows / Linux matrix that tests, builds and
+#    packages installers. macOS minutes cost 10×, so day-to-day macOS work happens locally.
+#  - Rust builds are cached; docs-only and site-only changes don't run CI at all.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "site/**", "docs/**", "service/**", ".github/workflows/service.yml"]
+  pull_request:
+    paths-ignore: ["**.md", "site/**", "docs/**", "service/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  # The license and update public keys this build trusts (public, not secrets). Unset = staging keys.
+  CW_LICENSE_PUBKEYS: ${{ vars.CW_LICENSE_PUBKEYS }}
+  CW_UPDATE_PUBKEYS: ${{ vars.CW_UPDATE_PUBKEYS }}
+
+jobs:
+  quick:
+    name: Quick checks (Linux)
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux
+      - name: Linux libraries
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libfontconfig-dev
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Core tests (license, import, ledger, Q&A, models)
+        run: cargo test -p cw-license -p cw-import -p cw-core -p cw-ask -p cw-llm --no-default-features
+
+  build:
+    name: Test & package (${{ matrix.name }})
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS universal
+            os: macos-15
+            features: ""
+          - name: Windows x64
+            os: windows-2025
+            features: vulkan
+          - name: Linux x64
+            os: ubuntu-22.04
+            features: vulkan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ${{ runner.os }}
+          cache-on-failure: true
+
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libfontconfig-dev libxkbcommon-x11-0 \
+            mesa-vulkan-drivers libvulkan-dev glslc xvfb clang file
+          curl -fsSL -o /usr/local/bin/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /usr/local/bin/appimagetool
+      - name: Vulkan SDK (Windows)
+        if: runner.os == 'Windows'
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+      - name: NASM (Windows, for the bundled OpenSSL)
+        if: runner.os == 'Windows'
+        uses: ilammy/setup-nasm@v1
+
+      - name: Tests (core crates and the app's headless UI tests)
+        run: cargo test --workspace --exclude cw-llm
+      - name: Model crate tests
+        run: cargo test -p cw-llm
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        env:
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+        run: |
+          if [ -n "$MACOS_CERT_P12_BASE64" ]; then
+            echo "$MACOS_CERT_P12_BASE64" | base64 --decode > cert.p12
+            security create-keychain -p ci build.keychain
+            security default-keychain -s build.keychain
+            security unlock-keychain -p ci build.keychain
+            security import cert.p12 -k build.keychain -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple: -s -k ci build.keychain
+            rm cert.p12
+          fi
+          if [ -n "$APPLE_API_KEY_P8_BASE64" ]; then
+            echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+            export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+          fi
+          scripts/package-macos.sh
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          COPPERWICK_FEATURES: ${{ matrix.features }}
+          WINDOWS_SIGN_CERT_PFX_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_PFX_BASE64 }}
+          WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
+        run: |
+          export PATH="/c/Program Files (x86)/NSIS:$PATH"
+          scripts/package-windows.sh
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        env:
+          COPPERWICK_FEATURES: ${{ matrix.features }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: scripts/package-linux.sh
+
+      - name: Smoke test the packaged app (headless render)
+        shell: bash
+        run: scripts/smoke.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: copperwick-${{ runner.os }}
+          path: |
+            dist/*.dmg
+            dist/*.exe
+            dist/*.zip
+            dist/*.AppImage
+            dist/*.deb
+            dist/smoke/*.png
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Draft release on the site repo
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    env:
+      SITE_REPO_TOKEN: ${{ secrets.SITE_REPO_TOKEN }}
+      UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+      - name: Signed update manifest and draft pre-release
+        if: env.SITE_REPO_TOKEN != '' && env.UPDATE_SIGNING_KEY != ''
+        run: |
+          mkdir -p release && find artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.zip' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} release/ \;
+          VERSION="${GITHUB_REF_NAME#v}"
+          BASE="https://github.com/nearbycoder/copperwick-site/releases/download/$GITHUB_REF_NAME"
+          echo "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/update.key"
+          cargo run -q -p cw-keygen -- manifest --version "$VERSION" --dir release --base-url "$BASE" --download-page https://nearbycoder.github.io/copperwick-site/download/ > manifest.json
+          cargo run -q -p cw-keygen -- sign-manifest --seed-file "$RUNNER_TEMP/update.key" manifest.json > release/update-manifest.json
+          rm "$RUNNER_TEMP/update.key"
+          GH_TOKEN="$SITE_REPO_TOKEN" gh release create "$GITHUB_REF_NAME" release/* --repo nearbycoder/copperwick-site --draft --prerelease --title "Copperwick $VERSION" --notes-file CHANGELOG.md
+      - name: Explain the skip
+        if: env.SITE_REPO_TOKEN == '' || env.UPDATE_SIGNING_KEY == ''
+        run: echo "SITE_REPO_TOKEN / UPDATE_SIGNING_KEY not set; download the build artifacts and publish with scripts/publish-release.sh (RELEASE.md)."

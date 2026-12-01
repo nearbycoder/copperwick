@@ -15,6 +15,8 @@ hot = ["rune/hot"]
 tooling = ["rune/tooling", "rune/keys-overlay"]
 # Trust the throwaway test license key in a release build (local end-to-end testing only).
 dev-keys = ["cw-license/dev-keys"]
+# Windows/Linux: llama.cpp with Vulkan as a loadable backend (CPU fallback).
+vulkan = ["cw-llm/vulkan"]
 
 [dependencies]
 rune = { workspace = true, features = ["native-file-dialog"] }
@@ -32,3 +34,6 @@ ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] 
 
 [dev-dependencies]
 tempfile = { workspace = true }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

@@ -411,6 +411,8 @@ pub struct App {
     pub pending_link: Option<String>,
     /// A pop-up menu to draw in the window (Linux has no native pop-up menus).
     pub popup: Option<rune::PopupMenuRequest>,
+    /// The menu-bar / tray icon, while it shows.
+    pub tray: Option<rune::Tray>,
 }
 
 /// Numbers the views read, computed once per change instead of every frame.
@@ -587,6 +589,10 @@ impl App {
             balances: cw_core::networth::balances(b, self.today),
             uncategorized: b.uncategorized_count(),
         };
+        if let Some(t) = &self.tray {
+            t.set_menu(crate::tray::menu(self));
+            t.set_tooltip(format!("Copperwick · {} spent in {}", self.money(self.d.this_month.spending), self.month.label()));
+        }
     }
 
     /// Filter and sort the transactions list.

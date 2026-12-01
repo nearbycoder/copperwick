@@ -98,6 +98,7 @@ pub fn init_at(worker: Arc<Worker>, headless: bool, paths: Paths) -> App {
         d: Derived::default(),
         pending_link: None,
         popup: None,
+        tray: None,
     }
 }
 

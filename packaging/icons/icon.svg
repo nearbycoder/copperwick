@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FCF7EE"/>
+      <stop offset="1" stop-color="#EFE1C9"/>
+    </linearGradient>
+    <radialGradient id="coin" cx="0.36" cy="0.30" r="0.85">
+      <stop offset="0" stop-color="#EDB084"/>
+      <stop offset="0.5" stop-color="#C6743F"/>
+      <stop offset="1" stop-color="#8A4523"/>
+    </radialGradient>
+    <radialGradient id="flame" cx="0.5" cy="0.75" r="0.7">
+      <stop offset="0" stop-color="#FFE7A3"/>
+      <stop offset="0.6" stop-color="#F2A93B"/>
+      <stop offset="1" stop-color="#D9772B"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#5A3A20" flood-opacity="0.30"/>
+    </filter>
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#6B4A2A" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#paper)" filter="url(#soft)"/>
+  <g stroke="#DCCAA9" stroke-width="5">
+    <line x1="170" y1="290" x2="854" y2="290"/>
+    <line x1="170" y1="370" x2="854" y2="370"/>
+    <line x1="170" y1="450" x2="854" y2="450"/>
+    <line x1="170" y1="530" x2="854" y2="530"/>
+    <line x1="170" y1="610" x2="854" y2="610"/>
+    <line x1="170" y1="690" x2="854" y2="690"/>
+    <line x1="170" y1="770" x2="854" y2="770"/>
+  </g>
+  <line x1="268" y1="170" x2="268" y2="854" stroke="#E3A99C" stroke-width="5"/>
+  <circle cx="530" cy="575" r="238" fill="url(#coin)" filter="url(#shadow)"/>
+  <circle cx="530" cy="575" r="196" fill="none" stroke="#F6CFAA" stroke-opacity="0.6" stroke-width="9"/>
+  <g stroke="#FCF1E3" stroke-width="30" stroke-linecap="round">
+    <line x1="438" y1="510" x2="622" y2="510"/>
+    <line x1="438" y1="580" x2="622" y2="580"/>
+    <line x1="438" y1="650" x2="550" y2="650"/>
+  </g>
+  <line x1="530" y1="337" x2="530" y2="300" stroke="#5A3A20" stroke-width="10" stroke-linecap="round"/>
+  <path d="M530 196 C 566 238 578 270 530 306 C 482 270 494 238 530 196 Z" fill="url(#flame)"/>
+</svg>

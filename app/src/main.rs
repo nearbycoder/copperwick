@@ -1,6 +1,7 @@
 //! Copperwick: a private, local-first budget with on-device AI. Pay once.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod actions;
 mod boot;
@@ -12,6 +13,7 @@ mod scenes;
 mod settings;
 mod state;
 mod theme;
+mod tray;
 mod ui;
 mod worker;
 
@@ -159,8 +161,18 @@ fn main() {
         let h = handle.clone();
         move || h.wake()
     }));
+    if cfg!(target_os = "macos") {
+        // Closing the window keeps the app (Dock and menu bar), as Mac apps do.
+        app = app.keep_running();
+    }
     app = app.on_ready(move |_w| {
-        handle.update(|s: &mut App, tx: &mut Tx| boot::start(s, tx));
+        let h = handle.clone();
+        handle.update(move |s: &mut App, tx: &mut Tx| {
+            if s.settings.tray && s.tray.is_none() {
+                s.tray = tray::start(h.clone());
+            }
+            boot::start(s, tx);
+        });
     });
     app.run();
 }

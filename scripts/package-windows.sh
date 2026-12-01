@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Build the Windows installer (NSIS) and portable zip. Runs in Git Bash on a Windows runner.
+# Signing runs when WINDOWS_SIGN_* is set (see RELEASE.md).
+# Usage: scripts/package-windows.sh [--skip-build]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+TARGET=x86_64-pc-windows-msvc
+if [[ "${1:-}" != "--skip-build" ]]; then
+  cargo build --release -p copperwick --target "$TARGET" --features "${COPPERWICK_FEATURES:-}"
+fi
+BIN=target/$TARGET/release
+STAGE=dist/windows/stage
+rm -rf dist/windows && mkdir -p "$STAGE"
+cp "$BIN/copperwick.exe" "$STAGE/Copperwick.exe"
+cp "$BIN"/*.dll "$STAGE/" 2>/dev/null || true
+BACKENDS=$(find target/$TARGET/release/build -type d -path '*llama-cpp-sys-2*/out/backends' | head -1)
+if [[ -n "$BACKENDS" ]]; then mkdir -p "$STAGE/llama-backends" && cp "$BACKENDS"/* "$STAGE/llama-backends/"; fi
+cp packaging/icons/Copperwick.ico "$STAGE/Copperwick.ico"
+cp THIRD_PARTY_NOTICES.md "$STAGE/" 2>/dev/null || true
+cp EULA.md "$STAGE/EULA.txt" 2>/dev/null || echo "See https://nearbycoder.github.io/copperwick-site/terms/" > "$STAGE/EULA.txt"
+
+sign() {
+  local f="$1"
+  if [[ -n "${WINDOWS_SIGN_CERT_PFX_BASE64:-}" ]]; then
+    echo "$WINDOWS_SIGN_CERT_PFX_BASE64" | base64 -d > /tmp/cert.pfx
+    signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f /tmp/cert.pfx /p "$WINDOWS_SIGN_CERT_PASSWORD" "$f"
+    rm -f /tmp/cert.pfx
+  fi
+}
+sign "$STAGE/Copperwick.exe"
+
+SETUP="dist/Copperwick-$VERSION-windows-x64-setup.exe"
+makensis -V2 -DVERSION="$VERSION" -DSTAGE="$(cygpath -w "$PWD/$STAGE")" -DOUTFILE="$(cygpath -w "$PWD/$SETUP")" packaging/windows/copperwick.nsi
+sign "$SETUP"
+
+PORTABLE="dist/windows/Copperwick"
+mkdir -p "$PORTABLE" && cp -r "$STAGE"/* "$PORTABLE/"
+echo "Copperwick keeps its data in the Data folder next to this file while it exists." > "$PORTABLE/portable.txt"
+(cd dist/windows && 7z a -tzip "../Copperwick-$VERSION-windows-x64-portable.zip" Copperwick >/dev/null)
+ls -la dist/
