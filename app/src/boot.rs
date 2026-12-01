@@ -37,6 +37,10 @@ pub fn init(worker: Arc<Worker>, headless: bool) -> App {
     } else {
         Paths::resolve()
     };
+    init_at(worker, headless, paths)
+}
+
+pub fn init_at(worker: Arc<Worker>, headless: bool, paths: Paths) -> App {
     let settings = if headless { Settings::default() } else { Settings::load(&paths) };
     let today = today();
     let now = if std::env::var_os("COPPERWICK_TODAY").is_some() {

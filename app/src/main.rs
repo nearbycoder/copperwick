@@ -15,6 +15,9 @@ mod theme;
 mod ui;
 mod worker;
 
+#[cfg(test)]
+mod tests;
+
 use std::sync::Arc;
 
 use rune::{AppSpec, Chrome, Chord, KeyEvent, MenuItem, Tx};
@@ -113,6 +116,28 @@ fn menus() -> Vec<MenuItem<App>> {
     ]
 }
 
+/// The configured app, shared by `main` and the UI tests.
+pub fn build_app(init: impl FnOnce() -> App + 'static) -> rune::App<App> {
+    let spec = AppSpec {
+        scenes: scenes::SCENES,
+        poll: Some(poll),
+        on_key: Some(on_key),
+        min_size: Some((900.0, 620.0)),
+        ..AppSpec::new("Copperwick", (1280.0, 820.0), boot::placeholder, ui::view)
+    };
+    let mut app = rune::App::new(spec)
+        .init(init)
+        .chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 25.0)), drag_regions: true })
+        .on_open_url(|s: &mut App, url: &str, _tx: &mut Tx| boot::link(s, url))
+        .on_open_files(|s: &mut App, paths: &[std::path::PathBuf], _tx: &mut Tx| boot::open_files(s, paths))
+        .on_popup_menu(ui::dialogs::popup_fallback)
+        .standard_menus();
+    for m in menus() {
+        app = app.menu_item(m);
+    }
+    app
+}
+
 fn main() {
     let headless = headless_args();
     if !headless {
@@ -127,24 +152,8 @@ fn main() {
     }
     theme::register_fonts();
     let worker = Arc::new(if headless { worker::Worker::inline() } else { worker::Worker::threaded() });
-    let spec = AppSpec {
-        scenes: scenes::SCENES,
-        poll: Some(poll),
-        on_key: Some(on_key),
-        min_size: Some((900.0, 620.0)),
-        ..AppSpec::new("Copperwick", (1280.0, 820.0), boot::placeholder, ui::view)
-    };
     let w = worker.clone();
-    let mut app = rune::App::new(spec)
-        .init(move || boot::init(w, headless))
-        .chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 25.0)), drag_regions: true })
-        .on_open_url(|s: &mut App, url: &str, _tx: &mut Tx| boot::link(s, url))
-        .on_open_files(|s: &mut App, paths: &[std::path::PathBuf], _tx: &mut Tx| boot::open_files(s, paths))
-        .on_popup_menu(ui::dialogs::popup_fallback)
-        .standard_menus();
-    for m in menus() {
-        app = app.menu_item(m);
-    }
+    let mut app = build_app(move || boot::init(w, headless));
     let handle = app.handle();
     worker.set_waker(Arc::new({
         let h = handle.clone();
