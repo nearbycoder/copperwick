@@ -9,40 +9,40 @@
       "label": "macOS (Apple silicon & Intel)",
       "kind": "dmg",
       "name": "Copperwick-1.0.0-macos-universal.dmg",
-      "size": 0,
-      "sha256": ""
+      "size": 35098876,
+      "sha256": "c261944d9941b7855861ce9644eb2f573afff04aa36e4e88940c10b251124b26"
     },
     {
       "platform": "windows",
       "label": "Windows 10/11 (x64) installer",
       "kind": "exe",
       "name": "Copperwick-1.0.0-windows-x64-setup.exe",
-      "size": 0,
-      "sha256": ""
+      "size": 15547340,
+      "sha256": "188004cddaaf2e1bfdf533b32d20ac1a79c43d7e3d0372120b4307a1ceeaeba1"
     },
     {
       "platform": "windows",
       "label": "Windows portable (zip)",
       "kind": "zip",
       "name": "Copperwick-1.0.0-windows-x64-portable.zip",
-      "size": 0,
-      "sha256": ""
+      "size": 29144895,
+      "sha256": "2f96059fbded703520a44726d12eb2b1d4d2dd199920d742f511731d381b4a6c"
     },
     {
       "platform": "linux",
       "label": "Linux AppImage (x86_64)",
       "kind": "appimage",
       "name": "Copperwick-1.0.0-linux-x86_64.AppImage",
-      "size": 0,
-      "sha256": ""
+      "size": 33221112,
+      "sha256": "34d863573d988a0100053a1c7c182b6a7dc1d7f6eccce9df349a5ed6fe349f29"
     },
     {
       "platform": "linux",
       "label": "Debian/Ubuntu (.deb)",
       "kind": "deb",
       "name": "copperwick_1.0.0_amd64.deb",
-      "size": 0,
-      "sha256": ""
+      "size": 22052104,
+      "sha256": "b5bbcd64f71785a39970371cb1525f9d39d5aeca32afb1f7dd29c040dc5ce6a5"
     }
   ]
 }

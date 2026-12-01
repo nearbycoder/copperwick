@@ -5,6 +5,7 @@
 //! cw-keygen mint --seed-file F --email E [--name N] [--id ID] [--date YYYY-MM-DD]
 //! cw-keygen verify <key>                             # against the keys this build trusts
 //! cw-keygen sign-manifest --seed-file F <manifest.json>   # prints the signed envelope
+//! cw-keygen verify-manifest <update-manifest.json>   # checks a signed manifest as the app does
 //! cw-keygen manifest --version V --dir D --base-url U [--notes TEXT]  # unsigned manifest from release files
 //! ```
 
@@ -71,6 +72,23 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 Err(e) => Err(e.to_string()),
             }
         }
+        Some("verify-manifest") => {
+            let path = args.get(1).ok_or("usage: cw-keygen verify-manifest <update-manifest.json>")?;
+            let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+            match cw_license::verify_manifest(&text) {
+                Ok(m) => {
+                    println!(
+                        "valid: {} {} ({} installers), published {}",
+                        m.product,
+                        m.version,
+                        m.artifacts.len(),
+                        m.published
+                    );
+                    Ok(())
+                }
+                Err(e) => Err(e.to_string()),
+            }
+        }
         Some("sign-manifest") => {
             let key = seed_from(&args)?;
             let path = args.iter().skip(1).find(|a| a.ends_with(".json")).ok_or("pass the manifest .json path")?;
@@ -121,7 +139,10 @@ fn run(args: Vec<String>) -> Result<(), String> {
             println!("{}", serde_json::to_string_pretty(&m).map_err(|e| e.to_string())?);
             Ok(())
         }
-        _ => Err("usage: cw-keygen keypair | mint | verify | sign-manifest | manifest (see source header)".into()),
+        _ => Err(
+            "usage: cw-keygen keypair | mint | verify | verify-manifest | sign-manifest | manifest (see source header)"
+                .into(),
+        ),
     }
 }
 

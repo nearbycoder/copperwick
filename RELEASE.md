@@ -15,6 +15,8 @@ Installers are built by CI (`.github/workflows/ci.yml`) on every push to `main` 
 ```sh
 gh run download <run-id> --repo nearbycoder/copperwick --dir artifacts      # CI installers
 scripts/publish-release.sh 1.0.1 artifacts                                     # signs the manifest, creates the release
+cargo run -q -p cw-keygen -- verify-manifest site/src/static/update-manifest.json   # check it as the app will
+site/scripts/publish.sh ../copperwick-site                                       # then commit + push there
 ```
 
 `scripts/publish-release.sh` collects the installers, writes `update-manifest.json` with `cw-keygen manifest`, signs it with the update key (`.secrets/staging_update_signing.key` by default, or `UPDATE_SIGNING_KEY_FILE`), copies it to `site/src/static/` for the website, and runs `gh release create … --prerelease` on the site repo. Then publish the site (`site/scripts/publish.sh`).
