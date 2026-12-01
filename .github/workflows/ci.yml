@@ -77,11 +77,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libwayland-dev libfontconfig-dev libxkbcommon-x11-0 \
-            mesa-vulkan-drivers libvulkan-dev glslc xvfb clang file
+            mesa-vulkan-drivers xvfb clang file
           curl -fsSL -o /usr/local/bin/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x /usr/local/bin/appimagetool
-      - name: Vulkan SDK (Windows)
-        if: runner.os == 'Windows'
+      - name: Vulkan SDK (Windows and Linux; Ubuntu 22.04 doesn't package glslc)
+        if: runner.os != 'macOS'
         uses: humbletim/install-vulkan-sdk@v1.2
         with:
           version: 1.4.309.0

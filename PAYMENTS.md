@@ -483,6 +483,12 @@ npm run e2e:smoke      # checkout → mock payment → license over HTTP; prints
 - **Driving the app:** `LINK=$(npm run -s e2e:smoke) && open "$LINK"` (macOS). `--verify` also runs
   `cargo run -p cw-keygen -- verify`, `--json` prints key/link/id, `--keep` leaves the dev server up,
   `--email`/`--name` set the purchaser.
+- **The whole purchase, end to end:** from the repo root,
+  `node scripts/e2e-purchase.mjs --app dist/macos/Copperwick.app` builds the site against this
+  service, buys in headless Chrome (buy page → mock payment → success page), checks the key with the
+  Rust verifier, starts the packaged app with a throwaway data folder, hands it the page's
+  `copperwick://activate` link through macOS, and checks the app stored the license. The service signs
+  with `.secrets/staging_license_signing.key` when present, so release builds accept the key.
 - **Fabricated webhooks:** sign `${timestamp}.${body}` with HMAC-SHA256 and the webhook secret
   (`t=<timestamp>,v1=<hex>`); see `stripeSignatureHeader` in `service/test/helpers.ts`. For the
   dev server, the secret is `whsec_copperwick_local_development_only`.
