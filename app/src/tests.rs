@@ -460,3 +460,72 @@ fn a_session_left_open_follows_the_date() {
     assert!(!h.state().ent.can_edit());
     assert!(h.has("banner-readonly"));
 }
+
+/// Serves `body` to every request on a local port (for the update check).
+fn serve_once_per_request(body: String) -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten().take(4) {
+            let mut stream = stream;
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    format!("http://{addr}/update-manifest.json")
+}
+
+#[test]
+fn update_check_trusts_only_signed_manifests() {
+    let key = cw_license::decode_signing_seed(
+        include_str!("../../crates/cw-license/testdata/test_update_signing.key").trim(),
+    )
+    .unwrap();
+    let manifest = cw_license::UpdateManifest {
+        product: "copperwick".into(),
+        version: "1.0.1".into(),
+        published: "2026-12-15".into(),
+        notes: "Fixes".into(),
+        notes_url: String::new(),
+        download_page: "https://nearbycoder.github.io/copperwick-site/download/".into(),
+        artifacts: vec![],
+    };
+    let signed = cw_license::sign_manifest(&manifest, &key);
+    let mut h = harness(loaded);
+    // A newer, correctly signed version: offered.
+    let url = serve_once_per_request(signed.clone());
+    h.rt.update(move |s, _| s.worker.send(crate::worker::Job::CheckUpdate { url }));
+    h.settle();
+    assert!(matches!(&h.state().update, UpdateState::Available(m) if m.version == "1.0.1"), "{:?}", h.state().update);
+    assert!(h.text().contains("Copperwick 1.0.1 is available"), "{}", h.text());
+    // The same manifest with its version changed after signing: refused.
+    let tampered = {
+        let mut env: serde_json::Value = serde_json::from_str(&signed).unwrap();
+        let mut m = manifest.clone();
+        m.version = "9.9.9".into();
+        env["payload"] = serde_json::Value::String(base64_url(&serde_json::to_vec(&m).unwrap()));
+        env.to_string()
+    };
+    let url = serve_once_per_request(tampered);
+    h.rt.update(move |s, _| s.worker.send(crate::worker::Job::CheckUpdate { url }));
+    h.settle();
+    assert!(matches!(&h.state().update, UpdateState::Failed(e) if e.contains("signature")), "{:?}", h.state().update);
+}
+
+fn base64_url(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let n = chunk.iter().enumerate().fold(0u32, |n, (i, b)| n | (u32::from(*b) << (16 - 8 * i)));
+        for i in 0..=chunk.len() {
+            out.push(A[((n >> (18 - 6 * i)) & 63) as usize] as char);
+        }
+    }
+    out
+}

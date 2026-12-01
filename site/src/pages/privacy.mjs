@@ -43,8 +43,8 @@ export function render(ctx) {
 
     <h3>The only network requests the app makes</h3>
     <ol>
-      <li><strong>Update check (optional).</strong> Copperwick can check GitHub Releases for a newer version. You can turn this off in the app’s settings. GitHub, Inc. receives the request, including your IP address and basic technical information such as the app’s user agent, under <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy statement</a>. No information about your finances or how you use the app is included.</li>
-      <li><strong>AI model download (once).</strong> The first time the on-device AI is needed, Copperwick downloads the model from Hugging Face and checks it against a published checksum. Hugging Face receives the request, including your IP address, under <a href="https://huggingface.co/privacy">Hugging Face’s privacy policy</a>. After that, the model runs entirely on your computer.</li>
+      <li><strong>Update check (optional).</strong> Copperwick can check this website for a newer version (it downloads one small, signed file). You can turn this off in the app’s settings. GitHub, Inc. receives the request, including your IP address and basic technical information such as the app’s user agent, under <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy statement</a>. No information about your finances or how you use the app is included.</li>
+      <li><strong>AI model download (only if you choose it).</strong> If you add the optional language model for freer questions, Copperwick downloads it once from Hugging Face and checks it against a published checksum. Hugging Face receives the request, including your IP address, under <a href="https://huggingface.co/privacy">Hugging Face’s privacy policy</a>. After that, the model runs entirely on your computer.</li>
     </ol>
 
     <h3>License keys</h3>

@@ -170,7 +170,7 @@ pub fn after_open(s: &mut App) {
     }
     if s.settings.check_updates {
         s.update = UpdateState::Checking;
-        s.worker.send(Job::CheckUpdate { url: UPDATE_URL.into() });
+        s.worker.send(Job::CheckUpdate { url: update_url() });
     }
     if let Entitlement::Trial { days_left, .. } = s.ent
         && days_left <= 2
@@ -200,8 +200,14 @@ pub fn secs_to_midnight() -> f64 {
     (next - now.naive_local()).num_milliseconds().max(1_000) as f64 / 1000.0
 }
 
-pub const UPDATE_URL: &str =
-    "https://github.com/nearbycoder/copperwick-site/releases/latest/download/update-manifest.json";
+/// The signed update manifest, published with the website at each release. (GitHub's
+/// `releases/latest` skips pre-releases, so it can't be the source while builds are unsigned.)
+pub const UPDATE_URL: &str = "https://nearbycoder.github.io/copperwick-site/update-manifest.json";
+
+/// Where to check for updates: `COPPERWICK_UPDATE_URL` overrides it (testing a staged release).
+pub fn update_url() -> String {
+    std::env::var("COPPERWICK_UPDATE_URL").ok().filter(|u| !u.trim().is_empty()).unwrap_or_else(|| UPDATE_URL.into())
+}
 
 pub fn notify(id: &str, title: &str, body: &str) {
     if rune_notify::available() {

@@ -8,7 +8,7 @@ Installers are built by CI (`.github/workflows/ci.yml`) on every push to `main` 
 2. `cargo test --workspace && scripts/smoke.sh` locally; `scripts/package-macos.sh` and try the `.dmg`.
 3. Push to `main`; wait for CI to go green on all three OSes.
 4. Tag: `git tag v1.0.1 && git push origin v1.0.1`. CI builds again and, when `SITE_REPO_TOKEN` and `UPDATE_SIGNING_KEY` are set, drafts a pre-release on the site repo with every installer and a signed `update-manifest.json`. Otherwise publish by hand (below).
-5. Review the draft release, then publish it. Update `site/data/release.json` (sizes and SHA-256s) and redeploy the site.
+5. Review the draft release, then publish it. Update `site/data/release.json` (sizes and SHA-256s), put the release's signed `update-manifest.json` in `site/src/static/` (`publish-release.sh` does this for you), and redeploy the site. The app's update check reads `https://nearbycoder.github.io/copperwick-site/update-manifest.json`: GitHub's `releases/latest` link skips pre-releases, so the website serves the manifest instead. Only its Ed25519 signature is trusted, not the host.
 
 ### Publishing by hand
 
@@ -17,7 +17,7 @@ gh run download <run-id> --repo nearbycoder/copperwick --dir artifacts      # CI
 scripts/publish-release.sh 1.0.1 artifacts                                     # signs the manifest, creates the release
 ```
 
-`scripts/publish-release.sh` collects the installers, writes `update-manifest.json` with `cw-keygen manifest`, signs it with the update key (`.secrets/staging_update_signing.key` by default, or `UPDATE_SIGNING_KEY_FILE`), and runs `gh release create … --prerelease` on the site repo.
+`scripts/publish-release.sh` collects the installers, writes `update-manifest.json` with `cw-keygen manifest`, signs it with the update key (`.secrets/staging_update_signing.key` by default, or `UPDATE_SIGNING_KEY_FILE`), copies it to `site/src/static/` for the website, and runs `gh release create … --prerelease` on the site repo. Then publish the site (`site/scripts/publish.sh`).
 
 ## Keys
 

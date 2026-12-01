@@ -19,7 +19,7 @@ Copperwick is built so your financial data never leaves your computer. This is h
 
 ## The only network requests (both optional)
 
-1. **Update check** (on by default; Settings → Updates). At launch, Copperwick downloads a small signed file from GitHub Releases (`github.com/nearbycoder/copperwick-site`) to see if a newer version exists. Nothing about you or your data is sent beyond what any web request carries (your IP address and the app's version in the user agent). Turn it off for a fully silent app.
+1. **Update check** (on by default; Settings → Updates). At launch, Copperwick downloads a small signed file from the Copperwick website (`nearbycoder.github.io/copperwick-site/update-manifest.json`, hosted by GitHub Pages) to see if a newer version exists; installers themselves come from GitHub Releases when you choose to download one. Nothing about you or your data is sent beyond what any web request carries (your IP address and the app's version in the user agent). Turn it off for a fully silent app.
 2. **Model download** (only when you choose it; Settings → On-device AI). The model file is downloaded once from Hugging Face and verified against its SHA-256. Your data and questions are never sent. You can instead import a model file you already have.
 
 Opening the Buy page opens your browser at the Copperwick website; purchases are handled there (by Stripe), not in the app.

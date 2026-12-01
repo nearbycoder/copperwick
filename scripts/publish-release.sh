@@ -12,7 +12,10 @@ ls -la "$OUT"
 BASE="https://github.com/$REPO/releases/download/v$VERSION"
 cargo run -q -p cw-keygen -- manifest --version "$VERSION" --dir "$OUT" --base-url "$BASE" \
   --download-page "https://nearbycoder.github.io/copperwick-site/download/" \
-  --notes-url "https://nearbycoder.github.io/copperwick-site/changelog/" --notes "First release." > "$OUT/manifest.json"
+  --notes-url "https://nearbycoder.github.io/copperwick-site/changelog/" --notes "${RELEASE_NOTES:-See what's new in the changelog.}" > "$OUT/manifest.json"
 cargo run -q -p cw-keygen -- sign-manifest --seed-file "$KEY" "$OUT/manifest.json" > "$OUT/update-manifest.json"
 rm "$OUT/manifest.json"
+# The app reads the manifest from the website (GitHub's releases/latest skips pre-releases):
+# publish the site afterwards so it serves this copy.
+cp "$OUT/update-manifest.json" site/src/static/update-manifest.json
 gh release create "v$VERSION" "$OUT"/* --repo "$REPO" --prerelease --title "Copperwick $VERSION" --notes-file CHANGELOG.md

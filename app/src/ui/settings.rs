@@ -424,7 +424,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         ))
         .child(row().gap(10.0).center_y().child(w::small(update_status, c).wrap().shrink()).child(Button::new("Check now").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(|s: &mut App| {
             s.update = UpdateState::Checking;
-            s.worker.send(Job::CheckUpdate { url: crate::boot::UPDATE_URL.into() });
+            s.worker.send(Job::CheckUpdate { url: crate::boot::update_url() });
         }).build(k).key("check-updates")));
     if let UpdateState::Available(m) = &s.update {
         let url = if m.download_page.is_empty() {

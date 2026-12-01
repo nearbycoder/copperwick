@@ -21,7 +21,7 @@ export function faqItems(ctx) {
     },
     {
       q: 'Is my financial data really private?',
-      a: `<p>Yes. Your data never leaves your computer: there’s no account, no telemetry and no cloud sync, and Copperwick works fully offline. The database is encrypted on disk, with an optional passphrase. The app makes only two network requests: an optional update check against GitHub Releases, which you can turn off, and the one-time AI model download from Hugging Face. Neither includes any of your data.</p>`,
+      a: `<p>Yes. Your data never leaves your computer: there’s no account, no telemetry and no cloud sync, and Copperwick works fully offline. The database is encrypted on disk, with an optional passphrase. The app makes only two network requests: an optional update check against this website, which you can turn off, and, only if you choose it, the one-time AI model download from Hugging Face. Neither includes any of your data.</p>`,
     },
     {
       q: 'Can I get my data out?',
@@ -37,7 +37,7 @@ export function faqItems(ctx) {
     },
     {
       q: 'How do updates work?',
-      a: `<p>Every 1.x update is included in your license. Copperwick can check GitHub Releases for new versions; you can turn that off and check the <a href="${u('changelog/')}">changelog</a> yourself instead.</p>`,
+      a: `<p>Every 1.x update is included in your license. Copperwick can check this website for new versions (a small signed file); you can turn that off and check the <a href="${u('changelog/')}">changelog</a> yourself instead.</p>`,
     },
     {
       q: 'Can I use one license on more than one computer?',

@@ -325,7 +325,7 @@ function privacy() {
             <p class="receipt-title">Every network request Copperwick makes</p>
             <hr class="receipt-rule">
             <ol class="receipt-lines">
-              <li class="receipt-line request"><span><strong>Update check</strong><br><span class="fine">GitHub Releases · optional, can be turned off</span></span></li>
+              <li class="receipt-line request"><span><strong>Update check</strong><br><span class="fine">This website (GitHub Pages) · optional, can be turned off</span></span></li>
               <li class="receipt-line request"><span><strong>AI model download</strong><br><span class="fine">Hugging Face · only if you choose it, checksum-verified</span></span></li>
             </ol>
             <hr class="receipt-rule">

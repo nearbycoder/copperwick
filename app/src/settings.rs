@@ -17,7 +17,7 @@ pub enum Appearance {
 #[serde(default)]
 pub struct Settings {
     pub appearance: Appearance,
-    /// Check GitHub Releases for a new version at launch (one request; no data sent).
+    /// Check the website's signed update manifest for a new version at launch (one request; no data sent).
     pub check_updates: bool,
     /// The on-device model to use (`cw_llm::MODELS` id); None = the recommended one.
     pub model: Option<String>,
