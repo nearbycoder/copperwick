@@ -40,7 +40,7 @@ function resolveInternal(url) {
   return fs.existsSync(file);
 }
 
-const ALLOWED_EXTERNAL = /^(https:\/\/(github\.com|docs\.github\.com|huggingface\.co|nearbycoder\.github\.io)\/)/;
+const ALLOWED_EXTERNAL = /^(https:\/\/(github\.com|docs\.github\.com|huggingface\.co|nearbycoder\.github\.io|buymeacoffee\.com)\/)/;
 
 for (const file of htmlFiles) {
   const rel = path.relative(dist, file);
