@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.2.0 — 2026-12-12
+
+Performance, reliability, security hardening, and dependency updates across every crate, the desktop app, and the website.
+
+### Performance
+- **2.5× faster bank file imports:** Zero-copy UTF-8 decoding (`Cow<str>`), zero-allocation delimited cell parsing, stack-buffered numeric/date parsers, zero-allocation merchant prefix stripping, and stack-buffered duplicate/transfer similarity matching cut 100,000-row CSV detection and parsing from `51.8 ms` to `20.4 ms` (`12.4 ms` to `5.1 ms` for 20,000 rows).
+- **Indexed ledger engine (`cw-core`):** Added O(1) lookup indices across accounts, categories, payees, and transactions; binary-searched date-range queries and running balances; incremental `apply_changes`; single-pass net-worth sweeps, cash-flow, trends, and budget calculations; pre-compiled rules; and zero-allocation Naive Bayes feature hashing.
+- **Responsive desktop UI:** Eliminated per-frame filesystem and Argon2id work on the UI thread; cached computed reports, bills/goals/rules summaries, import mapping previews, theme palettes, keyboard chords, and unit-circle chart geometry; reused persistent read-only SQLite connections and HTTP clients on background workers; and switched month navigation to skip non-month recomputation.
+- **Faster Ask queries & leaner website:** Cached prepared SQLite statements, added zero-copy parameter binding, shared merchant lookups across prompt and grammar generation, and added JS/CSS/HTML minification plus background-tab video pausing and safe DOM construction on the site.
+
+### Reliability & security hardening
+- Fixed edge-case bugs in `DeleteGroup` (merging budgets and preserving split-transaction categories), `DeleteTxns` (deleting both legs of a transfer cleanly), `apply_changes` duplicate transactions, `i64::MIN` CSV export formatting, tiny donut chart arc inversion, multi-byte UTF-8 truncation in Ask SQL validation, and invalid regex validation in the rule editor.
+- Hardened key handling with memory zeroization (`zeroize`) across SQLCipher keys, passphrases, keychain/keyfile loaders, `cw-update` seed decoding, and `cw-keygen`; added rollback on failed rekey; switched atomic writes to `0o600` with `sync_all()`; and streamed large installer files during SHA-256 manifest generation.
+- Improved on-device model downloads (`cw-llm`): cached system RAM queries, fixed free-space checks when resuming partial downloads, added immediate cancellation during SHA-256 verification, atomic temp-file imports, and empty-prompt / UTF-8 truncation guards in `llama.cpp` inference.
+
+### Dependencies
+- Updated Rune UI framework (`rune`, `rune-kit`, `rune-notify`, and workspace patches), `rusqlite 0.44` (SQLCipher), `ed25519-dalek 3.0`, `argon2 0.6`, `sha2 0.11`, `rand 0.10`, `base64 0.23`, `zeroize 1.9`, `ureq 3.6`, `sysinfo 0.40`, `chrono 0.4.46`, and GitHub Actions workflows. Removed unused workspace dependencies and regenerated [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
 ## 1.1.0 — 2026-12-01
 
 Copperwick is now **free and open source** under the [MIT License](LICENSE).

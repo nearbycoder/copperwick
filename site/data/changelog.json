@@ -1,6 +1,30 @@
 {
   "releases": [
     {
+      "version": "1.2.0",
+      "date": "2026-12-12",
+      "title": "Faster imports, snappier UI, and hardened security",
+      "summary": "40 rounds of performance and quality optimizations across bank file imports, ledger queries, desktop UI responsiveness, on-device AI downloads, cryptographic key hygiene, and updated dependencies.",
+      "sections": [
+        {
+          "heading": "Performance",
+          "items": [
+            "2.5× faster bank CSV imports (100,000 rows detect + parse in ~20 ms) via zero-copy decoding, stack-buffered amount/date/merchant parsers, and allocation-free duplicate similarity matching.",
+            "Added O(1) ledger lookup indices, binary-searched date ranges, single-pass net-worth and report aggregations, pre-compiled rules, and faster on-device categorization.",
+            "Eliminated per-frame disk reads and UI-thread passphrase hashing; cached reports, bills/goals/rules derivations, import previews, theme palettes, and chart geometry; and reused read-only SQLite connections on workers."
+          ]
+        },
+        {
+          "heading": "Reliability, security & dependencies",
+          "items": [
+            "Fixed edge cases in category group deletion, paired transfer deletion, split transactions, multi-byte UTF-8 Ask validation, invalid regex rules, and tiny donut chart slices.",
+            "Zeroized keys and passphrases in memory across the app, updater, and keygen tool; tightened atomic file permissions and syncs; and made model downloads cancel immediately during checksum verification and resume accurately on low disk space.",
+            "Updated Rune, rusqlite/SQLCipher, ed25519-dalek, argon2, sha2, rand, ureq, sysinfo, chrono, and refreshed third-party license notices."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.1.0",
       "date": "2026-12-01",
       "title": "Free & open source (MIT)",
