@@ -75,14 +75,45 @@ pub struct Book {
     pub meta: BTreeMap<String, String>,
     /// Bumped on every change; caches of derived data key off it.
     pub version: u64,
+    account_index: HashMap<Id, usize>,
+    group_index: HashMap<Id, usize>,
+    category_index: HashMap<Id, usize>,
+    payee_index: HashMap<Id, usize>,
     txn_index: HashMap<Id, usize>,
     payee_by_name: HashMap<String, Id>,
+    max_ids: [Id; 11],
 }
 
 pub const META_BASE_CURRENCY: &str = "base_currency";
 pub const META_BUDGET_MODE: &str = "budget_mode";
 pub const META_SAMPLE: &str = "sample_data";
 pub const META_CREATED: &str = "created_at";
+
+/// Exchange rate lookup against a `(currency, date)`-sorted rate slice.
+pub(crate) fn rate_in_slice(rates: &[Rate], base: &str, currency: &str, date: NaiveDate) -> Option<f64> {
+    if currency.eq_ignore_ascii_case(base) {
+        return Some(1.0);
+    }
+    let start = rates.partition_point(|r| r.currency.as_str() < currency);
+    if start < rates.len() && rates[start].currency == currency {
+        let end = start + rates[start..].partition_point(|r| r.currency == currency);
+        let sub = &rates[start..end];
+        let pos = sub.partition_point(|r| r.date <= date);
+        return if pos > 0 { Some(sub[pos - 1].rate) } else { sub.first().map(|r| r.rate) };
+    }
+    let mut best: Option<&Rate> = None;
+    let mut first_after: Option<&Rate> = None;
+    for r in rates.iter().filter(|r| r.currency.eq_ignore_ascii_case(currency)) {
+        if r.date <= date {
+            if best.is_none_or(|b| r.date > b.date) {
+                best = Some(r);
+            }
+        } else if first_after.is_none_or(|b| r.date < b.date) {
+            first_after = Some(r);
+        }
+    }
+    best.or(first_after).map(|r| r.rate)
+}
 
 impl Book {
     pub fn base_currency(&self) -> &str {
@@ -100,37 +131,113 @@ impl Book {
         self.meta.get(META_SAMPLE).is_some_and(|v| v == "1")
     }
 
+    fn rebuild_account_index(&mut self) {
+        self.accounts.sort_by(|a, b| a.sort.cmp(&b.sort).then(a.id.cmp(&b.id)));
+        self.account_index.clear();
+        self.account_index.reserve(self.accounts.len());
+        let mut max_id = 0;
+        for (i, a) in self.accounts.iter().enumerate() {
+            self.account_index.insert(a.id, i);
+            max_id = max_id.max(a.id);
+        }
+        self.max_ids[Table::Account as usize] = max_id;
+    }
+
+    fn rebuild_group_index(&mut self) {
+        self.groups.sort_by(|a, b| a.sort.cmp(&b.sort).then(a.id.cmp(&b.id)));
+        self.group_index.clear();
+        self.group_index.reserve(self.groups.len());
+        let mut max_id = 0;
+        for (i, g) in self.groups.iter().enumerate() {
+            self.group_index.insert(g.id, i);
+            max_id = max_id.max(g.id);
+        }
+        self.max_ids[Table::Group as usize] = max_id;
+    }
+
+    fn rebuild_category_index(&mut self) {
+        self.categories.sort_by(|a, b| a.sort.cmp(&b.sort).then(a.id.cmp(&b.id)));
+        self.category_index.clear();
+        self.category_index.reserve(self.categories.len());
+        let mut max_id = 0;
+        for (i, c) in self.categories.iter().enumerate() {
+            self.category_index.insert(c.id, i);
+            max_id = max_id.max(c.id);
+        }
+        self.max_ids[Table::Category as usize] = max_id;
+    }
+
+    fn rebuild_payee_index(&mut self) {
+        self.payee_index.clear();
+        self.payee_index.reserve(self.payees.len());
+        self.payee_by_name.clear();
+        self.payee_by_name.reserve(self.payees.len());
+        let mut max_id = 0;
+        for (i, p) in self.payees.iter().enumerate() {
+            self.payee_index.insert(p.id, i);
+            self.payee_by_name.insert(p.name.to_lowercase(), p.id);
+            max_id = max_id.max(p.id);
+        }
+        self.max_ids[Table::Payee as usize] = max_id;
+    }
+
+    fn rebuild_txn_index(&mut self) {
+        self.txns.sort_by(|a, b| b.date.cmp(&a.date).then(b.id.cmp(&a.id)));
+        self.txn_index.clear();
+        self.txn_index.reserve(self.txns.len());
+        let mut max_txn = 0;
+        let mut max_transfer = 0;
+        for (i, t) in self.txns.iter().enumerate() {
+            self.txn_index.insert(t.id, i);
+            max_txn = max_txn.max(t.id);
+            if let Some(tid) = t.transfer_id {
+                max_transfer = max_transfer.max(tid);
+            }
+        }
+        self.max_ids[Table::Txn as usize] = max_txn;
+        self.max_ids[Table::Transfer as usize] = max_transfer;
+    }
+
     /// Rebuild lookup indices after bulk loading.
     pub fn reindex(&mut self) {
-        self.txns.sort_by(|a, b| b.date.cmp(&a.date).then(b.id.cmp(&a.id)));
-        self.txn_index = self.txns.iter().enumerate().map(|(i, t)| (t.id, i)).collect();
-        self.payee_by_name = self.payees.iter().map(|p| (p.name.to_lowercase(), p.id)).collect();
-        self.accounts.sort_by(|a, b| a.sort.cmp(&b.sort).then(a.id.cmp(&b.id)));
-        self.groups.sort_by(|a, b| a.sort.cmp(&b.sort).then(a.id.cmp(&b.id)));
-        self.categories.sort_by(|a, b| a.sort.cmp(&b.sort).then(a.id.cmp(&b.id)));
+        self.rebuild_txn_index();
+        self.rebuild_payee_index();
+        self.rebuild_account_index();
+        self.rebuild_group_index();
+        self.rebuild_category_index();
         self.rules.sort_by(|a, b| b.priority.cmp(&a.priority).then(a.id.cmp(&b.id)));
         self.rates.sort_by(|a, b| a.currency.cmp(&b.currency).then(a.date.cmp(&b.date)));
         self.valuations.sort_by(|a, b| a.account_id.cmp(&b.account_id).then(a.date.cmp(&b.date)));
+        self.max_ids[Table::Rule as usize] = self.rules.iter().map(|x| x.id).max().unwrap_or(0);
+        self.max_ids[Table::Goal as usize] = self.goals.iter().map(|x| x.id).max().unwrap_or(0);
+        self.max_ids[Table::Recurring as usize] = self.recurring.iter().map(|x| x.id).max().unwrap_or(0);
+        self.max_ids[Table::Valuation as usize] = self.valuations.iter().map(|x| x.id).max().unwrap_or(0);
+        self.max_ids[Table::Import as usize] = self.imports.iter().map(|x| x.id).max().unwrap_or(0);
         self.version += 1;
     }
 
     pub fn account(&self, id: Id) -> Option<&Account> {
-        self.accounts.iter().find(|a| a.id == id)
+        self.account_index.get(&id).and_then(|&i| self.accounts.get(i))
     }
     pub fn category(&self, id: Id) -> Option<&Category> {
-        self.categories.iter().find(|c| c.id == id)
+        self.category_index.get(&id).and_then(|&i| self.categories.get(i))
     }
     pub fn group(&self, id: Id) -> Option<&CategoryGroup> {
-        self.groups.iter().find(|g| g.id == id)
+        self.group_index.get(&id).and_then(|&i| self.groups.get(i))
     }
     pub fn payee(&self, id: Id) -> Option<&Payee> {
-        self.payees.iter().find(|p| p.id == id)
+        self.payee_index.get(&id).and_then(|&i| self.payees.get(i))
     }
     pub fn txn(&self, id: Id) -> Option<&Transaction> {
         self.txn_index.get(&id).and_then(|&i| self.txns.get(i))
     }
     pub fn payee_named(&self, name: &str) -> Option<Id> {
-        self.payee_by_name.get(&name.trim().to_lowercase()).copied()
+        let trimmed = name.trim();
+        if trimmed.bytes().all(|b| !b.is_ascii_uppercase() && b.is_ascii()) {
+            self.payee_by_name.get(trimmed).copied()
+        } else {
+            self.payee_by_name.get(&trimmed.to_lowercase()).copied()
+        }
     }
     pub fn category_named(&self, name: &str) -> Option<&Category> {
         let n = name.trim();
@@ -144,6 +251,22 @@ impl Book {
     }
     pub fn account_currency(&self, account_id: Id) -> &str {
         self.account(account_id).map(|a| a.currency.as_str()).unwrap_or("USD")
+    }
+
+    /// Transactions with `start <= date <= end`, newest first, via binary search on the sorted ledger.
+    pub fn txns_in_range(&self, start: NaiveDate, end: NaiveDate) -> &[Transaction] {
+        if start > end || self.txns.is_empty() {
+            return &[];
+        }
+        let lo = self.txns.partition_point(|t| t.date > end);
+        let hi = lo + self.txns[lo..].partition_point(|t| t.date >= start);
+        &self.txns[lo..hi]
+    }
+
+    /// Transactions with `date <= end`, newest first, via binary search.
+    pub fn txns_through(&self, end: NaiveDate) -> &[Transaction] {
+        let lo = self.txns.partition_point(|t| t.date > end);
+        &self.txns[lo..]
     }
 
     /// Categories in display order: by group order, then category order.
@@ -161,51 +284,31 @@ impl Book {
 
     /// The next free id for a table (ids are allocated here so the UI can apply changes first).
     pub fn next_id(&self, table: Table) -> Id {
-        let max = match table {
-            Table::Account => self.accounts.iter().map(|x| x.id).max(),
-            Table::Group => self.groups.iter().map(|x| x.id).max(),
-            Table::Category => self.categories.iter().map(|x| x.id).max(),
-            Table::Payee => self.payees.iter().map(|x| x.id).max(),
-            Table::Txn => self.txns.iter().map(|x| x.id).max(),
-            Table::Rule => self.rules.iter().map(|x| x.id).max(),
-            Table::Goal => self.goals.iter().map(|x| x.id).max(),
-            Table::Recurring => self.recurring.iter().map(|x| x.id).max(),
-            Table::Valuation => self.valuations.iter().map(|x| x.id).max(),
-            Table::Import => self.imports.iter().map(|x| x.id).max(),
-            Table::Transfer => self.txns.iter().filter_map(|x| x.transfer_id).max(),
-        };
-        max.unwrap_or(0) + 1
+        self.max_ids[table as usize] + 1
     }
 
     /// The exchange rate for `currency` into the base currency on `date`: the latest rate on or
     /// before the date, else the earliest one after it. `Some(1.0)` for the base currency.
     pub fn rate_on(&self, currency: &str, date: NaiveDate) -> Option<f64> {
-        if currency.eq_ignore_ascii_case(self.base_currency()) {
-            return Some(1.0);
-        }
-        let mut best: Option<&Rate> = None;
-        let mut first_after: Option<&Rate> = None;
-        for r in self.rates.iter().filter(|r| r.currency.eq_ignore_ascii_case(currency)) {
-            if r.date <= date {
-                if best.is_none_or(|b| r.date > b.date) {
-                    best = Some(r);
-                }
-            } else if first_after.is_none_or(|b| r.date < b.date) {
-                first_after = Some(r);
-            }
-        }
-        best.or(first_after).map(|r| r.rate)
+        rate_in_slice(&self.rates, self.base_currency(), currency, date)
+    }
+
+    /// Compute `amount_base` for an amount in `currency` on `date`.
+    pub fn base_amount_for_currency(&self, currency: &str, date: NaiveDate, amount: i64) -> Option<i64> {
+        let base = self.base_currency();
+        self.rate_on(currency, date).map(|r| crate::money::convert(amount, currency, base, r))
     }
 
     /// Compute `amount_base` for a transaction in `account_id`'s currency.
     pub fn base_amount(&self, account_id: Id, date: NaiveDate, amount: i64) -> Option<i64> {
-        let cur = self.account_currency(account_id).to_string();
-        let base = self.base_currency().to_string();
-        self.rate_on(&cur, date).map(|r| crate::money::convert(amount, &cur, &base, r))
+        self.base_amount_for_currency(self.account_currency(account_id), date, amount)
     }
 
     /// Set or remove entities as a [`ChangeSet`] says (used for loading, persisting and undo).
     pub fn apply_changes(&mut self, changes: &ChangeSet) {
+        if changes.is_empty() {
+            return;
+        }
         fn upsert<T: Clone>(v: &mut Vec<T>, item: &T, id: impl Fn(&T) -> Id) {
             let key = id(item);
             match v.iter_mut().find(|x| id(x) == key) {
@@ -213,34 +316,120 @@ impl Book {
                 None => v.push(item.clone()),
             }
         }
-        let mut txns_changed = false;
+        let mut accounts_dirty = false;
+        let mut groups_dirty = false;
+        let mut categories_dirty = false;
+        let mut payees_dirty = false;
+        let mut txns_order_dirty = false;
+        let mut rules_dirty = false;
+        let mut goals_dirty = false;
+        let mut recurring_dirty = false;
+        let mut rates_dirty = false;
+        let mut valuations_dirty = false;
+        let mut imports_dirty = false;
+
         for c in &changes.0 {
             match c {
-                Change::Account(a) => upsert(&mut self.accounts, a, |x| x.id),
-                Change::AccountDeleted(id) => self.accounts.retain(|x| x.id != *id),
-                Change::Group(g) => upsert(&mut self.groups, g, |x| x.id),
-                Change::GroupDeleted(id) => self.groups.retain(|x| x.id != *id),
-                Change::Category(cat) => upsert(&mut self.categories, cat, |x| x.id),
-                Change::CategoryDeleted(id) => self.categories.retain(|x| x.id != *id),
-                Change::Payee(p) => upsert(&mut self.payees, p, |x| x.id),
-                Change::PayeeDeleted(id) => self.payees.retain(|x| x.id != *id),
+                Change::Account(a) => {
+                    accounts_dirty = true;
+                    if let Some(&i) = self.account_index.get(&a.id)
+                        && self.accounts.get(i).is_some_and(|x| x.id == a.id)
+                    {
+                        self.accounts[i] = a.clone();
+                    } else {
+                        upsert(&mut self.accounts, a, |x| x.id);
+                    }
+                }
+                Change::AccountDeleted(id) => {
+                    accounts_dirty = true;
+                    self.accounts.retain(|x| x.id != *id);
+                }
+                Change::Group(g) => {
+                    groups_dirty = true;
+                    if let Some(&i) = self.group_index.get(&g.id)
+                        && self.groups.get(i).is_some_and(|x| x.id == g.id)
+                    {
+                        self.groups[i] = g.clone();
+                    } else {
+                        upsert(&mut self.groups, g, |x| x.id);
+                    }
+                }
+                Change::GroupDeleted(id) => {
+                    groups_dirty = true;
+                    self.groups.retain(|x| x.id != *id);
+                }
+                Change::Category(cat) => {
+                    categories_dirty = true;
+                    if let Some(&i) = self.category_index.get(&cat.id)
+                        && self.categories.get(i).is_some_and(|x| x.id == cat.id)
+                    {
+                        self.categories[i] = cat.clone();
+                    } else {
+                        upsert(&mut self.categories, cat, |x| x.id);
+                    }
+                }
+                Change::CategoryDeleted(id) => {
+                    categories_dirty = true;
+                    self.categories.retain(|x| x.id != *id);
+                }
+                Change::Payee(p) => {
+                    payees_dirty = true;
+                    if let Some(&i) = self.payee_index.get(&p.id)
+                        && self.payees.get(i).is_some_and(|x| x.id == p.id)
+                    {
+                        self.payees[i] = p.clone();
+                    } else {
+                        self.payees.push(p.clone());
+                        self.payee_index.insert(p.id, self.payees.len() - 1);
+                    }
+                }
+                Change::PayeeDeleted(id) => {
+                    payees_dirty = true;
+                    if let Some(idx) = self.payee_index.remove(id) {
+                        self.payees.swap_remove(idx);
+                        if let Some(moved) = self.payees.get(idx) {
+                            self.payee_index.insert(moved.id, idx);
+                        }
+                    } else {
+                        self.payees.retain(|x| x.id != *id);
+                    }
+                }
                 Change::Txn(t) => {
-                    txns_changed = true;
-                    match self.txn_index.get(&t.id) {
-                        Some(&i) if self.txns.get(i).is_some_and(|x| x.id == t.id) => self.txns[i] = (**t).clone(),
+                    self.max_ids[Table::Txn as usize] = self.max_ids[Table::Txn as usize].max(t.id);
+                    if let Some(tid) = t.transfer_id {
+                        self.max_ids[Table::Transfer as usize] = self.max_ids[Table::Transfer as usize].max(tid);
+                    }
+                    match self.txn_index.get(&t.id).copied() {
+                        Some(i) if self.txns.get(i).is_some_and(|x| x.id == t.id) => {
+                            if self.txns[i].date != t.date {
+                                txns_order_dirty = true;
+                            }
+                            self.txns[i] = (**t).clone();
+                        }
                         _ => {
                             self.txns.push((**t).clone());
                             self.txn_index.insert(t.id, self.txns.len() - 1);
+                            txns_order_dirty = true;
                         }
                     }
                 }
                 Change::TxnDeleted(id) => {
-                    txns_changed = true;
-                    self.txns.retain(|x| x.id != *id);
-                    self.txn_index.remove(id);
+                    if let Some(idx) = self.txn_index.remove(id) {
+                        self.txns.swap_remove(idx);
+                        if let Some(moved) = self.txns.get(idx) {
+                            self.txn_index.insert(moved.id, idx);
+                        }
+                        txns_order_dirty = true;
+                    }
                 }
-                Change::Rule(r) => upsert(&mut self.rules, r, |x| x.id),
-                Change::RuleDeleted(id) => self.rules.retain(|x| x.id != *id),
+                Change::Rule(r) => {
+                    rules_dirty = true;
+                    upsert(&mut self.rules, r, |x| x.id);
+                }
+                Change::RuleDeleted(id) => {
+                    rules_dirty = true;
+                    self.rules.retain(|x| x.id != *id);
+                }
                 Change::Budget { month, category_id, amount } => match amount {
                     Some(a) => {
                         self.budgets.insert((*month, *category_id), *a);
@@ -249,21 +438,47 @@ impl Book {
                         self.budgets.remove(&(*month, *category_id));
                     }
                 },
-                Change::Goal(g) => upsert(&mut self.goals, g, |x| x.id),
-                Change::GoalDeleted(id) => self.goals.retain(|x| x.id != *id),
-                Change::Recurring(r) => upsert(&mut self.recurring, r, |x| x.id),
-                Change::RecurringDeleted(id) => self.recurring.retain(|x| x.id != *id),
+                Change::Goal(g) => {
+                    goals_dirty = true;
+                    upsert(&mut self.goals, g, |x| x.id);
+                }
+                Change::GoalDeleted(id) => {
+                    goals_dirty = true;
+                    self.goals.retain(|x| x.id != *id);
+                }
+                Change::Recurring(r) => {
+                    recurring_dirty = true;
+                    upsert(&mut self.recurring, r, |x| x.id);
+                }
+                Change::RecurringDeleted(id) => {
+                    recurring_dirty = true;
+                    self.recurring.retain(|x| x.id != *id);
+                }
                 Change::Rate(r) => {
+                    rates_dirty = true;
                     self.rates.retain(|x| !(x.currency == r.currency && x.date == r.date));
                     self.rates.push(r.clone());
                 }
                 Change::RateDeleted { currency, date } => {
-                    self.rates.retain(|x| !(&x.currency == currency && &x.date == date))
+                    rates_dirty = true;
+                    self.rates.retain(|x| !(&x.currency == currency && &x.date == date));
                 }
-                Change::Valuation(v) => upsert(&mut self.valuations, v, |x| x.id),
-                Change::ValuationDeleted(id) => self.valuations.retain(|x| x.id != *id),
-                Change::Import(i) => upsert(&mut self.imports, i, |x| x.id),
-                Change::ImportDeleted(id) => self.imports.retain(|x| x.id != *id),
+                Change::Valuation(v) => {
+                    valuations_dirty = true;
+                    upsert(&mut self.valuations, v, |x| x.id);
+                }
+                Change::ValuationDeleted(id) => {
+                    valuations_dirty = true;
+                    self.valuations.retain(|x| x.id != *id);
+                }
+                Change::Import(i) => {
+                    imports_dirty = true;
+                    upsert(&mut self.imports, i, |x| x.id);
+                }
+                Change::ImportDeleted(id) => {
+                    imports_dirty = true;
+                    self.imports.retain(|x| x.id != *id);
+                }
                 Change::Meta { key, value } => match value {
                     Some(v) => {
                         self.meta.insert(key.clone(), v.clone());
@@ -274,13 +489,47 @@ impl Book {
                 },
             }
         }
-        let _ = txns_changed;
-        self.reindex();
+        if txns_order_dirty {
+            self.rebuild_txn_index();
+        }
+        if payees_dirty {
+            self.rebuild_payee_index();
+        }
+        if accounts_dirty {
+            self.rebuild_account_index();
+        }
+        if groups_dirty {
+            self.rebuild_group_index();
+        }
+        if categories_dirty {
+            self.rebuild_category_index();
+        }
+        if rules_dirty {
+            self.rules.sort_by(|a, b| b.priority.cmp(&a.priority).then(a.id.cmp(&b.id)));
+            self.max_ids[Table::Rule as usize] = self.rules.iter().map(|x| x.id).max().unwrap_or(0);
+        }
+        if goals_dirty {
+            self.max_ids[Table::Goal as usize] = self.goals.iter().map(|x| x.id).max().unwrap_or(0);
+        }
+        if recurring_dirty {
+            self.max_ids[Table::Recurring as usize] = self.recurring.iter().map(|x| x.id).max().unwrap_or(0);
+        }
+        if rates_dirty {
+            self.rates.sort_by(|a, b| a.currency.cmp(&b.currency).then(a.date.cmp(&b.date)));
+        }
+        if valuations_dirty {
+            self.valuations.sort_by(|a, b| a.account_id.cmp(&b.account_id).then(a.date.cmp(&b.date)));
+            self.max_ids[Table::Valuation as usize] = self.valuations.iter().map(|x| x.id).max().unwrap_or(0);
+        }
+        if imports_dirty {
+            self.max_ids[Table::Import as usize] = self.imports.iter().map(|x| x.id).max().unwrap_or(0);
+        }
+        self.version += 1;
     }
 
     /// The state an entity had before `changes`, for undo.
     pub fn inverse_of(&self, changes: &ChangeSet) -> ChangeSet {
-        let mut inv = ChangeSet::default();
+        let mut inv = ChangeSet(Vec::with_capacity(changes.len()));
         for c in changes.0.iter().rev() {
             let back = match c {
                 Change::Account(a) => {
@@ -396,20 +645,18 @@ impl Book {
     pub fn balance_on(&self, account_id: Id, date: NaiveDate) -> i64 {
         let Some(acct) = self.account(account_id) else { return 0 };
         if acct.kind.is_manual() {
-            return self
-                .valuations
-                .iter()
-                .filter(|v| v.account_id == account_id && v.date <= date)
-                .max_by_key(|v| v.date)
-                .map(|v| v.value)
-                .unwrap_or(acct.opening_balance);
+            // `valuations` is sorted by `(account_id, date)`.
+            let start = self.valuations.partition_point(|v| v.account_id < account_id);
+            let end = start + self.valuations[start..].partition_point(|v| v.account_id == account_id);
+            let sub = &self.valuations[start..end];
+            let pos = sub.partition_point(|v| v.date <= date);
+            return if pos > 0 { sub[pos - 1].value } else { acct.opening_balance };
         }
         let opening = match acct.opening_date {
             Some(d) if d > date => 0,
             _ => acct.opening_balance,
         };
-        opening
-            + self.txns.iter().filter(|t| t.account_id == account_id && t.date <= date).map(|t| t.amount).sum::<i64>()
+        opening + self.txns_through(date).iter().filter(|t| t.account_id == account_id).map(|t| t.amount).sum::<i64>()
     }
 
     pub fn balance(&self, account_id: Id) -> i64 {
@@ -422,16 +669,17 @@ impl Book {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
 pub enum Table {
-    Account,
-    Group,
-    Category,
-    Payee,
-    Txn,
-    Rule,
-    Goal,
-    Recurring,
-    Valuation,
-    Import,
-    Transfer,
+    Account = 0,
+    Group = 1,
+    Category = 2,
+    Payee = 3,
+    Txn = 4,
+    Rule = 5,
+    Goal = 6,
+    Recurring = 7,
+    Valuation = 8,
+    Import = 9,
+    Transfer = 10,
 }

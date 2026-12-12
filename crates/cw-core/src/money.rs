@@ -41,8 +41,8 @@ pub const CURRENCIES: &[Currency] = &[
 ];
 
 pub fn currency(code: &str) -> Currency {
-    let upper = code.trim().to_ascii_uppercase();
-    CURRENCIES.iter().copied().find(|c| c.code == upper).unwrap_or(Currency {
+    let trimmed = code.trim();
+    CURRENCIES.iter().copied().find(|c| c.code.eq_ignore_ascii_case(trimmed)).unwrap_or(Currency {
         code: "XXX",
         name: "Unknown currency",
         minor_digits: 2,
@@ -71,25 +71,69 @@ impl Money {
     }
 }
 
+/// Write `n` with `,` thousands grouping directly into `out` (zero intermediate allocations).
+pub fn push_grouped_thousands(out: &mut String, mut n: u64) {
+    // u64::MAX has 20 decimal digits + 6 commas = 26 bytes max.
+    let mut buf = [0u8; 28];
+    let mut i = buf.len();
+    let mut digits = 0usize;
+    loop {
+        if digits > 0 && digits.is_multiple_of(3) {
+            i -= 1;
+            buf[i] = b',';
+        }
+        i -= 1;
+        buf[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+        digits += 1;
+        if n == 0 {
+            break;
+        }
+    }
+    // SAFETY: `buf[i..]` contains only ASCII digits and commas.
+    if let Ok(s) = std::str::from_utf8(&buf[i..]) {
+        out.push_str(s);
+    }
+}
+
+fn push_symbol(out: &mut String, c: Currency, code: &str) {
+    if c.code == "XXX" {
+        for ch in code.trim().chars() {
+            out.push(ch.to_ascii_uppercase());
+        }
+        out.push(' ');
+    } else {
+        out.push_str(c.symbol);
+    }
+}
+
 /// `-$1,234.56`, `€12.00`, `¥1,200`, `CHF 3.50`, `XYZ 1.00` for unknown codes.
 pub fn format_minor(minor: i64, code: &str) -> String {
     let c = currency(code);
     let digits = if c.code == "XXX" { 2 } else { c.minor_digits };
-    let symbol = if c.code == "XXX" { format!("{} ", code.trim().to_ascii_uppercase()) } else { c.symbol.to_string() };
-    let neg = minor < 0;
     let abs = minor.unsigned_abs();
     let scale = 10u64.pow(digits);
     let whole = abs / scale;
     let frac = abs % scale;
-    let mut s = String::new();
-    if neg {
+    let mut s = String::with_capacity(20);
+    if minor < 0 {
         s.push('-');
     }
-    s.push_str(&symbol);
-    s.push_str(&group_thousands(whole));
+    push_symbol(&mut s, c, code);
+    push_grouped_thousands(&mut s, whole);
     if digits > 0 {
         s.push('.');
-        s.push_str(&format!("{:0width$}", frac, width = digits as usize));
+        // Stack buffer for up to 10 fractional digits (ISO currencies use at most 3).
+        let mut fbuf = [b'0'; 10];
+        let d = (digits as usize).min(fbuf.len());
+        let mut rem = frac;
+        for slot in fbuf[..d].iter_mut().rev() {
+            *slot = b'0' + (rem % 10) as u8;
+            rem /= 10;
+        }
+        if let Ok(fs) = std::str::from_utf8(&fbuf[..d]) {
+            s.push_str(fs);
+        }
     }
     s
 }
@@ -97,34 +141,33 @@ pub fn format_minor(minor: i64, code: &str) -> String {
 /// Like [`format_minor`] but without the fraction when it is zero and abbreviated above a
 /// million (`$1.2M`), for chart axes and tiles.
 pub fn format_compact(minor: i64, code: &str) -> String {
+    use std::fmt::Write;
     let c = currency(code);
     let digits = if c.code == "XXX" { 2 } else { c.minor_digits };
     let scale = 10i64.pow(digits) as f64;
     let value = minor as f64 / scale;
-    let symbol = if c.code == "XXX" { format!("{} ", code) } else { c.symbol.to_string() };
-    let sign = if value < 0.0 { "-" } else { "" };
     let a = value.abs();
-    if a >= 1_000_000.0 {
-        format!("{sign}{symbol}{:.1}M", a / 1_000_000.0)
-    } else if a >= 10_000.0 {
-        format!("{sign}{symbol}{:.0}k", a / 1_000.0)
-    } else if a >= 1_000.0 {
-        format!("{sign}{symbol}{:.1}k", a / 1_000.0)
-    } else {
-        format!("{sign}{symbol}{}", group_thousands(a.round() as u64))
+    let mut s = String::with_capacity(16);
+    if minor < 0 && a >= 0.005 {
+        s.push('-');
     }
+    push_symbol(&mut s, c, code);
+    if a >= 1_000_000.0 {
+        let _ = write!(s, "{:.1}M", a / 1_000_000.0);
+    } else if a >= 10_000.0 {
+        let _ = write!(s, "{:.0}k", a / 1_000.0);
+    } else if a >= 1_000.0 {
+        let _ = write!(s, "{:.1}k", a / 1_000.0);
+    } else {
+        push_grouped_thousands(&mut s, a.round() as u64);
+    }
+    s
 }
 
 /// Whole units without symbol or fraction, grouped: `1,234`.
 pub fn group_thousands(n: u64) -> String {
-    let s = n.to_string();
-    let mut out = String::with_capacity(s.len() + s.len() / 3);
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(ch);
-    }
+    let mut out = String::with_capacity(16);
+    push_grouped_thousands(&mut out, n);
     out
 }
 
@@ -132,21 +175,33 @@ pub fn group_thousands(n: u64) -> String {
 /// Returns minor units.
 pub fn parse_amount(input: &str, code: &str) -> Option<i64> {
     let digits = minor_digits(code);
-    let mut s: String = input.trim().chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
-    let mut neg = false;
-    if s.starts_with('(') && s.ends_with(')') {
-        neg = true;
-        s = s[1..s.len() - 1].to_string();
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return None;
     }
-    let s = s.trim_start_matches(|c: char| !(c.is_ascii_digit() || c == '-' || c == '.' || c == '+'));
-    let mut s = s.to_string();
+    // Single allocation only when input contains whitespace or commas; otherwise borrow directly.
+    let owned;
+    let s: &str = if trimmed.contains(|c: char| c.is_whitespace() || c == ',') {
+        owned = trimmed.chars().filter(|c| !c.is_whitespace() && *c != ',').collect::<String>();
+        &owned
+    } else {
+        trimmed
+    };
+    let mut neg = false;
+    let mut s = if let Some(inner) = s.strip_prefix('(').and_then(|r| r.strip_suffix(')')) {
+        neg = true;
+        inner
+    } else {
+        s
+    };
+    s = s.trim_start_matches(|c: char| !(c.is_ascii_digit() || c == '-' || c == '.' || c == '+'));
     if let Some(rest) = s.strip_prefix('-') {
         neg = !neg;
-        s = rest.to_string();
+        s = rest;
     } else if let Some(rest) = s.strip_prefix('+') {
-        s = rest.to_string();
+        s = rest;
     }
-    let s = s.trim_start_matches(|c: char| !(c.is_ascii_digit() || c == '.'));
+    s = s.trim_start_matches(|c: char| !(c.is_ascii_digit() || c == '.'));
     if s.is_empty() {
         return None;
     }
@@ -154,7 +209,7 @@ pub fn parse_amount(input: &str, code: &str) -> Option<i64> {
         Some((w, f)) => (w, f),
         None => (s, ""),
     };
-    if !whole.chars().all(|c| c.is_ascii_digit()) || !frac.chars().all(|c| c.is_ascii_digit()) {
+    if !whole.bytes().all(|b| b.is_ascii_digit()) || !frac.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     if frac.len() > digits as usize {
@@ -166,7 +221,7 @@ pub fn parse_amount(input: &str, code: &str) -> Option<i64> {
         frac_val *= 10;
     }
     let v = whole.checked_mul(10i64.pow(digits))?.checked_add(frac_val)?;
-    Some(if neg { -v } else { v })
+    if neg { v.checked_neg() } else { Some(v) }
 }
 
 /// Convert `minor` units of `from` into `to` with `rate` (1 `from` = `rate` `to`), rounding half

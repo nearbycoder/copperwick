@@ -64,17 +64,22 @@ pub struct BudgetMonth {
     pub overspent_last_month: i64,
 }
 
-/// Activity per (month, category) in base currency, signed (spending negative).
-fn activity(book: &Book, range: Range) -> HashMap<(Month, Id), i64> {
-    let mut out = HashMap::new();
+/// Single-pass activity per (month, category) and monthly income, both in base currency (on-budget accounts only).
+fn activity_and_income(book: &Book, range: Range) -> (HashMap<(Month, Id), i64>, HashMap<Month, i64>) {
+    let mut act = HashMap::new();
+    let mut inc = HashMap::new();
     for l in lines(book, range) {
         let (Some(c), Some(b)) = (l.category_id, l.amount_base) else { continue };
         if !l.txn.account_id_on_budget(book) {
             continue;
         }
-        *out.entry((Month::of(l.txn.date), c)).or_insert(0) += b;
+        let m = Month::of(l.txn.date);
+        *act.entry((m, c)).or_insert(0) += b;
+        if book.category(c).is_some_and(|cat| cat.is_income) {
+            *inc.entry(m).or_insert(0) += b;
+        }
     }
-    out
+    (act, inc)
 }
 
 impl Transaction {
@@ -83,25 +88,10 @@ impl Transaction {
     }
 }
 
-fn income_by_month(book: &Book, range: Range) -> HashMap<Month, i64> {
-    let mut out = HashMap::new();
-    for l in lines(book, range) {
-        let Some(b) = l.amount_base else { continue };
-        if !l.txn.account_id_on_budget(book) {
-            continue;
-        }
-        let income = l.category_id.and_then(|c| book.category(c)).is_some_and(|c| c.is_income);
-        if income {
-            *out.entry(Month::of(l.txn.date)).or_insert(0) += b;
-        }
-    }
-    out
-}
-
-/// The earliest month the budget has to look at.
+/// The earliest month the budget has to look at (O(1) on sorted `txns` and `BTreeMap` `budgets`).
 fn first_month(book: &Book, month: Month) -> Month {
-    let first_txn = book.txns.iter().map(|t| t.date).min().map(Month::of).unwrap_or(month);
-    let first_budget = book.budgets.keys().map(|(m, _)| *m).min().unwrap_or(month);
+    let first_txn = book.txns.last().map(|t| Month::of(t.date)).unwrap_or(month);
+    let first_budget = book.budgets.keys().next().map(|(m, _)| *m).unwrap_or(month);
     first_txn.min(first_budget).min(month)
 }
 
@@ -112,9 +102,15 @@ pub fn month(book: &Book, month: Month) -> BudgetMonth {
         BudgetMode::Envelope => first_month(book, month),
     };
     let range = Range::new(start.first_day(), month.last_day());
-    let act = activity(book, range);
-    let income = income_by_month(book, range);
-    let cats: Vec<&Category> = book.categories_ordered().into_iter().filter(|c| !c.is_income).collect();
+    let (act, income) = activity_and_income(book, range);
+
+    // Pre-group non-income categories by group_id to avoid repeated O(G * C) scans.
+    let mut by_group: HashMap<Id, Vec<&Category>> = HashMap::new();
+    for c in &book.categories {
+        if !c.is_income {
+            by_group.entry(c.group_id).or_default().push(c);
+        }
+    }
 
     // Envelope carry-over, month by month.
     let mut available: HashMap<Id, i64> = HashMap::new();
@@ -123,6 +119,8 @@ pub fn month(book: &Book, month: Month) -> BudgetMonth {
     let mut overspent_prev: i64 = 0;
     let mut overspent_last_month = 0;
     if mode == BudgetMode::Envelope {
+        let cats: Vec<&Category> =
+            book.groups.iter().flat_map(|g| by_group.get(&g.id).into_iter().flat_map(|v| v.iter().copied())).collect();
         let mut m = start;
         loop {
             tba += income.get(&m).copied().unwrap_or(0);
@@ -152,11 +150,13 @@ pub fn month(book: &Book, month: Month) -> BudgetMonth {
         }
     }
 
-    let mut groups = vec![];
+    let mut groups = Vec::with_capacity(book.groups.len());
     let mut totals = (0i64, 0i64);
     for g in book.groups.iter().filter(|g| !g.is_income && !g.hidden) {
-        let mut rows = vec![];
-        for c in cats.iter().filter(|c| c.group_id == g.id && !c.hidden) {
+        let Some(group_cats) = by_group.get(&g.id) else { continue };
+        let mut rows = Vec::with_capacity(group_cats.len());
+        let (mut b, mut s, mut r) = (0i64, 0i64, 0i64);
+        for c in group_cats.iter().filter(|c| !c.hidden) {
             let budgeted = book.budgets.get(&(month, c.id)).copied().unwrap_or(0);
             let spent = -act.get(&(month, c.id)).copied().unwrap_or(0);
             let (remaining, carried) = match mode {
@@ -165,6 +165,9 @@ pub fn month(book: &Book, month: Month) -> BudgetMonth {
                     (available.get(&c.id).copied().unwrap_or(0), carried_in.get(&c.id).copied().unwrap_or(0))
                 }
             };
+            b += budgeted;
+            s += spent;
+            r += remaining;
             rows.push(BudgetRow {
                 category_id: c.id,
                 name: c.name.clone(),
@@ -178,9 +181,6 @@ pub fn month(book: &Book, month: Month) -> BudgetMonth {
         if rows.is_empty() {
             continue;
         }
-        let b: i64 = rows.iter().map(|r| r.budgeted).sum();
-        let s: i64 = rows.iter().map(|r| r.spent).sum();
-        let r: i64 = rows.iter().map(|r| r.remaining).sum();
         totals.0 += b;
         totals.1 += s;
         groups.push(BudgetGroupRows {
@@ -209,10 +209,13 @@ pub fn month(book: &Book, month: Month) -> BudgetMonth {
 /// months, rounded up to a whole unit (for "Fill from history").
 pub fn suggest(book: &Book, month: Month) -> Vec<(Id, i64)> {
     let range = Range::new(month.add(-3).first_day(), month.prev().last_day());
-    let act = activity(book, range);
     let mut sums: HashMap<Id, i64> = HashMap::new();
-    for ((_, c), a) in act {
-        *sums.entry(c).or_default() -= a;
+    for l in lines(book, range) {
+        let (Some(c), Some(b)) = (l.category_id, l.amount_base) else { continue };
+        if !l.txn.account_id_on_budget(book) {
+            continue;
+        }
+        *sums.entry(c).or_default() -= b;
     }
     let unit = 10i64.pow(crate::money::minor_digits(book.base_currency()));
     let mut out: Vec<(Id, i64)> = sums

@@ -82,15 +82,9 @@ pub fn prune(dir: &Path) {
     }
 }
 
-/// Check that a backup opens with `key` and holds a Copperwick ledger.
+/// Check that a backup opens with `key` and holds a Copperwick ledger (read-only, no temp copy).
 pub fn verify(path: &Path, key: &DbKey) -> Result<usize, DbError> {
-    let tmp = std::env::temp_dir().join(format!("cw-verify-{}.db", rand::random::<u64>()));
-    std::fs::copy(path, &tmp).map_err(|e| DbError::Io(e.to_string()))?;
-    let result = Db::open(&tmp, key).and_then(|db| db.load_book().map(|b| b.txns.len()));
-    for suffix in ["", "-wal", "-shm"] {
-        let _ = std::fs::remove_file(format!("{}{suffix}", tmp.display()));
-    }
-    result
+    Db::verify_file(path, key)
 }
 
 /// Replace the database at `db_path` with the backup at `backup` (the caller has closed the

@@ -59,106 +59,210 @@ pub struct Categorizer {
     pub learned: usize,
 }
 
+// Sorted alphabetically for O(log n) binary search.
 const STOP: &[&str] = &[
-    "pos",
-    "debit",
-    "credit",
-    "card",
-    "purchase",
     "ach",
-    "the",
     "and",
+    "ca",
+    "card",
+    "checkcard",
+    "co",
+    "com",
+    "credit",
+    "dbt",
+    "debit",
+    "fl",
+    "for",
+    "from",
+    "id",
+    "il",
     "inc",
     "llc",
     "ltd",
-    "co",
-    "com",
-    "www",
-    "online",
-    "web",
-    "pmt",
-    "trn",
-    "ref",
-    "id",
-    "us",
-    "usa",
-    "ca",
-    "ny",
-    "tx",
-    "fl",
-    "wa",
-    "il",
-    "visa",
     "mastercard",
     "mc",
-    "checkcard",
-    "recurring",
-    "transaction",
-    "dbt",
-    "pin",
-    "sq",
-    "tst",
-    "sp",
-    "paypal",
+    "ny",
     "of",
+    "online",
+    "paypal",
+    "pin",
+    "pmt",
+    "pos",
+    "purchase",
+    "recurring",
+    "ref",
+    "sp",
+    "sq",
+    "the",
     "to",
-    "from",
-    "for",
+    "transaction",
+    "trn",
+    "tst",
+    "tx",
+    "us",
+    "usa",
+    "visa",
+    "wa",
+    "web",
+    "www",
 ];
 
-fn hash(s: &str) -> u64 {
+#[inline]
+fn is_stop(w: &str) -> bool {
+    STOP.binary_search(&w).is_ok()
+}
+
+#[inline]
+fn hash_str(tag: u8, s: &str) -> u64 {
     let mut h = std::hash::DefaultHasher::new();
+    tag.hash(&mut h);
     s.hash(&mut h);
     h.finish()
 }
 
-fn clean(s: &str) -> String {
-    s.chars()
-        .map(|c| if c.is_alphanumeric() || c == '&' || c == '\'' { c.to_ascii_lowercase() } else { ' ' })
-        .filter(|c| !c.is_ascii_digit())
-        .collect()
+#[inline]
+fn hash_bigram(a: &str, b: &str) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    b'b'.hash(&mut h);
+    a.hash(&mut h);
+    b' '.hash(&mut h);
+    b.hash(&mut h);
+    h.finish()
+}
+
+#[inline]
+fn hash_ngram(n: u8, chars: &[char]) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    n.hash(&mut h);
+    for &c in chars {
+        c.hash(&mut h);
+    }
+    h.finish()
+}
+
+#[inline]
+fn hash_amount_sign(neg: bool) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    b's'.hash(&mut h);
+    neg.hash(&mut h);
+    h.finish()
+}
+
+#[inline]
+fn hash_amount_bucket(neg: bool, size: i64) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    b'a'.hash(&mut h);
+    neg.hash(&mut h);
+    size.hash(&mut h);
+    h.finish()
+}
+
+fn clean_into(s: &str, out: &mut String) {
+    for c in s.chars() {
+        if c.is_ascii_digit() {
+            continue;
+        }
+        if c.is_alphanumeric() || c == '&' || c == '\'' {
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(' ');
+        }
+    }
 }
 
 /// The key merchant memory uses: the cleaned merchant name.
 pub fn merchant_key(merchant: &str) -> String {
-    clean(merchant).split_whitespace().collect::<Vec<_>>().join(" ")
+    let mut out = String::with_capacity(merchant.len());
+    let mut need_space = false;
+    for c in merchant.chars() {
+        if c.is_ascii_digit() {
+            continue;
+        }
+        if c.is_alphanumeric() || c == '&' || c == '\'' {
+            if need_space && !out.is_empty() {
+                out.push(' ');
+            }
+            need_space = false;
+            out.push(c.to_ascii_lowercase());
+        } else {
+            need_space = true;
+        }
+    }
+    out
 }
 
-fn features(merchant: &str, raw: &str, memo: &str, amount: i64) -> Vec<u64> {
-    let mut f = Vec::with_capacity(48);
-    let m = merchant_key(merchant);
-    for w in m.split_whitespace().filter(|w| w.len() >= 2 && !STOP.contains(w)) {
-        f.push(hash(&format!("w:{w}")));
+#[derive(Default)]
+struct FeatureScratch {
+    padded: Vec<char>,
+    extra: String,
+    feats: Vec<u64>,
+}
+
+fn fill_features(m: &str, raw: &str, memo: &str, amount: i64, scratch: &mut FeatureScratch) {
+    scratch.feats.clear();
+    let mut words: Vec<&str> = Vec::with_capacity(8);
+    for w in m.split_whitespace() {
+        if is_stop(w) {
+            continue;
+        }
+        words.push(w);
+        if w.len() >= 2 {
+            scratch.feats.push(hash_str(b'w', w));
+        }
     }
     // Word pairs catch "whole foods", "gas station".
-    let words: Vec<&str> = m.split_whitespace().filter(|w| !STOP.contains(w)).collect();
     for p in words.windows(2) {
-        f.push(hash(&format!("b:{} {}", p[0], p[1])));
+        scratch.feats.push(hash_bigram(p[0], p[1]));
     }
     // Character 3- and 4-grams of the merchant, for spellings banks mangle.
-    let padded: Vec<char> = format!(" {} ", words.join(" ")).chars().collect();
+    scratch.padded.clear();
+    scratch.padded.push(' ');
+    for (i, w) in words.iter().enumerate() {
+        if i > 0 {
+            scratch.padded.push(' ');
+        }
+        scratch.padded.extend(w.chars());
+    }
+    scratch.padded.push(' ');
     for n in [3usize, 4] {
-        if padded.len() >= n {
-            for g in padded.windows(n) {
-                let s: String = g.iter().collect();
-                if s.trim().len() >= 2 {
-                    f.push(hash(&format!("g{n}:{s}")));
+        if scratch.padded.len() >= n {
+            for g in scratch.padded.windows(n) {
+                let start = g.iter().position(|c| !c.is_whitespace()).unwrap_or(g.len());
+                let end = g.iter().rposition(|c| !c.is_whitespace()).map_or(start, |i| i + 1);
+                let trimmed_len: usize = g[start..end].iter().map(|c| c.len_utf8()).sum();
+                if trimmed_len >= 2 {
+                    scratch.feats.push(hash_ngram(n as u8, g));
                 }
             }
         }
     }
-    let extra = clean(&format!("{raw} {memo}"));
-    let mut seen = HashSet::new();
-    for w in extra.split_whitespace().filter(|w| w.len() >= 3 && !STOP.contains(w)) {
-        if seen.insert(w.to_string()) {
-            f.push(hash(&format!("r:{w}")));
+    scratch.extra.clear();
+    clean_into(raw, &mut scratch.extra);
+    if !memo.is_empty() {
+        scratch.extra.push(' ');
+        clean_into(memo, &mut scratch.extra);
+    }
+    let mut seen: HashSet<&str> = HashSet::new();
+    for w in scratch.extra.split_whitespace() {
+        if w.len() >= 3 && !is_stop(w) && seen.insert(w) {
+            scratch.feats.push(hash_str(b'r', w));
         }
     }
-    let sign = if amount < 0 { "out" } else { "in" };
+    let neg = amount < 0;
     let size = ((amount.unsigned_abs() as f64 / 100.0).max(1.0).log10().floor() as i64).min(5);
-    f.push(hash(&format!("a:{sign}")));
-    f.push(hash(&format!("a:{sign}:{size}")));
-    f
+    scratch.feats.push(hash_amount_sign(neg));
+    scratch.feats.push(hash_amount_bucket(neg, size));
+}
+
+fn features(merchant: &str, raw: &str, memo: &str, amount: i64) -> Vec<u64> {
+    let m = merchant_key(merchant);
+    let mut scratch = FeatureScratch {
+        padded: Vec::with_capacity(m.len() + 2),
+        extra: String::with_capacity(raw.len() + memo.len() + 1),
+        feats: Vec::with_capacity(48),
+    };
+    fill_features(&m, raw, memo, amount, &mut scratch);
+    scratch.feats
 }
 
 impl Categorizer {
@@ -188,11 +292,19 @@ impl Categorizer {
     /// Build from the seed examples and every transaction the person categorised.
     pub fn train(book: &Book) -> Categorizer {
         let mut c = Categorizer::default();
+        let cat_by_name: HashMap<String, (Id, bool)> =
+            book.categories.iter().map(|cat| (cat.name.trim().to_ascii_lowercase(), (cat.id, cat.is_income))).collect();
+        let mut scratch = FeatureScratch {
+            padded: Vec::with_capacity(64),
+            extra: String::with_capacity(128),
+            feats: Vec::with_capacity(64),
+        };
         for (text, cat_name) in SEED_EXAMPLES {
-            if let Some(cat) = book.category_named(cat_name) {
-                let income = cat.is_income;
-                let amount = if income { 100_000 } else { -2_500 };
-                c.add_example(&features(text, text, "", amount), cat.id, SEED_WEIGHT);
+            if let Some(&(id, is_income)) = cat_by_name.get(&cat_name.trim().to_ascii_lowercase()) {
+                let amount = if is_income { 100_000 } else { -2_500 };
+                let m = merchant_key(text);
+                fill_features(&m, text, "", amount, &mut scratch);
+                c.add_example(&scratch.feats, id, SEED_WEIGHT);
             }
         }
         // Oldest first, so memory's "last" is the latest choice.
@@ -201,17 +313,16 @@ impl Categorizer {
                 && let Some(cat) = t.category_id
                 && book.category(cat).is_some()
             {
-                c.learn(book.payee_name(t), &t.raw_payee, &t.memo, t.amount, cat, t.date);
+                let key = merchant_key(book.payee_name(t));
+                fill_features(&key, &t.raw_payee, &t.memo, t.amount, &mut scratch);
+                c.record_user_choice(key, &scratch.feats, cat, t.date);
             }
         }
         c
     }
 
-    /// Learn from one choice the person made.
-    pub fn learn(&mut self, merchant: &str, raw: &str, memo: &str, amount: i64, category: Id, date: NaiveDate) {
-        let feats = features(merchant, raw, memo, amount);
-        self.add_example(&feats, category, USER_WEIGHT);
-        let key = merchant_key(merchant);
+    fn record_user_choice(&mut self, key: String, feats: &[u64], category: Id, date: NaiveDate) {
+        self.add_example(feats, category, USER_WEIGHT);
         if !key.is_empty() {
             let e = self.memory.entry(key).or_default();
             *e.counts.entry(category).or_insert(0) += 1;
@@ -222,33 +333,65 @@ impl Categorizer {
         self.learned += 1;
     }
 
+    /// Learn from one choice the person made.
+    pub fn learn(&mut self, merchant: &str, raw: &str, memo: &str, amount: i64, category: Id, date: NaiveDate) {
+        let key = merchant_key(merchant);
+        let mut scratch = FeatureScratch {
+            padded: Vec::with_capacity(key.len() + 2),
+            extra: String::with_capacity(raw.len() + memo.len() + 1),
+            feats: Vec::with_capacity(48),
+        };
+        fill_features(&key, raw, memo, amount, &mut scratch);
+        self.record_user_choice(key, &scratch.feats, category, date);
+    }
+
+    /// Merchant memory lookup without running the text model.
+    pub fn memory_predict(&self, merchant: &str) -> Option<Prediction> {
+        let e = self.memory.get(&merchant_key(merchant))?;
+        let total: u32 = e.counts.values().sum();
+        let (last, _) = e.last?;
+        let agree = e.counts.get(&last).copied().unwrap_or(0);
+        // The latest choice wins when it's also the usual one (or the only one).
+        if agree * 2 >= total {
+            let confidence = if total >= 2 && agree == total { 0.97 } else { 0.9 };
+            Some(Prediction { category_id: last, confidence, reason: Reason::Memory })
+        } else {
+            None
+        }
+    }
+
     /// Scores for every class, as probabilities summing to 1, best first.
     pub fn rank(&self, merchant: &str, raw: &str, memo: &str, amount: i64) -> Vec<(Id, f32)> {
         if self.classes.is_empty() {
             return vec![];
         }
-        let feats = features(merchant, raw, memo, amount);
+        let mut feats = features(merchant, raw, memo, amount);
+        // Unknown features carry no information; filter once outside the class loop.
+        feats.retain(|f| self.vocab.contains(f));
+        let known_count = feats.len();
         let v = self.vocab.len().max(1) as f32;
         let total_docs: f32 = self.class_docs.iter().sum::<f32>().max(1.0);
         let k = self.classes.len() as f32;
+        let inv_alpha = 1.0 / ALPHA;
         let mut scores: Vec<f32> = (0..self.classes.len())
             .map(|c| {
                 let prior = ((self.class_docs[c] + 1.0) / (total_docs + k)).ln() * 0.5;
                 let denom = self.class_totals[c] + ALPHA * v;
-                let mut s = prior;
-                for f in &feats {
-                    // Unknown features carry no information; skip them for every class alike.
-                    if !self.vocab.contains(f) {
-                        continue;
+                // Every known feature starts at the missing-feature log-prob; hits add only the delta.
+                let mut s = prior + (ALPHA / denom).ln() * (known_count as f32);
+                let counts = &self.feature_counts[c];
+                if !counts.is_empty() {
+                    for f in &feats {
+                        if let Some(&n) = counts.get(f) {
+                            s += ((n + ALPHA) * inv_alpha).ln();
+                        }
                     }
-                    let n = self.feature_counts[c].get(f).copied().unwrap_or(0.0);
-                    s += ((n + ALPHA) / denom).ln();
                 }
                 s
             })
             .collect();
         // Soften: naive Bayes is famously over-confident with correlated n-grams.
-        let known = feats.iter().filter(|f| self.vocab.contains(f)).count().max(1) as f32;
+        let known = known_count.max(1) as f32;
         let temp = (known / 6.0).max(1.0);
         let max = scores.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
         let mut sum = 0.0;
@@ -262,16 +405,8 @@ impl Categorizer {
     }
 
     pub fn predict(&self, merchant: &str, raw: &str, memo: &str, amount: i64) -> Option<Prediction> {
-        if let Some(e) = self.memory.get(&merchant_key(merchant)) {
-            let total: u32 = e.counts.values().sum();
-            if let Some((last, _)) = e.last {
-                let agree = e.counts.get(&last).copied().unwrap_or(0);
-                // The latest choice wins when it's also the usual one (or the only one).
-                if agree * 2 >= total {
-                    let confidence = if total >= 2 && agree == total { 0.97 } else { 0.9 };
-                    return Some(Prediction { category_id: last, confidence, reason: Reason::Memory });
-                }
-            }
+        if let Some(p) = self.memory_predict(merchant) {
+            return Some(p);
         }
         let ranked = self.rank(merchant, raw, memo, amount);
         ranked.first().map(|(id, p)| Prediction { category_id: *id, confidence: *p, reason: Reason::Model })
@@ -279,10 +414,9 @@ impl Categorizer {
 
     /// Category suggestions for the picker: memory first, then the model's top `k`.
     pub fn suggestions(&self, merchant: &str, raw: &str, memo: &str, amount: i64, k: usize) -> Vec<Id> {
-        let mut out = vec![];
-        if let Some(Prediction { category_id, reason: Reason::Memory, .. }) = self.predict(merchant, raw, memo, amount)
-        {
-            out.push(category_id);
+        let mut out = Vec::with_capacity(k);
+        if let Some(p) = self.memory_predict(merchant) {
+            out.push(p.category_id);
         }
         for (id, _) in self.rank(merchant, raw, memo, amount) {
             if out.len() >= k {

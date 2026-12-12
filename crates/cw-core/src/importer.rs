@@ -2,14 +2,16 @@
 //! choices → the bank's own category → the model), flag duplicates and find transfers. The import
 //! wizard shows the plan, the person adjusts it, and `ImportPlan::to_changes` commits it.
 
+use std::collections::HashMap;
+
 use chrono::NaiveDate;
 use cw_import::{ImportWarning, LedgerTxn, ParsedFile, RawTxn};
 use serde::Serialize;
 
 use crate::book::{Book, Change, ChangeSet, Table};
-use crate::categorize::{AUTO_THRESHOLD, Categorizer, Reason};
+use crate::categorize::{AUTO_THRESHOLD, Categorizer};
 use crate::model::*;
-use crate::rules;
+use crate::rules::CompiledRules;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct PlannedRow {
@@ -159,35 +161,13 @@ pub fn plan(
     }
 
     // Categories: rules, then memory, then the bank's category, then the model.
+    let compiled_rules = CompiledRules::compile(&book.rules);
     for r in rows.iter_mut() {
-        let probe = Transaction {
-            id: 0,
-            account_id,
-            date: r.raw.date,
-            amount: r.raw.amount_minor,
-            amount_base: None,
-            payee_id: book.payee_named(&r.payee),
-            raw_payee: r.raw.payee.clone(),
-            memo: r.raw.memo.clone().unwrap_or_default(),
-            category_id: None,
-            category_source: CategorySource::None,
-            category_confidence: None,
-            transfer_id: None,
-            splits: vec![],
-            bank_id: None,
-            check_number: None,
-            import_id: None,
-        };
+        let memo = r.raw.memo.as_deref().unwrap_or("");
         // Rules see the cleaned payee even before it exists as a payee row.
-        let rule = book.rules.iter().find(|rule| {
-            let text = match rule.field {
-                MatchField::Payee => r.payee.as_str(),
-                MatchField::Raw => probe.raw_payee.as_str(),
-                MatchField::Memo => probe.memo.as_str(),
-            };
-            rules::matches_text(rule, text, probe.amount, account_id)
-        });
-        if let Some(rule) = rule {
+        if let Some(rule) =
+            compiled_rules.first_match_fields(&r.payee, &r.raw.payee, memo, r.raw.amount_minor, account_id)
+        {
             if let Some(c) = rule.set_category_id.filter(|c| book.category(*c).is_some()) {
                 r.category_id = Some(c);
                 r.category_source = CategorySource::Rule;
@@ -199,8 +179,7 @@ pub fn plan(
                 continue;
             }
         }
-        let prediction = categorizer.predict(&r.payee, &r.raw.payee, &probe.memo, probe.amount);
-        if let Some(p) = prediction.filter(|p| p.reason == Reason::Memory) {
+        if let Some(p) = categorizer.memory_predict(&r.payee) {
             r.category_id = Some(p.category_id);
             r.category_source = CategorySource::Ai;
             r.confidence = Some(p.confidence);
@@ -211,21 +190,27 @@ pub fn plan(
             r.category_source = CategorySource::Import;
             continue;
         }
-        if let Some(p) = prediction.filter(|p| p.confidence >= AUTO_THRESHOLD) {
-            r.category_id = Some(p.category_id);
+        if let Some((id, conf)) = categorizer.rank(&r.payee, &r.raw.payee, memo, r.raw.amount_minor).into_iter().next()
+            && conf >= AUTO_THRESHOLD
+        {
+            r.category_id = Some(id);
             r.category_source = CategorySource::Ai;
-            r.confidence = Some(p.confidence);
+            r.confidence = Some(conf);
         }
     }
 
     // Transfers between this file's rows and other accounts' existing transactions.
-    let (lo, hi) = parsed.date_range().unwrap_or((NaiveDate::MIN, NaiveDate::MAX));
-    let window_lo = lo - chrono::Duration::days(7);
-    let window_hi = hi + chrono::Duration::days(7);
+    let (window_lo, window_hi) = match parsed.date_range() {
+        Some((lo, hi)) => (
+            lo.checked_sub_signed(chrono::Duration::days(7)).unwrap_or(NaiveDate::MIN),
+            hi.checked_add_signed(chrono::Duration::days(7)).unwrap_or(NaiveDate::MAX),
+        ),
+        None => (NaiveDate::MIN, NaiveDate::MAX),
+    };
     let mut pool: Vec<LedgerTxn> = book
-        .txns
+        .txns_in_range(window_lo, window_hi)
         .iter()
-        .filter(|t| t.account_id != account_id && t.date >= window_lo && t.date <= window_hi && !t.is_transfer())
+        .filter(|t| t.account_id != account_id && !t.is_transfer())
         .map(|t| ledger_txn(book, t))
         .collect();
     for (i, r) in rows.iter().enumerate() {
@@ -294,31 +279,36 @@ impl ImportPlan {
 
     /// The ledger changes that commit this plan.
     pub fn to_changes(&self, book: &Book, imported_at: &str) -> ChangeSet {
-        let mut cs = ChangeSet::default();
+        let mut cs = ChangeSet(Vec::with_capacity(self.rows.len() + self.transfers.len() + 16));
         let import_id = book.next_id(Table::Import);
         let mut next_txn = book.next_id(Table::Txn);
         let mut next_payee = book.next_id(Table::Payee);
         let mut next_transfer = book.next_id(Table::Transfer);
-        let mut new_payees: Vec<Payee> = vec![];
-        let mut row_txn: Vec<Option<Id>> = vec![None; self.rows.len()];
+        let mut new_payees: HashMap<String, Id> = HashMap::new();
+        let mut row_cs_idx: Vec<Option<usize>> = vec![None; self.rows.len()];
         let mut added = 0;
 
         for (i, r) in self.rows.iter().enumerate() {
             if !r.include {
                 continue;
             }
-            let payee_id = if r.payee.trim().is_empty() {
+            let trimmed = r.payee.trim();
+            let payee_id = if trimmed.is_empty() {
                 None
             } else {
-                book.payee_named(&r.payee)
-                    .or_else(|| new_payees.iter().find(|p| p.name.eq_ignore_ascii_case(r.payee.trim())).map(|p| p.id))
-                    .or_else(|| {
-                        let p = Payee { id: next_payee, name: r.payee.trim().to_string() };
+                book.payee_named(trimmed).or_else(|| {
+                    let key = trimmed.to_lowercase();
+                    if let Some(&id) = new_payees.get(&key) {
+                        Some(id)
+                    } else {
+                        let p = Payee { id: next_payee, name: trimmed.to_string() };
+                        let pid = p.id;
                         next_payee += 1;
-                        new_payees.push(p.clone());
-                        cs.push(Change::Payee(p.clone()));
-                        Some(p.id)
-                    })
+                        new_payees.insert(key, pid);
+                        cs.push(Change::Payee(p));
+                        Some(pid)
+                    }
+                })
             };
             let splits = r
                 .raw
@@ -349,29 +339,25 @@ impl ImportPlan {
                 check_number: r.raw.check_number.clone(),
                 import_id: Some(import_id),
             };
-            row_txn[i] = Some(t.id);
+            row_cs_idx[i] = Some(cs.0.len());
             next_txn += 1;
             added += 1;
             cs.push(Change::Txn(Box::new(t)));
         }
 
-        // Link transfers: update the new row in place and the existing side.
+        // Link transfers: update the new row in place in O(1) and the existing side.
         for tr in self.transfers.iter().filter(|t| t.include) {
-            let Some(Some(new_id)) = row_txn.get(tr.row) else { continue };
+            let Some(Some(cs_idx)) = row_cs_idx.get(tr.row).copied() else { continue };
             let Some(other) = book.txn(tr.other_id) else { continue };
             if other.is_transfer() {
                 continue;
             }
             let tid = next_transfer;
             next_transfer += 1;
-            for c in cs.0.iter_mut() {
-                if let Change::Txn(t) = c
-                    && t.id == *new_id
-                {
-                    t.transfer_id = Some(tid);
-                    t.category_id = None;
-                    t.category_source = CategorySource::None;
-                }
+            if let Some(Change::Txn(t)) = cs.0.get_mut(cs_idx) {
+                t.transfer_id = Some(tid);
+                t.category_id = None;
+                t.category_source = CategorySource::None;
             }
             let mut o = other.clone();
             o.transfer_id = Some(tid);

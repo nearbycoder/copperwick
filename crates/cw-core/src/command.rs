@@ -1,10 +1,12 @@
 //! Everything a person can change, as commands. `Book::apply` turns a command into the entity
 //! changes to persist plus the changes that undo it.
 
+use std::collections::{HashMap, HashSet};
+
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
-use crate::book::{Book, Change, ChangeSet, META_BUDGET_MODE, Table};
+use crate::book::{Book, Change, ChangeSet, META_BUDGET_MODE, Table, rate_in_slice};
 use crate::model::*;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -308,16 +310,35 @@ impl Book {
                 out.push(Change::Txn(Box::new(t)));
             }
             Command::DeleteTxns(ids) => {
+                // Verify all exist and deduplicate so deleting both sides of a transfer
+                // never emits a conflicting unlink `Change::Txn` for a deleted row.
+                let mut to_delete: HashSet<Id> = HashSet::with_capacity(ids.len());
+                let mut ordered: Vec<Id> = Vec::with_capacity(ids.len());
                 for id in ids {
-                    let t = self.txn_or(id)?;
-                    // Deleting one side of a transfer unlinks the other.
-                    if let Some(tid) = t.transfer_id {
-                        for other in self.txns.iter().filter(|o| o.transfer_id == Some(tid) && o.id != id) {
-                            let mut o = other.clone();
-                            o.transfer_id = None;
-                            out.push(Change::Txn(Box::new(o)));
+                    self.txn(id).ok_or(CommandError::NoSuchTxn)?;
+                    if to_delete.insert(id) {
+                        ordered.push(id);
+                    }
+                }
+                let mut transfer_ids: HashSet<Id> = HashSet::new();
+                for &id in &ordered {
+                    if let Some(tid) = self.txn(id).and_then(|t| t.transfer_id) {
+                        transfer_ids.insert(tid);
+                    }
+                }
+                if !transfer_ids.is_empty() {
+                    for o in &self.txns {
+                        if let Some(tid) = o.transfer_id
+                            && transfer_ids.contains(&tid)
+                            && !to_delete.contains(&o.id)
+                        {
+                            let mut unlinked = o.clone();
+                            unlinked.transfer_id = None;
+                            out.push(Change::Txn(Box::new(unlinked)));
                         }
                     }
+                }
+                for id in ordered {
                     out.push(Change::TxnDeleted(id));
                 }
             }
@@ -390,15 +411,18 @@ impl Book {
                     return Err(CommandError::EmptyName);
                 }
                 let currency_changed = old.currency != a.currency;
-                out.push(Change::Account(a.clone()));
+                let new_currency = a.currency.clone();
+                let aid = a.id;
+                out.push(Change::Account(a));
                 if currency_changed {
-                    // Recompute base amounts with the new currency's rates.
-                    let mut tmp = self.clone();
-                    tmp.apply_changes(&ChangeSet(vec![Change::Account(a.clone())]));
-                    for t in self.txns.iter().filter(|t| t.account_id == a.id) {
-                        let mut t = t.clone();
-                        t.amount_base = tmp.base_amount(a.id, t.date, t.amount);
-                        out.push(Change::Txn(Box::new(t)));
+                    // Recompute base amounts directly with the new currency's rates (no Book clone).
+                    for t in self.txns.iter().filter(|t| t.account_id == aid) {
+                        let nb = self.base_amount_for_currency(&new_currency, t.date, t.amount);
+                        if nb != t.amount_base {
+                            let mut t = t.clone();
+                            t.amount_base = nb;
+                            out.push(Change::Txn(Box::new(t)));
+                        }
                     }
                 }
             }
@@ -429,8 +453,62 @@ impl Book {
                 out.push(Change::Group(g));
             }
             Command::DeleteGroup { id, reassign_to } => {
-                for c in self.categories.iter().filter(|c| c.group_id == id) {
-                    out.extend(self.plan(Command::DeleteCategory { id: c.id, reassign_to })?);
+                let cat_ids: Vec<Id> = self.categories.iter().filter(|c| c.group_id == id).map(|c| c.id).collect();
+                if !cat_ids.is_empty() {
+                    let cat_set: HashSet<Id> = cat_ids.iter().copied().collect();
+                    // Single pass over transactions so split rows touching multiple categories in
+                    // this group are updated atomically without overwriting earlier edits.
+                    for t in &self.txns {
+                        let top_hit = t.category_id.is_some_and(|c| cat_set.contains(&c));
+                        let split_hit = t.splits.iter().any(|s| s.category_id.is_some_and(|c| cat_set.contains(&c)));
+                        if top_hit || split_hit {
+                            let mut nt = t.clone();
+                            if top_hit {
+                                nt.category_id = reassign_to;
+                                if reassign_to.is_none() {
+                                    nt.category_source = CategorySource::None;
+                                }
+                            }
+                            if split_hit {
+                                for s in &mut nt.splits {
+                                    if s.category_id.is_some_and(|c| cat_set.contains(&c)) {
+                                        s.category_id = reassign_to;
+                                    }
+                                }
+                            }
+                            out.push(Change::Txn(Box::new(nt)));
+                        }
+                    }
+                    // Accumulate reassigned budgets per month so multiple budgeted categories
+                    // moving to `reassign_to` sum together instead of overwriting each other.
+                    let mut merged_budgets: HashMap<Month, i64> = HashMap::new();
+                    for (&(m, c), &amt) in &self.budgets {
+                        if cat_set.contains(&c) {
+                            out.push(Change::Budget { month: m, category_id: c, amount: None });
+                            if reassign_to.is_some() {
+                                *merged_budgets.entry(m).or_insert(0) += amt;
+                            }
+                        }
+                    }
+                    if let Some(to) = reassign_to {
+                        for (m, added) in merged_budgets {
+                            let existing = if cat_set.contains(&to) {
+                                0
+                            } else {
+                                self.budgets.get(&(m, to)).copied().unwrap_or(0)
+                            };
+                            out.push(Change::Budget { month: m, category_id: to, amount: Some(existing + added) });
+                        }
+                    }
+                    for r in self.rules.iter().filter(|r| r.set_category_id.is_some_and(|c| cat_set.contains(&c))) {
+                        match reassign_to {
+                            Some(to) => out.push(Change::Rule(Rule { set_category_id: Some(to), ..r.clone() })),
+                            None => out.push(Change::RuleDeleted(r.id)),
+                        }
+                    }
+                    for cid in cat_ids {
+                        out.push(Change::CategoryDeleted(cid));
+                    }
                 }
                 out.push(Change::GroupDeleted(id));
             }
@@ -522,10 +600,8 @@ impl Book {
                 out.push(Change::Budget { month, category_id, amount: amount.filter(|a| *a != 0) });
             }
             Command::CopyBudgets { from, to } => {
-                for ((m, c), a) in &self.budgets {
-                    if *m == from {
-                        out.push(Change::Budget { month: to, category_id: *c, amount: Some(*a) });
-                    }
+                for (&(_, c), &a) in self.budgets.range((from, Id::MIN)..=(from, Id::MAX)) {
+                    out.push(Change::Budget { month: to, category_id: c, amount: Some(a) });
                 }
             }
             Command::SetBudgetMode(mode) => {
@@ -586,17 +662,26 @@ impl Book {
             }
             Command::DeleteValuation(id) => out.push(Change::ValuationDeleted(id)),
             Command::UndoImport(import_id) => {
-                for t in self.txns.iter().filter(|t| t.import_id == Some(import_id)) {
-                    if let Some(tid) = t.transfer_id {
-                        for o in
-                            self.txns.iter().filter(|o| o.transfer_id == Some(tid) && o.import_id != Some(import_id))
+                let mut transfer_ids: HashSet<Id> = HashSet::new();
+                for t in &self.txns {
+                    if t.import_id == Some(import_id) {
+                        if let Some(tid) = t.transfer_id {
+                            transfer_ids.insert(tid);
+                        }
+                        out.push(Change::TxnDeleted(t.id));
+                    }
+                }
+                if !transfer_ids.is_empty() {
+                    for o in &self.txns {
+                        if let Some(tid) = o.transfer_id
+                            && transfer_ids.contains(&tid)
+                            && o.import_id != Some(import_id)
                         {
-                            let mut o = o.clone();
-                            o.transfer_id = None;
-                            out.push(Change::Txn(Box::new(o)));
+                            let mut unlinked = o.clone();
+                            unlinked.transfer_id = None;
+                            out.push(Change::Txn(Box::new(unlinked)));
                         }
                     }
-                    out.push(Change::TxnDeleted(t.id));
                 }
                 out.push(Change::ImportDeleted(import_id));
             }
@@ -608,16 +693,31 @@ impl Book {
     /// Recompute `amount_base` for every transaction in accounts using `currency`, as if
     /// `rate_changes` had been applied.
     fn rebase(&self, currency: &str, rate_changes: ChangeSet) -> ChangeSet {
-        let mut tmp = Book::default();
-        tmp.rates = self.rates.clone();
-        tmp.meta = self.meta.clone();
-        tmp.accounts = self.accounts.clone();
-        tmp.apply_changes(&rate_changes);
-        let mut out = ChangeSet::default();
-        let accounts: Vec<Id> =
+        let mut rates = self.rates.clone();
+        for c in &rate_changes.0 {
+            match c {
+                Change::Rate(r) => {
+                    rates.retain(|x| !(x.currency == r.currency && x.date == r.date));
+                    rates.push(r.clone());
+                }
+                Change::RateDeleted { currency: cur, date } => {
+                    rates.retain(|x| !(x.currency == *cur && x.date == *date));
+                }
+                _ => {}
+            }
+        }
+        rates.sort_by(|a, b| a.currency.cmp(&b.currency).then(a.date.cmp(&b.date)));
+
+        let base = self.base_currency();
+        let accounts: HashSet<Id> =
             self.accounts.iter().filter(|a| a.currency.eq_ignore_ascii_case(currency)).map(|a| a.id).collect();
+        let mut out = ChangeSet::default();
+        if accounts.is_empty() {
+            return out;
+        }
         for t in self.txns.iter().filter(|t| accounts.contains(&t.account_id)) {
-            let nb = tmp.base_amount(t.account_id, t.date, t.amount);
+            let cur = self.account_currency(t.account_id);
+            let nb = rate_in_slice(&rates, base, cur, t.date).map(|r| crate::money::convert(t.amount, cur, base, r));
             if nb != t.amount_base {
                 let mut t = t.clone();
                 t.amount_base = nb;

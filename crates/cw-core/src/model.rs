@@ -200,6 +200,23 @@ pub enum MatchField {
     Memo,
 }
 
+impl MatchField {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MatchField::Payee => "payee",
+            MatchField::Raw => "raw",
+            MatchField::Memo => "memo",
+        }
+    }
+    pub fn parse(s: &str) -> MatchField {
+        match s {
+            "raw" => MatchField::Raw,
+            "memo" => MatchField::Memo,
+            _ => MatchField::Payee,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MatchOp {
@@ -207,6 +224,25 @@ pub enum MatchOp {
     Equals,
     StartsWith,
     Regex,
+}
+
+impl MatchOp {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MatchOp::Contains => "contains",
+            MatchOp::Equals => "equals",
+            MatchOp::StartsWith => "starts_with",
+            MatchOp::Regex => "regex",
+        }
+    }
+    pub fn parse(s: &str) -> MatchOp {
+        match s {
+            "equals" => MatchOp::Equals,
+            "starts_with" => MatchOp::StartsWith,
+            "regex" => MatchOp::Regex,
+            _ => MatchOp::Contains,
+        }
+    }
 }
 
 /// "When the payee contains AMAZON, set category Shopping."
@@ -246,6 +282,23 @@ pub enum GoalKind {
     Balance,
 }
 
+impl GoalKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GoalKind::SaveByDate => "save_by_date",
+            GoalKind::Monthly => "monthly",
+            GoalKind::Balance => "balance",
+        }
+    }
+    pub fn parse(s: &str) -> GoalKind {
+        match s {
+            "monthly" => GoalKind::Monthly,
+            "balance" => GoalKind::Balance,
+            _ => GoalKind::SaveByDate,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Goal {
     pub id: Id,
@@ -269,6 +322,24 @@ pub enum Cadence {
 }
 
 impl Cadence {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Cadence::Weekly => "weekly",
+            Cadence::Biweekly => "biweekly",
+            Cadence::Monthly => "monthly",
+            Cadence::Quarterly => "quarterly",
+            Cadence::Yearly => "yearly",
+        }
+    }
+    pub fn parse(s: &str) -> Cadence {
+        match s {
+            "weekly" => Cadence::Weekly,
+            "biweekly" => Cadence::Biweekly,
+            "quarterly" => Cadence::Quarterly,
+            "yearly" => Cadence::Yearly,
+            _ => Cadence::Monthly,
+        }
+    }
     pub fn label(self) -> &'static str {
         match self {
             Cadence::Weekly => "Weekly",
@@ -295,6 +366,23 @@ pub enum RecurringStatus {
     Active,
     Ignored,
     Ended,
+}
+
+impl RecurringStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RecurringStatus::Active => "active",
+            RecurringStatus::Ignored => "ignored",
+            RecurringStatus::Ended => "ended",
+        }
+    }
+    pub fn parse(s: &str) -> RecurringStatus {
+        match s {
+            "ignored" => RecurringStatus::Ignored,
+            "ended" => RecurringStatus::Ended,
+            _ => RecurringStatus::Active,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
