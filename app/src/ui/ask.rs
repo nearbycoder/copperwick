@@ -241,7 +241,7 @@ fn answer_card(s: &App, i: usize, a: &Answer, k: &Kit, c: &Colors) -> El {
                         Button::new("Copy SQL")
                             .variant(ButtonVariant::Ghost)
                             .control_size(ControlSize::Small)
-                            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                            .on_press(move |s: &mut App, tx: &mut Tx| {
                                 tx.copy(all_sql.clone());
                                 s.toast("Copied read-only SQL to clipboard.", ToastKind::Info);
                             })

@@ -162,7 +162,7 @@ fn toolbar_actions(s: &App, k: &Kit) -> El {
         Button::new("Import")
             .variant(ButtonVariant::Neutral)
             .control_size(ControlSize::Small)
-            .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::pick_import_file(s, tx))
+            .on_press(|s: &mut App, tx: &mut Tx| crate::actions::pick_import_file(s, tx))
             .build(k)
             .key("tb-import"),
     );
@@ -170,7 +170,7 @@ fn toolbar_actions(s: &App, k: &Kit) -> El {
         IconButton::new(&icons::MORE)
             .variant(IconButtonVariant::GhostMuted)
             .label("More")
-            .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::more_menu(s, tx))
+            .on_press(|s: &mut App, tx: &mut Tx| crate::actions::more_menu(s, tx))
             .build(k)
             .key("tb-more"),
     );

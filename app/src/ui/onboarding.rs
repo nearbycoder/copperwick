@@ -347,7 +347,7 @@ pub fn failed(msg: &str, k: &Kit, c: &Colors) -> El {
             Button::new("Quit")
                 .variant(ButtonVariant::Neutral)
                 .control_size(ControlSize::Small)
-                .on_press_tx(|_: &mut App, tx: &mut Tx| tx.quit())
+                .on_press(|_: &mut App, tx: &mut Tx| tx.quit())
                 .build(k),
         );
     col().key("failed").w_full().h_full().center().padding(40.0).fill(c.paper).child(card)

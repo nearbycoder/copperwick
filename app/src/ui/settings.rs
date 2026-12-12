@@ -85,7 +85,7 @@ fn about_section(s: &App, k: &Kit, c: &Colors) -> El {
                             Button::new("View source")
                                 .variant(ButtonVariant::Neutral)
                                 .control_size(ControlSize::Small)
-                                .on_press_tx(|s: &mut App, tx: &mut Tx| {
+                                .on_press(|s: &mut App, tx: &mut Tx| {
                                     crate::actions::open_url(s, tx, crate::boot::SOURCE_URL);
                                 })
                                 .build(k)
@@ -95,7 +95,7 @@ fn about_section(s: &App, k: &Kit, c: &Colors) -> El {
                             Button::new("Report a bug")
                                 .variant(ButtonVariant::Ghost)
                                 .control_size(ControlSize::Small)
-                                .on_press_tx(|s: &mut App, tx: &mut Tx| {
+                                .on_press(|s: &mut App, tx: &mut Tx| {
                                     crate::actions::open_url(s, tx, crate::boot::ISSUES_URL);
                                 })
                                 .build(k)
@@ -151,7 +151,7 @@ fn about_section(s: &App, k: &Kit, c: &Colors) -> El {
             Button::new("Get the update")
                 .variant(ButtonVariant::Contrast)
                 .control_size(ControlSize::Small)
-                .on_press_tx(move |s: &mut App, tx: &mut Tx| crate::actions::open_url(s, tx, &url))
+                .on_press(move |s: &mut App, tx: &mut Tx| crate::actions::open_url(s, tx, &url))
                 .build(k)
                 .key("get-update"),
         );
@@ -296,7 +296,7 @@ fn ai_section(s: &App, k: &Kit, c: &Colors) -> El {
         Button::new("Choose file…")
             .variant(ButtonVariant::Neutral)
             .control_size(ControlSize::Small)
-            .on_press_tx(|_: &mut App, tx: &mut Tx| {
+            .on_press(|_: &mut App, tx: &mut Tx| {
                 let opts = rune::FileDialogOptions { title: "Choose a model file".into(), ..Default::default() }
                     .filter("GGUF model", &["gguf"]);
                 tx.open_file(opts, |s: &mut App, r, _: &mut Tx| {
@@ -367,7 +367,7 @@ fn backups_section(s: &App, k: &Kit, c: &Colors) -> El {
             c,
         ))
         .child(row().gap(10.0).child(Button::new("Back up now").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(|s: &mut App| s.worker.send(Job::Backup { dir: s.paths.backups(), reason: "manual".into() })).build(k).key("backup-now")).child(
-            Button::new("Show folder").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press_tx(|s: &mut App, tx: &mut Tx| {
+            Button::new("Show folder").variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(|s: &mut App, tx: &mut Tx| {
                 let _ = std::fs::create_dir_all(s.paths.backups());
                 let _ = tx.open_path(s.paths.backups());
             }).build(k),
@@ -480,7 +480,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                     Button::new("Export transactions (CSV)")
                         .variant(ButtonVariant::Neutral)
                         .control_size(ControlSize::Small)
-                        .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::export(s, tx, false))
+                        .on_press(|s: &mut App, tx: &mut Tx| crate::actions::export(s, tx, false))
                         .build(k)
                         .key("export-csv"),
                 )
@@ -488,7 +488,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
                     Button::new("Export everything (JSON)")
                         .variant(ButtonVariant::Neutral)
                         .control_size(ControlSize::Small)
-                        .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::export(s, tx, true))
+                        .on_press(|s: &mut App, tx: &mut Tx| crate::actions::export(s, tx, true))
                         .build(k)
                         .key("export-json"),
                 ),

@@ -28,7 +28,10 @@ fn seed_from(args: &[String]) -> Result<SigningKey, String> {
 fn run(args: Vec<String>) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("keypair") => {
-            let key = SigningKey::generate(&mut rand::rngs::OsRng);
+            let mut seed = [0u8; 32];
+            rand::TryRng::try_fill_bytes(&mut rand::rngs::SysRng, &mut seed)
+                .map_err(|e| format!("OS RNG failed: {e}"))?;
+            let key = SigningKey::from_bytes(&seed);
             println!("private seed (keep secret): {}", URL_SAFE_NO_PAD.encode(key.to_bytes()));
             println!("public key:                 {}", URL_SAFE_NO_PAD.encode(key.verifying_key().to_bytes()));
             Ok(())
@@ -81,10 +84,11 @@ fn run(args: Vec<String>) -> Result<(), String> {
                     continue;
                 };
                 let bytes = std::fs::read(e.path()).map_err(|e| e.to_string())?;
+                let sha256: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
                 artifacts.push(UpdateArtifact {
                     platform: platform.into(),
                     url: format!("{}/{}", base.trim_end_matches('/'), name),
-                    sha256: format!("{:x}", Sha256::digest(&bytes)),
+                    sha256,
                     size: bytes.len() as u64,
                 });
             }

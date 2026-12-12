@@ -266,7 +266,7 @@ fn drop_zone(s: &App, k: &Kit, c: &Colors) -> El {
         .child(
             Button::new("Choose a file…")
                 .variant(ButtonVariant::Contrast)
-                .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::pick_import_file(s, tx))
+                .on_press(|s: &mut App, tx: &mut Tx| crate::actions::pick_import_file(s, tx))
                 .build(k)
                 .key("import-choose"),
         )
@@ -970,7 +970,7 @@ fn done(wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
                 .child(
                     Button::new("Import another file")
                         .variant(ButtonVariant::Neutral)
-                        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+                        .on_press(|s: &mut App, tx: &mut Tx| {
                             s.import = None;
                             crate::actions::pick_import_file(s, tx);
                         })
