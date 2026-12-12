@@ -31,7 +31,7 @@ pub(crate) struct Detected {
 }
 
 /// A row with a date-like cell and a separate money-like cell.
-pub(crate) fn looks_like_data(rec: &Record) -> bool {
+pub(crate) fn looks_like_data(rec: &Record<'_>) -> bool {
     if rec.effective_len() < 2 {
         return false;
     }
@@ -47,7 +47,7 @@ pub(crate) fn looks_like_data(rec: &Record) -> bool {
 }
 
 /// Recognised header names in a row, or 0 when the row holds dates or numbers (data, not names).
-fn header_matches(rec: &Record) -> usize {
+fn header_matches(rec: &Record<'_>) -> usize {
     let mut matches = 0;
     for f in &rec.fields {
         let f = f.trim();
@@ -100,7 +100,7 @@ fn choose_delimiter(text: &str) -> Option<u8> {
 }
 
 /// The header row: the first row with recognised column names that is followed by data.
-fn find_header(records: &[Record]) -> Option<usize> {
+fn find_header(records: &[Record<'_>]) -> Option<usize> {
     let limit = records.len().min(HEADER_SEARCH_ROWS);
     let followed_by_data = |i: usize| records[i + 1..].iter().filter(|r| !r.is_blank()).take(3).any(looks_like_data);
     for min_matches in [2, 1] {
@@ -127,7 +127,7 @@ struct Roles {
     by_content: Vec<&'static str>,
 }
 
-fn assign_roles(matches: &[Option<HeaderMatch>], stats: &[ColumnStats], sample: &[&Record]) -> Roles {
+fn assign_roles(matches: &[Option<HeaderMatch>], stats: &[ColumnStats], sample: &[&Record<'_>]) -> Roles {
     let ncols = stats.len();
     let mut roles: Vec<Option<Role>> = matches.iter().map(|m| m.map(|m| m.role)).collect();
     // Check header guesses against the cells.
@@ -246,7 +246,7 @@ fn mapped(m: &ColumnMapping) -> Vec<usize> {
 }
 
 /// Two money columns where each row fills exactly one: money out first, money in second.
-fn debit_credit_pair(money: &[usize], sample: &[&Record]) -> Option<(usize, usize)> {
+fn debit_credit_pair(money: &[usize], sample: &[&Record<'_>]) -> Option<(usize, usize)> {
     for (i, &a) in money.iter().enumerate() {
         for &b in &money[i + 1..] {
             let exclusive = sample
@@ -266,7 +266,7 @@ fn debit_credit_pair(money: &[usize], sample: &[&Record]) -> Option<(usize, usiz
     None
 }
 
-fn column_values(sample: &[&Record], col: usize) -> Vec<Option<i64>> {
+fn column_values(sample: &[&Record<'_>], col: usize) -> Vec<Option<i64>> {
     let mut votes = DecimalVotes::default();
     for r in sample {
         votes.add(r.get(col));
@@ -276,7 +276,7 @@ fn column_values(sample: &[&Record], col: usize) -> Vec<Option<i64>> {
 }
 
 /// Among several money columns, the amount and (when one tracks it) the running balance.
-fn amount_and_balance(money: &[usize], stats: &[ColumnStats], sample: &[&Record]) -> (usize, Option<usize>) {
+fn amount_and_balance(money: &[usize], stats: &[ColumnStats], sample: &[&Record<'_>]) -> (usize, Option<usize>) {
     let values: Vec<Vec<Option<i64>>> = money.iter().map(|&c| column_values(sample, c)).collect();
     let mut best: Option<(f32, usize, usize)> = None;
     for (i, &a) in money.iter().enumerate() {
@@ -445,7 +445,7 @@ pub(crate) fn detect(text: &str, file_name: Option<&str>) -> Result<Detected, Im
         .iter()
         .filter(|r| !r.is_blank())
         .take(PREVIEW_ROWS)
-        .map(|r| r.fields.iter().take(MAX_COLUMNS).cloned().collect())
+        .map(|r| r.fields.iter().take(MAX_COLUMNS).map(|f| f.to_string()).collect())
         .collect();
     let mut account = preamble_hint;
     account.currency = account.currency.or_else(|| layout.currency.clone());
@@ -454,7 +454,7 @@ pub(crate) fn detect(text: &str, file_name: Option<&str>) -> Result<Detected, Im
 
 fn single_column_sign(
     mapping: &ColumnMapping,
-    sample: &[&Record],
+    sample: &[&Record<'_>],
     decimal: DecimalStyle,
     card_hint: bool,
     note: &mut Option<String>,

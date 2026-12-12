@@ -2,14 +2,16 @@
 //! newlines; CRLF, LF and CR line ends; blank lines kept as empty records (so preamble counts match
 //! what the user sees); unterminated quotes run to the end of the file instead of failing.
 
+use std::borrow::Cow;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Record {
-    pub fields: Vec<String>,
+pub(crate) struct Record<'a> {
+    pub fields: Vec<Cow<'a, str>>,
     /// 1-based line on which the record starts.
     pub line: usize,
 }
 
-impl Record {
+impl Record<'_> {
     /// No non-blank field (an empty line, or only delimiters).
     pub fn is_blank(&self) -> bool {
         self.fields.iter().all(|f| f.trim().is_empty())
@@ -17,7 +19,7 @@ impl Record {
 
     /// The field at `index`, or `""` for short (ragged) rows.
     pub fn get(&self, index: usize) -> &str {
-        self.fields.get(index).map_or("", String::as_str)
+        self.fields.get(index).map_or("", Cow::as_ref)
     }
 
     /// Number of fields up to the last non-empty one (ignores trailing delimiters).
@@ -27,41 +29,50 @@ impl Record {
 }
 
 /// Split `text` into at most `max_records` records using the one-byte ASCII `delim`.
-pub(crate) fn split(text: &str, delim: u8, max_records: usize) -> Vec<Record> {
+/// Unquoted fields and simple quoted fields borrow directly from `text` without heap allocation.
+pub(crate) fn split<'a>(text: &'a str, delim: u8, max_records: usize) -> Vec<Record<'a>> {
     let b = text.as_bytes();
     let len = b.len();
-    let mut records = Vec::new();
+    let est_rows = (len / 48).min(max_records).min(262_144);
+    let mut records = Vec::with_capacity(est_rows);
     let mut i = 0;
     let mut line = 1;
+    let mut col_hint = 8usize;
     let is_eol = |c: u8| c == b'\n' || c == b'\r';
     while i < len && records.len() < max_records {
         let start_line = line;
-        let mut fields: Vec<String> = Vec::new();
         if is_eol(b[i]) {
             i += if b[i] == b'\r' && i + 1 < len && b[i + 1] == b'\n' { 2 } else { 1 };
             line += 1;
-            records.push(Record { fields, line: start_line });
+            records.push(Record { fields: Vec::new(), line: start_line });
             continue;
         }
+        let mut fields: Vec<Cow<'a, str>> = Vec::with_capacity(col_hint);
         loop {
             let mut j = i;
             while j < len && b[j] == b' ' {
                 j += 1;
             }
             if j < len && b[j] == b'"' {
-                let mut field = String::new();
-                let mut k = j + 1;
+                let mut field: Option<String> = None;
+                let quote_start = j + 1;
+                let mut k = quote_start;
                 let mut seg = k;
                 let mut closed = false;
+                let mut close_pos = len;
                 while k < len {
                     match b[k] {
                         b'"' if k + 1 < len && b[k + 1] == b'"' => {
-                            field.push_str(&text[seg..=k]);
+                            let buf = field.get_or_insert_with(|| String::with_capacity(32));
+                            buf.push_str(&text[seg..=k]);
                             k += 2;
                             seg = k;
                         }
                         b'"' => {
-                            field.push_str(&text[seg..k]);
+                            close_pos = k;
+                            if let Some(buf) = &mut field {
+                                buf.push_str(&text[seg..k]);
+                            }
                             k += 1;
                             closed = true;
                             break;
@@ -80,7 +91,10 @@ pub(crate) fn split(text: &str, delim: u8, max_records: usize) -> Vec<Record> {
                     }
                 }
                 if !closed {
-                    field.push_str(&text[seg..k.min(len)]);
+                    close_pos = k.min(len);
+                    if let Some(buf) = &mut field {
+                        buf.push_str(&text[seg..close_pos]);
+                    }
                 }
                 // Text after the closing quote (`"abc" def`) is kept, minus padding.
                 let rest = k;
@@ -88,8 +102,19 @@ pub(crate) fn split(text: &str, delim: u8, max_records: usize) -> Vec<Record> {
                     k += 1;
                 }
                 let tail = text[rest..k].trim_end();
-                field.push_str(tail);
-                fields.push(field);
+                match field {
+                    None if tail.is_empty() => fields.push(Cow::Borrowed(&text[quote_start..close_pos])),
+                    None => {
+                        let mut s = String::with_capacity((close_pos - quote_start) + tail.len());
+                        s.push_str(&text[quote_start..close_pos]);
+                        s.push_str(tail);
+                        fields.push(Cow::Owned(s));
+                    }
+                    Some(mut buf) => {
+                        buf.push_str(tail);
+                        fields.push(Cow::Owned(buf));
+                    }
+                }
                 i = k;
             } else {
                 let start = i;
@@ -97,13 +122,13 @@ pub(crate) fn split(text: &str, delim: u8, max_records: usize) -> Vec<Record> {
                 while k < len && b[k] != delim && !is_eol(b[k]) {
                     k += 1;
                 }
-                fields.push(text[start..k].to_string());
+                fields.push(Cow::Borrowed(&text[start..k]));
                 i = k;
             }
             if i < len && b[i] == delim {
                 i += 1;
                 if i >= len || is_eol(b[i]) {
-                    fields.push(String::new());
+                    fields.push(Cow::Borrowed(""));
                 } else {
                     continue;
                 }
@@ -114,6 +139,7 @@ pub(crate) fn split(text: &str, delim: u8, max_records: usize) -> Vec<Record> {
             }
             break;
         }
+        col_hint = fields.len().max(1);
         records.push(Record { fields, line: start_line });
     }
     records
@@ -124,7 +150,10 @@ mod tests {
     use super::*;
 
     fn fields(text: &str, delim: u8) -> Vec<Vec<String>> {
-        split(text, delim, usize::MAX).into_iter().map(|r| r.fields).collect()
+        split(text, delim, usize::MAX)
+            .into_iter()
+            .map(|r| r.fields.into_iter().map(Cow::into_owned).collect())
+            .collect()
     }
 
     #[test]

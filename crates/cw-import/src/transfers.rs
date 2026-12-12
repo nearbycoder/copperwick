@@ -1,6 +1,6 @@
 //! Transfer matching: money leaving one account and arriving in another.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +60,25 @@ fn transferish(payee: &str) -> bool {
     TRANSFER_WORDS.iter().any(|w| contains_words(&key, w))
 }
 
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum CurrencyKey {
+    Short([u8; 4]),
+    Long(String),
+}
+
+fn currency_key(s: &str) -> CurrencyKey {
+    let trimmed = s.trim();
+    if trimmed.len() <= 4 && trimmed.is_ascii() {
+        let mut buf = [0u8; 4];
+        for (d, &b) in buf.iter_mut().zip(trimmed.as_bytes()) {
+            *d = b.to_ascii_uppercase();
+        }
+        CurrencyKey::Short(buf)
+    } else {
+        CurrencyKey::Long(trimmed.to_ascii_uppercase())
+    }
+}
+
 /// Pair opposite, equal amounts in the same currency across different accounts within a few
 /// days, preferring descriptions that say "transfer", "payment", "autopay" and the like. Each
 /// transaction is in at most one pair; rows with `is_transfer` are skipped.
@@ -68,13 +87,17 @@ fn transferish(payee: &str) -> bool {
 /// transfer, 0.6 when one does); pairs under 0.5 are dropped, the rest taken greedily from the best.
 /// Results are ordered by confidence, best first.
 pub fn match_transfers(txns: &[LedgerTxn]) -> Vec<TransferPair> {
-    let mut incoming: HashMap<(i64, String), Vec<usize>> = HashMap::new();
+    let mut incoming: HashMap<(i64, CurrencyKey), Vec<usize>> = HashMap::new();
     for (i, t) in txns.iter().enumerate() {
         if t.amount_minor > 0 && !t.is_transfer {
-            incoming.entry((t.amount_minor, t.currency.trim().to_ascii_uppercase())).or_default().push(i);
+            incoming.entry((t.amount_minor, currency_key(&t.currency))).or_default().push(i);
         }
     }
-    let words: Vec<bool> = txns.iter().map(|t| transferish(&t.payee)).collect();
+    if incoming.is_empty() {
+        return Vec::new();
+    }
+    // Evaluate `transferish` lazily — only for rows that actually have a near-date counterpart.
+    let mut words: Vec<Option<bool>> = vec![None; txns.len()];
     let mut candidates: Vec<(f32, i64, usize, usize, usize)> = Vec::new();
     for (a, out) in txns.iter().enumerate() {
         let row_start = candidates.len();
@@ -84,7 +107,7 @@ pub fn match_transfers(txns: &[LedgerTxn]) -> Vec<TransferPair> {
         let Some(magnitude) = out.amount_minor.checked_neg() else {
             continue;
         };
-        let Some(ins) = incoming.get(&(magnitude, out.currency.trim().to_ascii_uppercase())) else {
+        let Some(ins) = incoming.get(&(magnitude, currency_key(&out.currency))) else {
             continue;
         };
         let len = ins.len();
@@ -97,7 +120,9 @@ pub fn match_transfers(txns: &[LedgerTxn]) -> Vec<TransferPair> {
             if gap > TRANSFER_MAX_DAY_GAP {
                 continue;
             }
-            let keyword = match (words[a], words[b]) {
+            let wa = *words[a].get_or_insert_with(|| transferish(&out.payee));
+            let wb = *words[b].get_or_insert_with(|| transferish(&inn.payee));
+            let keyword = match (wa, wb) {
                 (true, true) => 1.0,
                 (true, false) | (false, true) => 0.6,
                 (false, false) => 0.0,
@@ -121,14 +146,14 @@ pub fn match_transfers(txns: &[LedgerTxn]) -> Vec<TransferPair> {
             .then(txns[x.2].id.cmp(&txns[y.2].id))
             .then(txns[x.3].id.cmp(&txns[y.3].id))
     });
-    let mut used = HashSet::new();
+    let mut used = vec![false; txns.len()];
     let mut pairs = Vec::new();
     for (confidence, gap, a, b, _) in candidates {
-        if used.contains(&a) || used.contains(&b) {
+        if used[a] || used[b] {
             continue;
         }
-        used.insert(a);
-        used.insert(b);
+        used[a] = true;
+        used[b] = true;
         pairs.push(TransferPair { from_id: txns[a].id, to_id: txns[b].id, day_gap: gap, confidence });
     }
     pairs

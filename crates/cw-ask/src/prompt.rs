@@ -10,22 +10,32 @@ use crate::{Filters, GroupBy, Measure, Period, Plan, Sort};
 
 const MAX_MERCHANTS: usize = 250;
 
-fn esc(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('"', "\\\"")
-}
-
-/// A GBNF string literal that matches the JSON string `"name"` exactly.
-fn gbnf_json_string(name: &str) -> String {
-    // JSON-escape, then GBNF-escape the result.
+fn push_gbnf_json_string(out: &mut String, name: &str) {
     let json = serde_json::to_string(name).unwrap_or_else(|_| "\"\"".into());
-    format!("\"{}\"", esc(&json))
+    out.push('"');
+    for ch in json.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            _ => out.push(ch),
+        }
+    }
+    out.push('"');
 }
 
 fn alternatives(names: &[String]) -> String {
     if names.is_empty() {
         return "\"\\\"\\\"\"".into(); // matches "" only; lists stay empty in practice
     }
-    names.iter().map(|n| gbnf_json_string(n)).collect::<Vec<_>>().join(" | ")
+    let cap: usize = names.iter().map(|n| n.len() + 12).sum();
+    let mut out = String::with_capacity(cap);
+    for (i, n) in names.iter().enumerate() {
+        if i > 0 {
+            out.push_str(" | ");
+        }
+        push_gbnf_json_string(&mut out, n);
+    }
+    out
 }
 
 /// The merchants the model may name: the most used, plus any mentioned in the question.
@@ -33,18 +43,15 @@ pub fn merchants_for(ctx: &Context, question: &str) -> Vec<String> {
     let q = question.to_lowercase();
     let mut out: Vec<String> = ctx.merchants.iter().take(MAX_MERCHANTS).cloned().collect();
     for m in ctx.merchants.iter().skip(MAX_MERCHANTS) {
-        let first = m.to_lowercase();
-        let first = first.split_whitespace().next().unwrap_or("");
-        if first.len() >= 4 && q.contains(first) {
+        let first = m.split_whitespace().next().unwrap_or("");
+        if first.len() >= 4 && q.contains(&first.to_lowercase()) {
             out.push(m.clone());
         }
     }
     out
 }
 
-/// GBNF grammar (llama.cpp) for the plan JSON.
-pub fn grammar(ctx: &Context, question: &str) -> String {
-    let merchants = merchants_for(ctx, question);
+fn grammar_with_merchants(ctx: &Context, merchants: &[String]) -> String {
     format!(
         r#"root ::= "{{" ws "\"measure\":" ws measure "," ws "\"filters\":" ws filters "," ws "\"periods\":" ws periods "," ws "\"group_by\":" ws groupby "," ws "\"limit\":" ws limit ws "}}"
 measure ::= "\"spending\"" | "\"income\"" | "\"net\"" | "\"count\"" | "\"average_per_month\"" | "\"transactions\""
@@ -68,9 +75,21 @@ ws ::= " "?
 "#,
         cats = alternatives(&ctx.categories),
         groups = alternatives(&ctx.groups),
-        merchants = alternatives(&merchants),
+        merchants = alternatives(merchants),
         accounts = alternatives(&ctx.accounts),
     )
+}
+
+/// GBNF grammar (llama.cpp) for the plan JSON.
+pub fn grammar(ctx: &Context, question: &str) -> String {
+    let merchants = merchants_for(ctx, question);
+    grammar_with_merchants(ctx, &merchants)
+}
+
+/// Build both the ChatML prompt and GBNF grammar, computing `merchants_for` only once.
+pub fn prompt_and_grammar(ctx: &Context, question: &str) -> (String, String) {
+    let merchants = merchants_for(ctx, question);
+    (chat_prompt_with_merchants(ctx, question, &merchants), grammar_with_merchants(ctx, &merchants))
 }
 
 fn list(names: &[String]) -> String {
@@ -80,8 +99,12 @@ fn list(names: &[String]) -> String {
 /// The ChatML prompt (Qwen-style chat template) with a few examples, ending where the model
 /// starts its JSON answer. Thinking is turned off with an empty think block.
 pub fn chat_prompt(ctx: &Context, question: &str) -> String {
-    let today = ctx.today;
     let merchants = merchants_for(ctx, question);
+    chat_prompt_with_merchants(ctx, question, &merchants)
+}
+
+fn chat_prompt_with_merchants(ctx: &Context, question: &str, merchants: &[String]) -> String {
+    let today = ctx.today;
     let last_month = cw_core::Month::of(today).prev();
     let system = format!(
         "You turn a person's question about their own finances into a JSON query plan. You never answer the question yourself.\n\
@@ -95,7 +118,7 @@ Categories: {cats}\nCategory groups: {groups}\nAccounts: {accounts}\nMerchants: 
         cats = list(&ctx.categories),
         groups = list(&ctx.groups),
         accounts = list(&ctx.accounts),
-        merchants = list(&merchants),
+        merchants = list(merchants),
     );
     let lm_start = last_month.first_day();
     let lm_end = last_month.last_day();

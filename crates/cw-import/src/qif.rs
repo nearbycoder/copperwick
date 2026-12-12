@@ -203,8 +203,8 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
     }
 
     // Decide the file's date order and decimal style from every record, then convert.
-    let date_cells: Vec<String> = recs.iter().filter_map(|r| r.date.as_deref().map(normalize_date)).collect();
-    let format = infer_format(date_cells.iter().map(String::as_str), false)
+    let norm_dates: Vec<Option<String>> = recs.iter().map(|r| r.date.as_deref().map(normalize_date)).collect();
+    let format = infer_format(norm_dates.iter().filter_map(|d| d.as_deref()), false)
         .map_or(crate::DateFormat::MonthDayYear, |i| i.format);
     let mut votes = DecimalVotes::default();
     for r in &recs {
@@ -213,9 +213,9 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
         }
     }
     let decimal = votes.decide(DecimalStyle::Dot);
-    let mut txns = Vec::new();
-    for r in recs {
-        let Some(date) = r.date.as_deref().and_then(|d| parse_date(&normalize_date(d), &format)) else {
+    let mut txns = Vec::with_capacity(recs.len());
+    for (r, norm_d) in recs.into_iter().zip(norm_dates) {
+        let Some(date) = norm_d.as_deref().and_then(|d| parse_date(d, &format)) else {
             let msg = match &r.date {
                 Some(d) => {
                     format!("Skipped an entry: the date \u{201c}{d}\u{201d} couldn't be read.")
@@ -295,7 +295,16 @@ pub(crate) fn parse(text: &str) -> Result<ParsedFile, ImportError> {
 
 /// `10/ 5'26` → `10/5/26`; Quicken writes the year after an apostrophe for 2000 and later.
 fn normalize_date(d: &str) -> String {
-    d.trim().replace('\'', "/").replace(' ', "")
+    let trimmed = d.trim();
+    let mut out = String::with_capacity(trimmed.len());
+    for c in trimmed.chars() {
+        match c {
+            '\'' => out.push('/'),
+            ' ' => {}
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

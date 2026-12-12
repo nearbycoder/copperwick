@@ -26,21 +26,48 @@ pub(crate) fn fold_char(c: char, out: &mut String) {
 /// Lowercase, strip accents, turn every non-alphanumeric run into one space, trim.
 /// `"Auftraggeber/Empfänger"` → `"auftraggeber empfanger"`, `"Check #"` → `"check"`.
 pub(crate) fn fold_key(s: &str) -> String {
-    let mut folded = String::with_capacity(s.len());
-    for c in s.chars() {
-        fold_char(c, &mut folded);
-    }
-    let mut out = String::with_capacity(folded.len());
+    let mut out = String::with_capacity(s.len());
     let mut pending_space = false;
-    for c in folded.chars() {
-        if c.is_alphanumeric() {
-            if pending_space && !out.is_empty() {
-                out.push(' ');
+    if s.is_ascii() {
+        for b in s.bytes() {
+            if b.is_ascii_alphanumeric() {
+                if pending_space && !out.is_empty() {
+                    out.push(' ');
+                }
+                pending_space = false;
+                out.push(char::from(b.to_ascii_lowercase()));
+            } else {
+                pending_space = true;
             }
-            pending_space = false;
-            out.push(c);
-        } else {
-            pending_space = true;
+        }
+        return out;
+    }
+    let mut tmp = String::with_capacity(4);
+    for c in s.chars() {
+        if c.is_ascii() {
+            if c.is_ascii_alphanumeric() {
+                if pending_space && !out.is_empty() {
+                    out.push(' ');
+                }
+                pending_space = false;
+                out.push(c.to_ascii_lowercase());
+            } else {
+                pending_space = true;
+            }
+            continue;
+        }
+        tmp.clear();
+        fold_char(c, &mut tmp);
+        for fc in tmp.chars() {
+            if fc.is_alphanumeric() {
+                if pending_space && !out.is_empty() {
+                    out.push(' ');
+                }
+                pending_space = false;
+                out.push(fc);
+            } else {
+                pending_space = true;
+            }
         }
     }
     out
@@ -48,6 +75,47 @@ pub(crate) fn fold_key(s: &str) -> String {
 
 /// Trim and collapse runs of whitespace (including no-break spaces) to one space.
 pub(crate) fn collapse_ws(s: &str) -> String {
+    if s.is_ascii() {
+        let trimmed = s.trim_ascii();
+        if trimmed.is_empty() {
+            return String::new();
+        }
+        // Fast path: already normalized (no double spaces or non-space ASCII whitespace).
+        let bytes = trimmed.as_bytes();
+        let mut clean = true;
+        let mut prev_space = false;
+        for &b in bytes {
+            if b == b' ' {
+                if prev_space {
+                    clean = false;
+                    break;
+                }
+                prev_space = true;
+            } else if b.is_ascii_whitespace() {
+                clean = false;
+                break;
+            } else {
+                prev_space = false;
+            }
+        }
+        if clean {
+            return trimmed.to_string();
+        }
+        let mut out = String::with_capacity(trimmed.len());
+        let mut in_ws = false;
+        for &b in bytes {
+            if b.is_ascii_whitespace() {
+                in_ws = true;
+            } else {
+                if in_ws && !out.is_empty() {
+                    out.push(' ');
+                }
+                in_ws = false;
+                out.push(char::from(b));
+            }
+        }
+        return out;
+    }
     let mut out = String::with_capacity(s.len());
     for part in s.split(|c: char| c.is_whitespace() || c == '\u{a0}' || c == '\u{202f}') {
         if part.is_empty() {
@@ -160,10 +228,12 @@ const CURRENCIES: &[(&str, u32)] = &[
 
 fn currency_entry(code: &str) -> Option<&'static (&'static str, u32)> {
     let code = code.trim();
-    if code.len() != 3 {
+    let b = code.as_bytes();
+    if b.len() != 3 || !b[0].is_ascii_alphabetic() || !b[1].is_ascii_alphabetic() || !b[2].is_ascii_alphabetic() {
         return None;
     }
-    CURRENCIES.iter().find(|(c, _)| c.eq_ignore_ascii_case(code))
+    let up = [b[0].to_ascii_uppercase(), b[1].to_ascii_uppercase(), b[2].to_ascii_uppercase()];
+    CURRENCIES.binary_search_by(|(c, _)| c.as_bytes().cmp(&up)).ok().map(|i| &CURRENCIES[i])
 }
 
 /// The minor-unit digits of an ISO 4217 code, if the code is known (case-insensitive).

@@ -1,6 +1,8 @@
 //! Text encoding detection and decoding: UTF-8 (with or without BOM), UTF-16 LE/BE (with BOM, or
 //! BOM-less detected from NUL byte patterns) and a Windows-1252 fallback.
 
+use std::borrow::Cow;
+
 use crate::{ImportError, TextEncoding};
 
 /// Windows-1252 code points for bytes 0x80–0x9F. The five undefined bytes map to the matching C1
@@ -13,6 +15,7 @@ const CP1252_HIGH: [char; 32] = [
 ];
 
 /// Detect the encoding of `bytes`.
+#[cfg(test)]
 pub(crate) fn detect(bytes: &[u8]) -> TextEncoding {
     if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
         return TextEncoding::Utf8Bom;
@@ -56,20 +59,27 @@ fn sniff_utf16(bytes: &[u8]) -> Option<TextEncoding> {
     }
 }
 
-/// Decode with a known encoding. Never fails: invalid sequences become U+FFFD. A leading BOM is
-/// removed.
-pub(crate) fn decode(bytes: &[u8], encoding: TextEncoding) -> String {
+/// Decode with a known encoding, borrowing `bytes` directly when valid UTF-8. Never fails: invalid
+/// sequences become U+FFFD. A leading BOM is removed.
+pub(crate) fn decode<'a>(bytes: &'a [u8], encoding: TextEncoding) -> Cow<'a, str> {
     match encoding {
         TextEncoding::Utf8 | TextEncoding::Utf8Bom => {
             let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
-            String::from_utf8_lossy(body).into_owned()
+            String::from_utf8_lossy(body)
         }
-        TextEncoding::Utf16Le => decode_utf16(bytes.strip_prefix(&[0xFF, 0xFE]).unwrap_or(bytes), true),
-        TextEncoding::Utf16Be => decode_utf16(bytes.strip_prefix(&[0xFE, 0xFF]).unwrap_or(bytes), false),
-        TextEncoding::Windows1252 => bytes.iter().map(|&b| cp1252_char(b)).collect(),
+        TextEncoding::Utf16Le => Cow::Owned(decode_utf16(bytes.strip_prefix(&[0xFF, 0xFE]).unwrap_or(bytes), true)),
+        TextEncoding::Utf16Be => Cow::Owned(decode_utf16(bytes.strip_prefix(&[0xFE, 0xFF]).unwrap_or(bytes), false)),
+        TextEncoding::Windows1252 => {
+            let mut out = String::with_capacity(bytes.len());
+            for &b in bytes {
+                out.push(cp1252_char(b));
+            }
+            Cow::Owned(out)
+        }
     }
 }
 
+#[inline]
 fn cp1252_char(b: u8) -> char {
     match b {
         0x80..=0x9F => CP1252_HIGH[usize::from(b - 0x80)],
@@ -78,22 +88,36 @@ fn cp1252_char(b: u8) -> char {
 }
 
 fn decode_utf16(bytes: &[u8], little_endian: bool) -> String {
-    let units = bytes
-        .as_chunks::<2>()
-        .0
+    let chunks = bytes.as_chunks::<2>().0;
+    let units = chunks
         .iter()
         .map(|p| if little_endian { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) });
-    let mut out: String = char::decode_utf16(units).map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER)).collect();
+    let mut out = String::with_capacity(chunks.len());
+    for r in char::decode_utf16(units) {
+        out.push(r.unwrap_or(char::REPLACEMENT_CHARACTER));
+    }
     if out.starts_with('\u{FEFF}') {
         out.remove(0);
     }
     out
 }
 
-/// Detect and decode. Fails only when the result is clearly not text (binary data).
-pub(crate) fn detect_and_decode(bytes: &[u8]) -> Result<(String, TextEncoding), ImportError> {
-    let encoding = detect(bytes);
-    let text = decode(bytes, encoding);
+/// Detect and decode in a single UTF-8 pass. Fails only when the result is clearly binary data.
+pub(crate) fn detect_and_decode<'a>(bytes: &'a [u8]) -> Result<(Cow<'a, str>, TextEncoding), ImportError> {
+    let (text, encoding) = if let Some(body) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        (String::from_utf8_lossy(body), TextEncoding::Utf8Bom)
+    } else if bytes.starts_with(&[0xFF, 0xFE]) {
+        (decode(bytes, TextEncoding::Utf16Le), TextEncoding::Utf16Le)
+    } else if bytes.starts_with(&[0xFE, 0xFF]) {
+        (decode(bytes, TextEncoding::Utf16Be), TextEncoding::Utf16Be)
+    } else if let Some(enc) = sniff_utf16(bytes) {
+        (decode(bytes, enc), enc)
+    } else {
+        match std::str::from_utf8(bytes) {
+            Ok(s) => (Cow::Borrowed(s), TextEncoding::Utf8),
+            Err(_) => (decode(bytes, TextEncoding::Windows1252), TextEncoding::Windows1252),
+        }
+    };
     if looks_binary(&text) {
         return Err(ImportError::UnknownFormat);
     }
@@ -102,6 +126,12 @@ pub(crate) fn detect_and_decode(bytes: &[u8]) -> Result<(String, TextEncoding), 
 
 /// Too many control characters or replacement characters for a text export.
 fn looks_binary(text: &str) -> bool {
+    if text.is_ascii() {
+        let sample = &text.as_bytes()[..text.len().min(65_536)];
+        let bad =
+            sample.iter().filter(|&&b| (b < b' ' && !matches!(b, b'\t' | b'\n' | b'\r' | 0x0c)) || b == 0x7f).count();
+        return !sample.is_empty() && bad * 50 > sample.len();
+    }
     let mut total = 0usize;
     let mut bad = 0usize;
     for c in text.chars().take(65_536) {
