@@ -2,8 +2,8 @@
 //! export and privacy.
 
 use chrono::NaiveDate;
-use cw_core::keys::{KeyInfo, KeyMode};
-use cw_core::{Command, format_minor};
+use cw_core::Command;
+use cw_core::keys::KeyMode;
 use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Field, Kit, SegmentedControl, Switch, TextInput};
 
@@ -166,7 +166,7 @@ fn ai_section(s: &App, k: &Kit, c: &Colors) -> El {
     let mut sec = section("set-ai", "On-device AI", c)
         .child(w::body("Categorizing runs on this computer with no download. For freer plain-English questions, Copperwick can download an open model once (from Hugging Face, checksum-verified) and run it locally. Your questions and data never leave this computer.", c));
     for m in cw_llm::available(ram) {
-        let installed = cw_llm::is_installed(&s.paths.models(), m);
+        let installed = s.installed_models.contains(m.id);
         let is_chosen = m.id == chosen.id;
         let id = m.id;
         let mut right = row().gap(8.0).center_y();
@@ -197,11 +197,8 @@ fn ai_section(s: &App, k: &Kit, c: &Colors) -> El {
                     .control_size(ControlSize::Small)
                     .on_press(move |s: &mut App| {
                         if let Some(spec) = cw_llm::spec(id) {
-                            cw_llm::remove(&s.paths.models(), spec);
-                            if crate::boot::chosen_model(&s.paths, &s.settings).id == id {
-                                s.ai = AiStatus::Missing;
-                            }
-                            s.toast(format!("Removed {}", spec.name), ToastKind::Info);
+                            let unload = crate::boot::chosen_model(&s.paths, &s.settings).id == id;
+                            s.worker.send(Job::RemoveModel { spec, dir: s.paths.models(), unload });
                         }
                     })
                     .build(k)
@@ -313,7 +310,7 @@ fn ai_section(s: &App, k: &Kit, c: &Colors) -> El {
 }
 
 fn security_section(s: &App, k: &Kit, c: &Colors) -> El {
-    let mode = KeyInfo::read(&s.paths.keyinfo()).map(|i| i.mode);
+    let mode = s.key_mode;
     let desc = match mode {
         Some(KeyMode::Passphrase) => {
             "Encrypted with your passphrase (Argon2id + AES-256). You'll enter it each time Copperwick opens."
@@ -589,26 +586,11 @@ pub fn rate_form(_s: &App, f: &RateForm, k: &Kit, c: &Colors) -> El {
 fn save_passphrase(s: &mut App) {
     let Some(Dialog::Passphrase(f)) = &s.dialog else { return };
     let f = f.clone();
-    let info = KeyInfo::read(&s.paths.keyinfo());
     let err = |s: &mut App, m: &str| {
         if let Some(Dialog::Passphrase(f)) = &mut s.dialog {
             f.error = Some(m.into());
         }
     };
-    // With a passphrase in place, prove you know it first.
-    if let Some(i) = &info
-        && i.mode == KeyMode::Passphrase
-    {
-        let ok = i
-            .kdf
-            .as_ref()
-            .and_then(|kdf| cw_core::DbKey::from_passphrase(&f.current.text, kdf).ok())
-            .map(|k| Some(cw_core::keys::key_check(&k)) == i.check)
-            .unwrap_or(false);
-        if !ok {
-            return err(s, "The current passphrase isn't right.");
-        }
-    }
     let new = if f.remove {
         None
     } else {
@@ -620,16 +602,17 @@ fn save_passphrase(s: &mut App) {
         }
         Some(f.new.text.clone())
     };
+    let current = if s.key_mode == Some(KeyMode::Passphrase) { Some(f.current.text.clone()) } else { None };
     if let Some(Dialog::Passphrase(f)) = &mut s.dialog {
         f.busy = true;
         f.error = None;
     }
     let use_keychain = std::env::var("COPPERWICK_KEYSTORE").map(|v| v != "file").unwrap_or(true);
-    s.worker.send(Job::ChangePassphrase { paths: s.paths.clone(), new, use_keychain });
+    s.worker.send(Job::ChangePassphrase { paths: s.paths.clone(), current, new, use_keychain });
 }
 
 pub fn passphrase_form(s: &App, f: &PassForm, k: &Kit, c: &Colors) -> El {
-    let has = KeyInfo::read(&s.paths.keyinfo()).is_some_and(|i| i.mode == KeyMode::Passphrase);
+    let has = s.key_mode == Some(KeyMode::Passphrase);
     let mut form = col().w_full().gap(12.0);
     if has {
         form = form.child(
@@ -703,9 +686,4 @@ pub fn passphrase_form(s: &App, f: &PassForm, k: &Kit, c: &Colors) -> El {
         .build(k)
         .key("pass-save"),
     ]))
-}
-
-#[allow(dead_code)]
-fn money(s: &App, v: i64) -> String {
-    format_minor(v, s.currency())
 }

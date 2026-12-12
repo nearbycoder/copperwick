@@ -137,11 +137,14 @@ pub fn on_file_read(s: &mut App, path: PathBuf, result: Result<(Vec<u8>, Detecti
             hint.institution.as_ref().map(|inst| format!("{inst} {}", kind.label()))
         })
         .unwrap_or_else(|| guess_account_name(&name));
+    let mapping_preview =
+        if needs_mapping { ImportWizard::compute_mapping_preview(&bytes, &detection) } else { Ok((0, Vec::new())) };
     s.import = Some(ImportWizard {
         step: if needs_mapping { ImportStep::Mapping } else { ImportStep::Account },
         path,
         bytes,
         detection,
+        mapping_preview,
         profile_name: TextEdit::new(guess_name.clone()),
         account,
         new_account_name: TextEdit::new(guess_name),
@@ -277,9 +280,9 @@ fn drop_zone(s: &App, k: &Kit, c: &Colors) -> El {
             }
         });
     let mut history = col().key("import-history").w_full().gap(0.0);
-    let mut imports = s.book.imports.clone();
+    let mut imports: Vec<&ImportRecord> = s.book.imports.iter().collect();
     imports.sort_by(|a, b| b.imported_at.cmp(&a.imported_at));
-    for i in imports.iter().take(12) {
+    for i in imports.into_iter().take(12) {
         let id = i.id;
         let acct = s.book.account(i.account_id).map(|a| a.name.clone()).unwrap_or_default();
         history = history.child(w::ledger_line(
@@ -409,16 +412,17 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
             })
             .on_close(|s: &mut App| s.open_popup = None)
             .on_choose(move |s: &mut App, v: &str, _: &mut Tx| {
-                if let Some(wz) = wiz(s)
-                    && let Some(l) = &mut wz.detection.csv
-                {
-                    set_role(&mut l.mapping, i, v);
-                    // Separate in/out columns imply the matching sign convention.
-                    if l.mapping.debit.is_some() || l.mapping.credit.is_some() {
-                        l.sign = SignConvention::DebitCreditColumns;
-                    } else if l.sign == SignConvention::DebitCreditColumns {
-                        l.sign = SignConvention::Standard;
+                if let Some(wz) = wiz(s) {
+                    if let Some(l) = &mut wz.detection.csv {
+                        set_role(&mut l.mapping, i, v);
+                        // Separate in/out columns imply the matching sign convention.
+                        if l.mapping.debit.is_some() || l.mapping.credit.is_some() {
+                            l.sign = SignConvention::DebitCreditColumns;
+                        } else if l.sign == SignConvention::DebitCreditColumns {
+                            l.sign = SignConvention::Standard;
+                        }
                     }
+                    wz.refresh_mapping_preview();
                 }
                 s.open_popup = None;
             })
@@ -466,15 +470,16 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
         })
         .on_close(|s: &mut App| s.open_popup = None)
         .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
-            if let Some(wz) = wiz(s)
-                && let Some(l) = &mut wz.detection.csv
-            {
-                l.date_format = match v {
-                    "Year-month-day" => DateFormat::YearMonthDay,
-                    "Month/day/year" => DateFormat::MonthDayYear,
-                    "Day/month/year" => DateFormat::DayMonthYear,
-                    _ => DateFormat::Named,
-                };
+            if let Some(wz) = wiz(s) {
+                if let Some(l) = &mut wz.detection.csv {
+                    l.date_format = match v {
+                        "Year-month-day" => DateFormat::YearMonthDay,
+                        "Month/day/year" => DateFormat::MonthDayYear,
+                        "Day/month/year" => DateFormat::DayMonthYear,
+                        _ => DateFormat::Named,
+                    };
+                }
+                wz.refresh_mapping_preview();
             }
             s.open_popup = None;
         })
@@ -489,25 +494,26 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
         })
         .on_close(|s: &mut App| s.open_popup = None)
         .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
-            if let Some(wz) = wiz(s)
-                && let Some(l) = &mut wz.detection.csv
-            {
-                l.sign = if v.starts_with("Positive") {
-                    SignConvention::Inverted
-                } else if v.starts_with("Separate") {
-                    SignConvention::DebitCreditColumns
-                } else {
-                    SignConvention::Standard
-                };
+            if let Some(wz) = wiz(s) {
+                if let Some(l) = &mut wz.detection.csv {
+                    l.sign = if v.starts_with("Positive") {
+                        SignConvention::Inverted
+                    } else if v.starts_with("Separate") {
+                        SignConvention::DebitCreditColumns
+                    } else {
+                        SignConvention::Standard
+                    };
+                }
+                wz.refresh_mapping_preview();
             }
             s.open_popup = None;
         })
         .build(k, layer);
-    // Live preview of how rows will import.
-    let preview = match cw_import::parse(&wz.bytes, &wz.detection) {
-        Ok(p) => {
+    // Cached preview of how rows will import (recomputed only when mapping changes).
+    let preview = match &wz.mapping_preview {
+        Ok((total_rows, rows)) => {
             let mut list = col().key("map-preview").w_full();
-            for t in p.txns.iter().take(6) {
+            for (date, payee, amount_minor) in rows {
                 list = list.child(
                     row()
                         .w_full()
@@ -517,25 +523,19 @@ fn mapping(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec<El>)
                         .child(
                             row()
                                 .w(96.0)
-                                .child(text(t.date.format("%Y-%m-%d").to_string()).font(ty::SMALL).color(c.ink_soft)),
+                                .child(text(date.format("%Y-%m-%d").to_string()).font(ty::SMALL).color(c.ink_soft)),
                         )
+                        .child(text(payee.clone()).font(ty::BODY).color(c.ink).truncate().grow(1.0))
                         .child(
-                            text(cw_import::normalize_merchant(&t.payee))
-                                .font(ty::BODY)
-                                .color(c.ink)
-                                .truncate()
-                                .grow(1.0),
-                        )
-                        .child(
-                            text(format_minor(t.amount_minor, s.currency()))
+                            text(format_minor(*amount_minor, s.currency()))
                                 .font(ty::MONEY)
-                                .color(if t.amount_minor > 0 { c.sage } else { c.ink }),
+                                .color(if *amount_minor > 0 { c.sage } else { c.ink }),
                         ),
                 );
             }
-            col().w_full().gap(6.0).child(w::label(format!("Preview · {} transactions", p.txns.len()), c)).child(list)
+            col().w_full().gap(6.0).child(w::label(format!("Preview · {total_rows} transactions"), c)).child(list)
         }
-        Err(e) => text(e.to_string()).font(ty::BODY).color(c.rose).wrap(),
+        Err(e) => text(e.clone()).font(ty::BODY).color(c.rose).wrap(),
     };
     w::card(c)
         .key("mapping")
@@ -687,11 +687,12 @@ fn account_step(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors, layer: &mut Vec
                     .variant(ButtonVariant::Ghost)
                     .on_press(|s: &mut App| {
                         if let Some(w) = &mut s.import {
-                            w.step = if w.detection.format == FileFormat::Delimited {
-                                ImportStep::Mapping
+                            if w.detection.format == FileFormat::Delimited {
+                                w.step = ImportStep::Mapping;
+                                w.refresh_mapping_preview();
                             } else {
-                                ImportStep::Account
-                            };
+                                w.step = ImportStep::Account;
+                            }
                         }
                     })
                     .build(k)
@@ -769,13 +770,17 @@ fn review(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
     let cur = s.book.account_currency(plan.account_id).to_string();
     let n_in = plan.included();
     let dups = plan.duplicates();
-    let transfers = plan.transfers.iter().filter(|t| t.include).count();
+    let transfer_rows: std::collections::HashSet<usize> =
+        plan.transfers.iter().filter(|t| t.include).map(|t| t.row).collect();
+    let transfers = transfer_rows.len();
     // Transfers need no category; count the rest.
-    let is_transfer = |i: usize| plan.transfers.iter().any(|t| t.row == i && t.include);
-    let (categorized, left) = plan.rows.iter().enumerate().filter(|(i, r)| r.include && !is_transfer(*i)).fold(
-        (0usize, 0usize),
-        |(done, left), (_, r)| if r.category_id.is_some() { (done + 1, left) } else { (done, left + 1) },
-    );
+    let (categorized, left) =
+        plan.rows.iter().enumerate().filter(|(i, r)| r.include && !transfer_rows.contains(i)).fold(
+            (0usize, 0usize),
+            |(done, left), (_, r)| {
+                if r.category_id.is_some() { (done + 1, left) } else { (done, left + 1) }
+            },
+        );
     let summary = el()
         .key("review-summary")
         .w_full()
@@ -824,8 +829,8 @@ fn review(s: &App, wz: &ImportWizard, k: &Kit, c: &Colors) -> El {
     }
     let mut list = col().key("review-rows").w_full();
     for (i, r) in plan.rows.iter().enumerate().take(250) {
-        let transfer = plan.transfers.iter().find(|t| t.row == i && t.include);
-        let cat = if transfer.is_some() {
+        let is_tr = transfer_rows.contains(&i);
+        let cat = if is_tr {
             ("Transfer".to_string(), c.blue)
         } else {
             match r.category_id {

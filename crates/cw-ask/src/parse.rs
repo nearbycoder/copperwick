@@ -1143,6 +1143,11 @@ mod tests {
     }
 
     #[test]
+    fn stop_words_are_strictly_sorted() {
+        assert!(STOP.windows(2).all(|w| w[0] < w[1]), "STOP must stay strictly sorted for binary_search");
+    }
+
+    #[test]
     fn the_headline_question() {
         let p = parse("What did I spend on groceries in October vs September?", &ctx());
         assert_eq!(p.plan.measure, Measure::Spending);

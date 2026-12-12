@@ -1,6 +1,8 @@
 //! Charts drawn by Rune itself. Bars are layout elements, so they spring to new values; lines,
 //! gridlines and donuts are vector shapes sized to their element.
 
+use std::sync::OnceLock;
+
 use rune::{Align, Color, El, LineCap, Path, Shape, canvas_with, col, el, row, text};
 
 use crate::theme::{Colors, ty};
@@ -190,12 +192,14 @@ pub fn area(key: &str, values: &[i64], c: &Colors, height: f32) -> El {
 }
 
 fn circle(center: [f32; 2], r: f32) -> Vec<[f32; 2]> {
-    (0..24)
-        .map(|i| {
-            let a = i as f32 / 24.0 * std::f32::consts::TAU;
-            [center[0] + a.cos() * r, center[1] + a.sin() * r]
+    static UNIT: OnceLock<[[f32; 2]; 24]> = OnceLock::new();
+    let unit = UNIT.get_or_init(|| {
+        std::array::from_fn(|i| {
+            let (s, c) = (i as f32 / 24.0 * std::f32::consts::TAU).sin_cos();
+            [c, s]
         })
-        .collect()
+    });
+    unit.iter().map(|&[ux, uy]| [center[0] + ux * r, center[1] + uy * r]).collect()
 }
 
 /// A donut of shares, biggest first, with a total in the middle.
@@ -214,7 +218,9 @@ pub fn donut(key: &str, parts: &[(f32, Color)], center_value: String, center_lab
         for (share, col) in &segs {
             let end = start + share;
             if *share > 0.002 {
-                s = s.fill_path(&ring_path(cx, cy, r_out, r_in, start + 0.0025, end - 0.0025), *col);
+                // Clamp the inter-slice gap so very small slices never invert `t0 > t1`.
+                let gap = (*share * 0.25).min(0.0025);
+                s = s.fill_path(&ring_path(cx, cy, r_out, r_in, start + gap, end - gap), *col);
             }
             start = end;
         }
@@ -233,16 +239,19 @@ pub fn donut(key: &str, parts: &[(f32, Color)], center_value: String, center_lab
 
 fn ring_path(cx: f32, cy: f32, ro: f32, ri: f32, t0: f32, t1: f32) -> Path {
     let steps = ((t1 - t0) * 96.0).ceil().max(2.0) as usize;
-    let ang = |t: f32| t * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+    let span = t1 - t0;
+    let inv_steps = 1.0 / steps as f32;
+    let mut dirs: Vec<[f32; 2]> = Vec::with_capacity(steps + 1);
     let mut p = Path::new();
     for i in 0..=steps {
-        let a = ang(t0 + (t1 - t0) * i as f32 / steps as f32);
-        let pt = [cx + a.cos() * ro, cy + a.sin() * ro];
+        let a = (t0 + span * (i as f32 * inv_steps)) * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+        let (sa, ca) = a.sin_cos();
+        dirs.push([ca, sa]);
+        let pt = [cx + ca * ro, cy + sa * ro];
         p = if i == 0 { p.move_to(pt) } else { p.line_to(pt) };
     }
-    for i in (0..=steps).rev() {
-        let a = ang(t0 + (t1 - t0) * i as f32 / steps as f32);
-        p = p.line_to([cx + a.cos() * ri, cy + a.sin() * ri]);
+    for &[ca, sa] in dirs.iter().rev() {
+        p = p.line_to([cx + ca * ri, cy + sa * ri]);
     }
     p.close()
 }

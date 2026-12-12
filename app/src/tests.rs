@@ -496,6 +496,81 @@ fn update_check_trusts_only_signed_manifests() {
     assert!(matches!(&h.state().update, UpdateState::Failed(e) if e.contains("signature")), "{:?}", h.state().update);
 }
 
+#[test]
+fn reports_cache_tracks_tabs_and_ranges() {
+    let mut h = harness(|s| {
+        crate::scenes::load_sample(s);
+        s.go(Screen::Reports);
+    });
+    for tab in [ReportTab::Spending, ReportTab::Merchants, ReportTab::Trends, ReportTab::CashFlow] {
+        h.rt.update(move |s, _| s.set_report_tab(tab));
+        h.settle();
+        assert_eq!(
+            h.state().report_cache.key,
+            Some((h.state().book.version, tab, h.state().report_range, h.state().today))
+        );
+    }
+    h.rt.update(|s, _| s.set_report_range(ReportRange::Last12));
+    h.settle();
+    assert_eq!(h.state().report_range, ReportRange::Last12);
+    assert_eq!(h.state().report_cache.cash_flow.len(), 12);
+}
+
+#[test]
+fn passphrase_change_verifies_current_passphrase_on_worker() {
+    let mut h = harness(|_| {});
+    // Create a ledger with a passphrase first.
+    h.press("passphrase-switch");
+    h.press("pass-1");
+    h.type_text("initial secret pass");
+    h.press("pass-2");
+    h.type_text("initial secret pass");
+    h.press("create-ledger");
+    assert_eq!(h.state().phase, Phase::Ready);
+    assert_eq!(h.state().key_mode, Some(cw_core::KeyMode::Passphrase));
+
+    // Open Settings → Change passphrase; wrong current passphrase must fail cleanly.
+    h.rt.update(|s, _| {
+        s.go(Screen::Settings);
+        s.dialog = Some(Dialog::Passphrase(PassForm::default()));
+    });
+    h.settle();
+    h.press("pass-current");
+    h.type_text("wrong current");
+    h.press("pass-new");
+    h.type_text("updated secret pass");
+    h.press("pass-confirm");
+    h.type_text("updated secret pass");
+    h.press("pass-save");
+    assert!(h.text().contains("current passphrase isn't right"), "{}", h.text());
+
+    // Correct current passphrase succeeds and re-encrypts.
+    h.rt.update(|s, _| {
+        if let Some(Dialog::Passphrase(f)) = &mut s.dialog {
+            f.current = rune::TextEdit::new("initial secret pass");
+        }
+    });
+    h.settle();
+    h.press("pass-save");
+    assert!(h.state().dialog.is_none(), "{}", h.text());
+    assert_eq!(h.state().key_mode, Some(cw_core::KeyMode::Passphrase));
+}
+
+#[test]
+fn rule_editor_rejects_invalid_regex_quantifier() {
+    let mut h = harness(|s| {
+        crate::scenes::load_sample(s);
+        s.go(Screen::Organize);
+        crate::ui::organize::new_rule(s, "*invalid", s.book.category_named("Groceries").map(|c| c.id));
+        if let Some(Dialog::Rule(f)) = &mut s.dialog {
+            f.op = cw_core::MatchOp::Regex;
+        }
+    });
+    h.press("rule-save");
+    assert!(h.state().dialog.is_some());
+    assert!(h.text().contains("pattern isn't valid"), "{}", h.text());
+}
+
 fn base64_url(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::new();

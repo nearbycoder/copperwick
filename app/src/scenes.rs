@@ -78,15 +78,15 @@ pub const SCENES: &[SceneEntry] = &[
     ("reports", |s| screen(s, Screen::Reports)),
     ("reports-trends", |s| {
         screen(s, Screen::Reports);
-        s.report_tab = ReportTab::Trends;
+        s.set_report_tab(ReportTab::Trends);
     }),
     ("reports-merchants", |s| {
         screen(s, Screen::Reports);
-        s.report_tab = ReportTab::Merchants;
+        s.set_report_tab(ReportTab::Merchants);
     }),
     ("reports-cashflow", |s| {
         screen(s, Screen::Reports);
-        s.report_tab = ReportTab::CashFlow;
+        s.set_report_tab(ReportTab::CashFlow);
     }),
     ("ask", |s| {
         screen(s, Screen::Ask);

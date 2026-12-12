@@ -196,6 +196,7 @@ mod tests {
         assert_eq!(v["format"], "copperwick-export");
         assert_eq!(decimal(-123456, "USD"), "-1234.56");
         assert_eq!(decimal(1200, "JPY"), "1200");
+        assert_eq!(decimal(i64::MIN, "USD"), "-92233720368547758.08");
         assert_eq!(csv_field("a,b"), "\"a,b\"");
     }
 }

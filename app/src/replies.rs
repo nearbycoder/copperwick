@@ -21,9 +21,10 @@ pub fn drain_now(s: &mut App) -> bool {
 
 fn apply(s: &mut App, r: Reply) {
     match r {
-        Reply::Opened(Ok((book, profiles))) => {
+        Reply::Opened(Ok((book, profiles, mode))) => {
             s.welcome.busy = false;
             s.unlock = Unlock::default();
+            s.key_mode = mode;
             s.on_opened(book, profiles);
             crate::boot::after_open(s);
         }
@@ -52,6 +53,7 @@ fn apply(s: &mut App, r: Reply) {
             }
             match r {
                 Ok(mode) => {
+                    s.key_mode = Some(mode);
                     s.dialog = None;
                     let msg = match mode {
                         cw_core::KeyMode::Passphrase => "Passphrase set. You'll enter it each time Copperwick opens.",
@@ -112,6 +114,7 @@ fn apply(s: &mut App, r: Reply) {
             s.ai = AiStatus::Downloading { done: p.done, total: p.total, rate: p.rate, verifying: p.verifying };
         }
         Reply::Downloaded(Ok(spec)) => {
+            s.installed_models.insert(spec.id);
             s.settings.model = Some(spec.id.to_string());
             s.save_settings();
             s.ai = AiStatus::Loading;
@@ -126,6 +129,16 @@ fn apply(s: &mut App, r: Reply) {
             if !e.contains("cancelled") {
                 s.toast(e, ToastKind::Error);
             }
+        }
+        Reply::ModelRemoved(spec) => {
+            s.installed_models.remove(spec.id);
+            if crate::boot::chosen_model(&s.paths, &s.settings).id == spec.id {
+                s.ai = AiStatus::Missing;
+            }
+            s.toast(format!("Removed {}", spec.name), ToastKind::Info);
+        }
+        Reply::InstalledModels(set) => {
+            s.installed_models = set;
         }
         Reply::UpdateChecked(Ok(m)) => {
             if cw_update::compare_versions(&m.version, env!("CARGO_PKG_VERSION")) == std::cmp::Ordering::Greater {

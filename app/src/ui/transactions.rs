@@ -194,8 +194,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
     };
 
     let n = s.txv.rows.len();
-    let total: i64 =
-        s.txv.rows.iter().filter_map(|id| b.txn(*id)).filter(|t| !t.is_transfer()).filter_map(|t| t.amount_base).sum();
+    let total = s.txv.net_total;
     let cur = s.currency().to_string();
     let kc = k.clone();
     let cc = *c;

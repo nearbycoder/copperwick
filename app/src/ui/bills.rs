@@ -2,7 +2,6 @@
 
 use chrono::NaiveDate;
 use cw_core::model::*;
-use cw_core::reports::{Range, lines};
 use cw_core::{Command, format_minor, parse_amount};
 use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Field, Kit, SegmentedControl, Select, Switch, TextInput};
@@ -11,64 +10,6 @@ use super::dialogs::{buttons, close, error_line};
 use super::widgets as w;
 use crate::state::*;
 use crate::theme::{Colors, ty};
-
-/// Progress toward a goal: (saved so far, target, note).
-pub fn goal_progress(s: &App, g: &Goal) -> (i64, String) {
-    let cur = s.currency();
-    match g.kind {
-        GoalKind::Balance => {
-            let bal = g.account_id.map(|a| s.book.balance(a)).unwrap_or(0);
-            (
-                bal,
-                format!(
-                    "{} of {} in {}",
-                    format_minor(bal, cur),
-                    format_minor(g.target, cur),
-                    g.account_id.and_then(|a| s.book.account(a)).map(|a| a.name.clone()).unwrap_or_default()
-                ),
-            )
-        }
-        GoalKind::SaveByDate | GoalKind::Monthly => {
-            // Money set aside: what's been budgeted to the category this year minus what was spent.
-            let saved = match g.category_id {
-                Some(cat) => {
-                    let start = NaiveDate::from_ymd_opt(s.today.format("%Y").to_string().parse().unwrap_or(2026), 1, 1)
-                        .expect("date");
-                    let budgeted: i64 = s
-                        .book
-                        .budgets
-                        .iter()
-                        .filter(|((m, c), _)| *c == cat && m.first_day() >= start && *m <= Month::of(s.today))
-                        .map(|(_, a)| *a)
-                        .sum();
-                    let spent: i64 = -lines(&s.book, Range::new(start, s.today))
-                        .filter(|l| l.category_id == Some(cat))
-                        .filter_map(|l| l.amount_base)
-                        .sum::<i64>();
-                    (budgeted - spent).max(0)
-                }
-                None => 0,
-            };
-            let note = match (g.kind, g.target_date) {
-                (GoalKind::SaveByDate, Some(d)) => {
-                    let months = ((d - s.today).num_days() as f64 / 30.44).ceil().max(1.0) as i64;
-                    let need = (g.target - saved).max(0);
-                    if need == 0 {
-                        "Reached. Nicely done.".to_string()
-                    } else {
-                        format!(
-                            "Put aside {} a month to reach it by {}",
-                            format_minor(need / months, cur),
-                            d.format("%b %-d, %Y")
-                        )
-                    }
-                }
-                _ => format!("{} a month", format_minor(g.target, cur)),
-            };
-            (saved, note)
-        }
-    }
-}
 
 pub fn new_goal(s: &mut App) {
     let mut name = TextEdit::new("");
@@ -301,8 +242,8 @@ fn edit_goal(s: &mut App, id: Id) {
 
 pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
     let cur = s.currency().to_string();
-    let upcoming = cw_core::recurring::upcoming(&s.book, s.today, 31);
-    let monthly = cw_core::recurring::monthly_cost(&s.book, s.today);
+    let upcoming = &s.d.upcoming_31;
+    let monthly = s.d.monthly_bill_cost;
     let mut bills = w::card(c).key("bills-card").child(
         row()
             .w_full()
@@ -351,11 +292,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
     }
     // All series, with controls.
     let mut series = w::card(c).key("series-card").child(w::label("Recurring charges", c));
-    let mut rec = s.book.recurring.clone();
-    rec.sort_by(|a, b| {
-        (a.status != RecurringStatus::Active).cmp(&(b.status != RecurringStatus::Active)).then(a.name.cmp(&b.name))
-    });
-    for r in rec {
+    for r in &s.d.recurring_sorted {
         let id = r.id;
         let active = r.status == RecurringStatus::Active;
         let status = match r.status {
@@ -431,7 +368,12 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         goals = goals.child(w::body("Saving for something? Add a goal and watch it fill up.", c));
     }
     for g in live {
-        let (saved, note) = goal_progress(s, g);
+        let (saved, note) =
+            s.d.goal_progress
+                .iter()
+                .find(|(gid, _, _)| *gid == g.id)
+                .map(|(_, saved, note)| (*saved, note.clone()))
+                .unwrap_or((0, String::new()));
         let id = g.id;
         let frac = if g.target > 0 { saved as f64 / g.target as f64 } else { 0.0 };
         goals = goals.child(

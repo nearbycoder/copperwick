@@ -275,5 +275,8 @@ mod tests {
         assert!(!matches_text(&r, "Rent", -5_000, 1));
         r.enabled = false;
         assert!(!matches_text(&r, "Rent", -150_000, 1));
+        assert!(validate_regex(r"^uber\s*(trip|eats)?$").is_ok());
+        assert!(validate_regex("*invalid").is_err());
+        assert!(validate_regex("(unclosed").is_err());
     }
 }

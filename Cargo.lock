@@ -804,6 +804,7 @@ dependencies = [
  "tempfile",
  "ureq",
  "winresource",
+ "zeroize",
 ]
 
 [[package]]

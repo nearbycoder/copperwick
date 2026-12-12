@@ -491,6 +491,11 @@ mod tests {
     }
 
     #[test]
+    fn stop_words_are_strictly_sorted() {
+        assert!(STOP.windows(2).all(|w| w[0] < w[1]), "STOP must stay strictly sorted for binary_search");
+    }
+
+    #[test]
     fn seeds_alone_get_common_merchants_right() {
         let b = new_book("USD", "2026-01-01");
         let c = Categorizer::train(&b);

@@ -35,3 +35,4 @@ pub use db::{Db, DbError};
 pub use keys::{DbKey, KdfParams, KeyInfo, KeyMode};
 pub use model::*;
 pub use money::{Money, format_compact, format_minor, parse_amount};
+pub use rusqlite::Connection as ReadOnlyConnection;

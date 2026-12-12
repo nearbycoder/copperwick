@@ -45,8 +45,7 @@ pub fn submit_question(s: &mut App, q: &str) {
     } else {
         s.ask.pending = Some(q.clone());
         s.ask.fallback = Some(parsed);
-        let prompt = cw_ask::prompt::chat_prompt(&ctx, &q);
-        let grammar = cw_ask::prompt::grammar(&ctx, &q);
+        let (prompt, grammar) = cw_ask::prompt::prompt_and_grammar(&ctx, &q);
         s.worker.send(Job::PlanWithModel { question: q, prompt, grammar });
     }
 }

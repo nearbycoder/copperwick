@@ -727,3 +727,149 @@ impl Book {
         out
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::defaults::new_book;
+
+    #[test]
+    fn delete_group_merges_budgets_and_split_txns() {
+        let mut book = new_book("USD", "2026-01-01");
+        let acct = book.next_id(Table::Account);
+        book.apply(Command::AddAccount(NewAccount {
+            name: "Checking".into(),
+            kind: AccountKind::Checking,
+            currency: "USD".into(),
+            institution: None,
+            number_masked: None,
+            opening_balance: 0,
+            opening_date: None,
+            on_budget: true,
+        }))
+        .unwrap();
+        let food = book.groups.iter().find(|g| g.name == "Food").unwrap().id;
+        let groceries = book.category_named("Groceries").unwrap().id;
+        let restaurants = book.category_named("Restaurants").unwrap().id;
+        let target = book.category_named("Shopping").unwrap().id;
+        let m = Month::new(2026, 5);
+        book.apply(Command::SetBudget { month: m, category_id: groceries, amount: Some(40_000) }).unwrap();
+        book.apply(Command::SetBudget { month: m, category_id: restaurants, amount: Some(25_000) }).unwrap();
+        book.apply(Command::SetBudget { month: m, category_id: target, amount: Some(10_000) }).unwrap();
+        let d = NaiveDate::from_ymd_opt(2026, 5, 10).unwrap();
+        book.apply(Command::AddTxn(NewTxn {
+            account_id: acct,
+            date: d,
+            amount: -10_000,
+            payee: "Combo Market".into(),
+            memo: String::new(),
+            category_id: Some(groceries),
+        }))
+        .unwrap();
+        let tid = book.txns[0].id;
+        book.apply(Command::SetSplits {
+            id: tid,
+            splits: vec![
+                Split { category_id: Some(groceries), amount: -6_000, memo: String::new() },
+                Split { category_id: Some(restaurants), amount: -4_000, memo: String::new() },
+            ],
+        })
+        .unwrap();
+
+        book.apply(Command::DeleteGroup { id: food, reassign_to: Some(target) }).unwrap();
+        // Both deleted categories' budgets must sum into target's existing budget.
+        assert_eq!(book.budgets.get(&(m, target)), Some(&75_000));
+        assert_eq!(book.budgets.get(&(m, groceries)), None);
+        assert_eq!(book.budgets.get(&(m, restaurants)), None);
+        // Both split lines must be reassigned cleanly without clobbering each other.
+        let t = book.txn(tid).unwrap();
+        assert_eq!(t.splits.len(), 2);
+        assert!(t.splits.iter().all(|s| s.category_id == Some(target)));
+    }
+
+    #[test]
+    fn delete_txns_both_sides_of_transfer_deletes_both() {
+        let mut book = new_book("USD", "2026-01-01");
+        let a1 = book.next_id(Table::Account);
+        book.apply(Command::AddAccount(NewAccount {
+            name: "Checking".into(),
+            kind: AccountKind::Checking,
+            currency: "USD".into(),
+            institution: None,
+            number_masked: None,
+            opening_balance: 0,
+            opening_date: None,
+            on_budget: true,
+        }))
+        .unwrap();
+        let a2 = book.next_id(Table::Account);
+        book.apply(Command::AddAccount(NewAccount {
+            name: "Savings".into(),
+            kind: AccountKind::Savings,
+            currency: "USD".into(),
+            institution: None,
+            number_masked: None,
+            opening_balance: 0,
+            opening_date: None,
+            on_budget: false,
+        }))
+        .unwrap();
+        let d = NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
+        book.apply(Command::AddTxn(NewTxn {
+            account_id: a1,
+            date: d,
+            amount: -50_000,
+            payee: "Transfer".into(),
+            memo: String::new(),
+            category_id: None,
+        }))
+        .unwrap();
+        book.apply(Command::AddTxn(NewTxn {
+            account_id: a2,
+            date: d,
+            amount: 50_000,
+            payee: "Transfer".into(),
+            memo: String::new(),
+            category_id: None,
+        }))
+        .unwrap();
+        let (t1, t2) = (book.txns[0].id, book.txns[1].id);
+        book.apply(Command::LinkTransfer { a: t1, b: t2 }).unwrap();
+        book.apply(Command::DeleteTxns(vec![t1, t2])).unwrap();
+        assert!(book.txns.is_empty(), "both transfer legs must be gone");
+    }
+
+    #[test]
+    fn update_account_currency_and_set_rate_rebase_txns() {
+        let mut book = new_book("USD", "2026-01-01");
+        let a = book.next_id(Table::Account);
+        book.apply(Command::AddAccount(NewAccount {
+            name: "Travel".into(),
+            kind: AccountKind::Checking,
+            currency: "USD".into(),
+            institution: None,
+            number_masked: None,
+            opening_balance: 0,
+            opening_date: None,
+            on_budget: true,
+        }))
+        .unwrap();
+        let d = NaiveDate::from_ymd_opt(2026, 4, 15).unwrap();
+        book.apply(Command::AddTxn(NewTxn {
+            account_id: a,
+            date: d,
+            amount: -10_000,
+            payee: "Hotel".into(),
+            memo: String::new(),
+            category_id: None,
+        }))
+        .unwrap();
+        book.apply(Command::SetRate { currency: "EUR".into(), date: d, rate: 1.1 }).unwrap();
+        let mut acct = book.account(a).unwrap().clone();
+        acct.currency = "EUR".into();
+        book.apply(Command::UpdateAccount(acct)).unwrap();
+        assert_eq!(book.txns[0].amount_base, Some(-11_000));
+        book.apply(Command::SetRate { currency: "EUR".into(), date: d, rate: 1.2 }).unwrap();
+        assert_eq!(book.txns[0].amount_base, Some(-12_000));
+    }
+}

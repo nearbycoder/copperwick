@@ -303,4 +303,20 @@ mod tests {
         assert_eq!(plan.limit, Some(100));
         assert!(notes[0].contains("Yachts"));
     }
+
+    #[test]
+    fn validate_truncates_multibyte_utf8_without_panicking() {
+        let (_dir, _path, _key, book) = setup();
+        let ctx = Context::from_book(&book, sample::SAMPLE_TODAY);
+        let mut plan = parse("groceries in october", &ctx).plan;
+        // Put a 3-byte en-dash directly across byte 60 and a 4-byte emoji across byte 80.
+        plan.periods[0].label = format!("{}–end", "a".repeat(59));
+        plan.filters.text = Some(format!("{}💸end", "b".repeat(78)));
+        let (plan, _) = validate(plan, &ctx);
+        assert!(plan.periods[0].label.len() <= 60);
+        assert_eq!(plan.periods[0].label, "a".repeat(59));
+        let text = plan.filters.text.unwrap();
+        assert!(text.len() <= 80);
+        assert_eq!(text, "b".repeat(78));
+    }
 }
