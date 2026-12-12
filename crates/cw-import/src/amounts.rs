@@ -63,18 +63,32 @@ fn symbol_currency(c: char) -> Option<Option<&'static str>> {
 
 /// Letter runs that may sit next to a number without making it "not an amount".
 fn word_meaning(word: &str) -> Option<WordKind> {
+    if word.is_ascii() {
+        let mut buf = [0u8; 16];
+        if word.len() <= buf.len() {
+            for (d, &b) in buf.iter_mut().zip(word.as_bytes()) {
+                *d = b.to_ascii_uppercase();
+            }
+            let upper = std::str::from_utf8(&buf[..word.len()]).unwrap_or("");
+            match upper {
+                "CR" | "CREDIT" => return Some(WordKind::Marker(Marker::Credit)),
+                "DR" | "DB" | "DEBIT" => return Some(WordKind::Marker(Marker::Debit)),
+                "R" | "US" | "A" | "C" | "NZ" | "HK" | "S" | "KR" | "FT" | "FR" | "LEI" | "RP" | "RM" => {
+                    return Some(WordKind::Ignore(None));
+                }
+                "ZL" => return Some(WordKind::Ignore(Some("PLN"))),
+                "KC" => return Some(WordKind::Ignore(Some("CZK"))),
+                _ => return crate::text::currency_static(upper).map(|c| WordKind::Ignore(Some(c))),
+            }
+        }
+        return None;
+    }
     let upper = word.to_uppercase();
     match upper.as_str() {
-        "CR" | "CREDIT" => return Some(WordKind::Marker(Marker::Credit)),
-        "DR" | "DB" | "DEBIT" => return Some(WordKind::Marker(Marker::Debit)),
-        "R" | "US" | "A" | "C" | "NZ" | "HK" | "S" | "KR" | "FT" | "FR" | "LEI" | "RP" | "RM" => {
-            return Some(WordKind::Ignore(None));
-        }
-        "ZŁ" | "ZL" => return Some(WordKind::Ignore(Some("PLN"))),
-        "KČ" | "KC" => return Some(WordKind::Ignore(Some("CZK"))),
-        _ => {}
+        "ZŁ" => Some(WordKind::Ignore(Some("PLN"))),
+        "KČ" => Some(WordKind::Ignore(Some("CZK"))),
+        _ => None,
     }
-    crate::text::currency_static(&upper).map(|c| WordKind::Ignore(Some(c)))
 }
 
 enum WordKind {
@@ -187,9 +201,190 @@ fn split_pieces(s: &str) -> Option<Pieces> {
     Some(Pieces { core, negative, signed, marker, currency })
 }
 
+/// Zero-allocation fast path for simple ASCII amounts (`-1234.56`, `$1,234.56`, `(12.34)`, `1.234,56`).
+/// Returns `Some(result)` when the cell is handled directly, or `None` to fall back to the general parser.
+fn try_parse_ascii_fast(s: &str, decimal: DecimalStyle, digits: u32) -> Option<Option<Amount>> {
+    if !s.is_ascii() {
+        return None;
+    }
+    let mut b = s.as_bytes();
+    while let Some(&first) = b.first() {
+        if first.is_ascii_whitespace() {
+            b = &b[1..];
+        } else {
+            break;
+        }
+    }
+    while let Some(&last) = b.last() {
+        if last.is_ascii_whitespace() {
+            b = &b[..b.len() - 1];
+        } else {
+            break;
+        }
+    }
+    if b.is_empty() {
+        return Some(None);
+    }
+    let mut negative = false;
+    let mut signed = false;
+    if b.len() >= 2 && b[0] == b'(' && b[b.len() - 1] == b')' {
+        negative = true;
+        signed = true;
+        b = &b[1..b.len() - 1];
+        while let Some(&first) = b.first() {
+            if first.is_ascii_whitespace() {
+                b = &b[1..];
+            } else {
+                break;
+            }
+        }
+        while let Some(&last) = b.last() {
+            if last.is_ascii_whitespace() {
+                b = &b[..b.len() - 1];
+            } else {
+                break;
+            }
+        }
+    }
+    // Consume leading `-`, `+`, `$`, spaces.
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'-' => {
+                if signed {
+                    return Some(None);
+                }
+                negative = true;
+                signed = true;
+                i += 1;
+            }
+            b'+' => {
+                if signed {
+                    return Some(None);
+                }
+                signed = true;
+                i += 1;
+            }
+            b'$' | b' ' => i += 1,
+            _ => break,
+        }
+    }
+    let num = &b[i..];
+    if num.is_empty() {
+        return Some(None);
+    }
+    let (dec, group) = match decimal {
+        DecimalStyle::Dot => (b'.', b','),
+        DecimalStyle::Comma => (b',', b'.'),
+    };
+    let mut lead_dot = false;
+    let scan_start = if num[0] == b'.' && num.get(1).is_some_and(u8::is_ascii_digit) {
+        lead_dot = true;
+        1
+    } else if num[0].is_ascii_digit() {
+        0
+    } else {
+        return None;
+    };
+    let mut dec_count = usize::from(lead_dot && dec == b'.');
+    let mut group_count = usize::from(lead_dot && group == b'.');
+    let mut dec_pos = if lead_dot && dec == b'.' { 0 } else { usize::MAX };
+    let mut first_group_pos = if lead_dot && group == b'.' { 0 } else { usize::MAX };
+    for (idx, &ch) in num.iter().enumerate().skip(scan_start) {
+        if ch.is_ascii_digit() {
+            continue;
+        }
+        if ch == dec {
+            dec_count += 1;
+            if dec_count > 1 {
+                return Some(None);
+            }
+            dec_pos = idx;
+        } else if ch == group {
+            if dec_count > 0 {
+                return Some(None); // grouping separator after decimal separator
+            }
+            if group_count == 0 {
+                first_group_pos = idx;
+            }
+            group_count += 1;
+        } else {
+            return None; // letters, trailing `-`, apostrophes, spaces inside number, etc.
+        }
+    }
+    let (int_bytes, frac_bytes): (&[u8], &[u8]) = if dec_count == 1 {
+        (&num[..dec_pos], &num[dec_pos + 1..])
+    } else if group_count == 0 {
+        (num, &[])
+    } else {
+        // Check if every group after the first separator has exactly 3 digits.
+        let mut all_three = true;
+        let mut run = 0usize;
+        for &ch in &num[first_group_pos + 1..] {
+            if ch == group {
+                if run != 3 {
+                    all_three = false;
+                    break;
+                }
+                run = 0;
+            } else {
+                run += 1;
+            }
+        }
+        if run != 3 {
+            all_three = false;
+        }
+        if all_three {
+            (num, &[])
+        } else if group_count == 1 {
+            (&num[..first_group_pos], &num[first_group_pos + 1..])
+        } else {
+            return Some(None);
+        }
+    };
+    // Parse integer digits (skipping group separators and leading zeros).
+    let mut sig_digits = 0usize;
+    let mut value: i64 = 0;
+    for &ch in int_bytes {
+        if !ch.is_ascii_digit() {
+            continue;
+        }
+        if sig_digits == 0 && ch == b'0' {
+            continue;
+        }
+        sig_digits += 1;
+        if sig_digits > MAX_INT_DIGITS {
+            return Some(None);
+        }
+        value = match value.checked_mul(10).and_then(|v| v.checked_add(i64::from(ch - b'0'))) {
+            Some(v) => v,
+            None => return Some(None),
+        };
+    }
+    let d = digits as usize;
+    for k in 0..d {
+        let dig = frac_bytes.get(k).map_or(0, |&c| i64::from(c - b'0'));
+        value = match value.checked_mul(10).and_then(|v| v.checked_add(dig)) {
+            Some(v) => v,
+            None => return Some(None),
+        };
+    }
+    if frac_bytes.get(d).is_some_and(|&c| c >= b'5') {
+        value = match value.checked_add(1) {
+            Some(v) => v,
+            None => return Some(None),
+        };
+    }
+    let minor = if negative { -value } else { value };
+    Some(Some(Amount { minor, marker: None, signed, currency: None }))
+}
+
 /// Parse an amount cell. `digits` is the currency's minor-unit count (2 for most). Returns `None`
 /// for empty cells and for anything that isn't a number.
 pub(crate) fn parse_amount(s: &str, decimal: DecimalStyle, digits: u32) -> Option<Amount> {
+    if let Some(fast) = try_parse_ascii_fast(s, decimal, digits) {
+        return fast;
+    }
     let p = split_pieces(s)?;
     let magnitude = parse_core(&p.core, decimal, digits)?;
     let minor = if p.negative { -magnitude } else { magnitude };
@@ -273,9 +468,25 @@ pub(crate) struct DecimalVotes {
 impl DecimalVotes {
     pub fn add(&mut self, cell: &str) {
         let Some(p) = split_pieces(cell) else { return };
-        let core: String = p.core.chars().filter(|c| *c == '.' || *c == ',' || c.is_ascii_digit()).collect();
-        let last_dot = core.rfind('.');
-        let last_comma = core.rfind(',');
+        let mut dots = 0usize;
+        let mut commas = 0usize;
+        let mut last_dot = None;
+        let mut last_comma = None;
+        let mut idx = 0usize;
+        for b in p.core.bytes() {
+            if b == b'.' {
+                dots += 1;
+                last_dot = Some(idx);
+                idx += 1;
+            } else if b == b',' {
+                commas += 1;
+                last_comma = Some(idx);
+                idx += 1;
+            } else if b.is_ascii_digit() {
+                idx += 1;
+            }
+        }
+        let len = idx;
         match (last_dot, last_comma) {
             (Some(d), Some(c)) => {
                 if d > c {
@@ -285,8 +496,8 @@ impl DecimalVotes {
                 }
             }
             (Some(d), None) => {
-                let after = core.len() - d - 1;
-                if core.matches('.').count() > 1 {
+                let after = len - d - 1;
+                if dots > 1 {
                     self.comma_strong += 1;
                 } else if after == 3 {
                     self.comma_weak += 1;
@@ -295,8 +506,8 @@ impl DecimalVotes {
                 }
             }
             (None, Some(c)) => {
-                let after = core.len() - c - 1;
-                if core.matches(',').count() > 1 {
+                let after = len - c - 1;
+                if commas > 1 {
                     self.dot_strong += 1;
                 } else if after == 3 {
                     self.dot_weak += 1;

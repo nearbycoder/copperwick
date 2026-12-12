@@ -79,7 +79,7 @@ impl ColumnStats {
 }
 
 /// Statistics for column `col` over `rows`.
-pub(crate) fn analyze(rows: &[&Record], col: usize) -> ColumnStats {
+pub(crate) fn analyze(rows: &[&Record<'_>], col: usize) -> ColumnStats {
     let mut s = ColumnStats { rows: rows.len(), ..ColumnStats::default() };
     let mut seen: HashSet<&str> = HashSet::new();
     for rec in rows {

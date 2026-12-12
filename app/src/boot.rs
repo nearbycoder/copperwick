@@ -1,6 +1,7 @@
 //! Startup: build the state, decide where to begin, and start background work after the first
 //! frame.
 
+use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 
 use chrono::{NaiveDate, Utc};
@@ -50,15 +51,20 @@ pub fn init_at(worker: Arc<Worker>, headless: bool, paths: Paths) -> App {
     } else {
         Utc::now()
     };
+    let key_mode = if paths.exists() { KeyInfo::read(&paths.keyinfo()).map(|k| k.mode) } else { None };
     let phase = if !paths.exists() {
         Phase::Welcome
     } else {
-        match KeyInfo::read(&paths.keyinfo()).map(|k| k.mode) {
+        match key_mode {
             Some(KeyMode::Passphrase) => Phase::Locked,
             _ => Phase::Starting,
         }
     };
-    let ai = initial_ai_status(&paths, &settings);
+    let models_dir = paths.models();
+    let installed_models: HashSet<&'static str> =
+        cw_llm::MODELS.iter().filter(|m| cw_llm::is_installed(&models_dir, m)).map(|m| m.id).collect();
+    let chosen = chosen_model(&paths, &settings);
+    let ai = if installed_models.contains(chosen.id) { AiStatus::Loading } else { AiStatus::Missing };
     App {
         paths,
         settings,
@@ -71,11 +77,11 @@ pub fn init_at(worker: Arc<Worker>, headless: bool, paths: Paths) -> App {
         book: Book::default(),
         cats: Categorizer::default(),
         profiles: vec![],
-        undo: vec![],
-        redo: vec![],
+        undo: VecDeque::new(),
+        redo: VecDeque::new(),
         sidebar: PaneState::new(236.0).range(180.0, 360.0),
         month: Month::of(today),
-        toasts: vec![],
+        toasts: VecDeque::new(),
         next_toast: 0,
         dialog: None,
         open_popup: None,
@@ -91,9 +97,12 @@ pub fn init_at(worker: Arc<Worker>, headless: bool, paths: Paths) -> App {
         },
         report_tab: ReportTab::Spending,
         report_range: ReportRange::Last6,
+        report_cache: ReportCache::default(),
         welcome: Welcome { currency: guess_currency(), ..Default::default() },
         unlock: Unlock::default(),
         ai,
+        installed_models,
+        key_mode,
         update: UpdateState::Idle,
         backups: vec![],
         budget_edit: None,
@@ -106,15 +115,10 @@ pub fn init_at(worker: Arc<Worker>, headless: bool, paths: Paths) -> App {
     }
 }
 
-/// The selected on-device model and whether it's on disk.
+/// The selected on-device model.
 pub fn chosen_model(paths: &Paths, settings: &Settings) -> &'static cw_llm::ModelSpec {
     let _ = paths;
     settings.model.as_deref().and_then(cw_llm::spec).unwrap_or_else(|| cw_llm::recommended(cw_llm::total_ram()))
-}
-
-fn initial_ai_status(paths: &Paths, settings: &Settings) -> AiStatus {
-    let spec = chosen_model(paths, settings);
-    if cw_llm::is_installed(&paths.models(), spec) { AiStatus::Loading } else { AiStatus::Missing }
 }
 
 /// A sensible default currency from the locale.
@@ -160,8 +164,8 @@ pub fn after_open(s: &mut App) {
         let spec = chosen_model(&s.paths, &s.settings);
         s.worker.send(Job::LoadModel { path: cw_llm::model_path(&s.paths.models(), spec), gpu: s.settings.use_gpu });
     }
-    if s.settings.daily_backup && cw_core::backup::daily_due(&s.paths.backups(), s.today) && !s.book.is_sample() {
-        s.worker.send(Job::Backup { dir: s.paths.backups(), reason: "daily".into() });
+    if s.settings.daily_backup && !s.book.is_sample() {
+        s.worker.send(Job::DailyBackupIfDue { dir: s.paths.backups(), today: s.today });
     }
     if s.settings.check_updates {
         s.update = UpdateState::Checking;
@@ -202,11 +206,13 @@ fn bill_reminders(s: &App) {
         return;
     }
     let tomorrow = s.today.succ_opt().unwrap_or(s.today);
-    let due: Vec<String> = cw_core::recurring::upcoming(&s.book, s.today, 1)
-        .into_iter()
-        .filter(|(d, r)| *d == tomorrow && r.remind)
-        .map(|(_, r)| format!("{} {}", r.name, cw_core::format_minor(r.amount.abs(), &r.currency)))
-        .collect();
+    let due: Vec<String> =
+        s.d.upcoming_31
+            .iter()
+            .take_while(|(d, _)| *d <= tomorrow)
+            .filter(|(d, r)| *d == tomorrow && r.remind)
+            .map(|(_, r)| format!("{} {}", r.name, cw_core::format_minor(r.amount.abs(), &r.currency)))
+            .collect();
     if !due.is_empty() {
         notify("bills", "Bills due tomorrow", &due.join(" · "));
     }

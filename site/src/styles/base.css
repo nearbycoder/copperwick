@@ -431,7 +431,6 @@ hr {
 
   .site-nav {
     order: 3;
-    width: 100%;
     margin-inline: calc(-1 * var(--gutter));
     padding: 0 var(--gutter) 8px;
     overflow-x: auto;
@@ -1129,6 +1128,14 @@ hr {
 .site-footer li a:hover {
   color: var(--accent-text);
   text-decoration: underline;
+}
+
+.footer-coffee-icon {
+  display: inline;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  margin-right: 0.35em;
 }
 
 .footer-base {

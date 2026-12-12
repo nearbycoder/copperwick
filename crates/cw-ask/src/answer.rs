@@ -1,6 +1,8 @@
 //! Answers that show their work: a headline sentence, per-period values, grouped rows, the
 //! matching transactions and the SQL that produced them.
 
+use std::fmt::Write;
+
 use chrono::NaiveDate;
 use cw_core::{format_minor, model::Id};
 use serde::Serialize;
@@ -57,20 +59,32 @@ pub struct Answer {
 
 fn subject(plan: &Plan) -> String {
     let f = &plan.filters;
-    let mut parts: Vec<String> = vec![];
-    parts.extend(f.categories.iter().cloned());
-    parts.extend(f.groups.iter().cloned());
-    let mut s = if parts.is_empty() { String::new() } else { format!(" on {}", join_and(&parts)) };
+    let mut parts: Vec<&str> = Vec::with_capacity(f.categories.len() + f.groups.len());
+    parts.extend(f.categories.iter().map(String::as_str));
+    parts.extend(f.groups.iter().map(String::as_str));
+    let mut s = String::new();
+    if !parts.is_empty() {
+        let _ = write!(s, " on {}", join_and_strs(&parts));
+    }
     if !f.merchants.is_empty() {
-        s.push_str(&format!(" at {}", join_and(&f.merchants)));
+        let _ = write!(s, " at {}", join_and(&f.merchants));
     }
     if !f.accounts.is_empty() {
-        s.push_str(&format!(" from {}", join_and(&f.accounts)));
+        let _ = write!(s, " from {}", join_and(&f.accounts));
     }
     if let Some(t) = &f.text {
-        s.push_str(&format!(" mentioning “{t}”"));
+        let _ = write!(s, " mentioning “{t}”");
     }
     s
+}
+
+fn join_and_strs(v: &[&str]) -> String {
+    match v.len() {
+        0 => String::new(),
+        1 => v[0].to_string(),
+        2 => format!("{} and {}", v[0], v[1]),
+        _ => format!("{}, and {}", v[..v.len() - 1].join(", "), v[v.len() - 1]),
+    }
 }
 
 fn join_and(v: &[String]) -> String {

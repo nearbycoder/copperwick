@@ -164,18 +164,20 @@ fn check_parsed(exp: &Value, p: &ParsedFile, errs: &mut Vec<String>) {
 }
 
 fn summary(det: &Detection, parsed: Option<&ParsedFile>) -> String {
+    use std::fmt::Write;
     let mut s = format!("    detection: conf {:.2}, notes {:?}\n", det.confidence, det.notes);
     if let Some(l) = &det.csv {
-        s += &format!(
-            "    layout: {:?} sign {:?} skip {} footer {} mapping {:?}\n",
+        let _ = writeln!(
+            s,
+            "    layout: {:?} sign {:?} skip {} footer {} mapping {:?}",
             l.date_format, l.sign, l.skip_rows, l.skip_footer_rows, l.mapping
         );
     }
     if let Some(p) = parsed {
         for t in p.txns.iter().take(3) {
-            s += &format!("    txn {} {} {:?} memo {:?}\n", t.date, t.amount_minor, t.payee, t.memo);
+            let _ = writeln!(s, "    txn {} {} {:?} memo {:?}", t.date, t.amount_minor, t.payee, t.memo);
         }
-        s += &format!("    warnings: {:?}\n", p.warnings.iter().map(|w| &w.message).collect::<Vec<_>>());
+        let _ = writeln!(s, "    warnings: {:?}", p.warnings.iter().map(|w| &w.message).collect::<Vec<_>>());
     }
     s
 }

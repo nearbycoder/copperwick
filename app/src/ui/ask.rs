@@ -45,8 +45,7 @@ pub fn submit_question(s: &mut App, q: &str) {
     } else {
         s.ask.pending = Some(q.clone());
         s.ask.fallback = Some(parsed);
-        let prompt = cw_ask::prompt::chat_prompt(&ctx, &q);
-        let grammar = cw_ask::prompt::grammar(&ctx, &q);
+        let (prompt, grammar) = cw_ask::prompt::prompt_and_grammar(&ctx, &q);
         s.worker.send(Job::PlanWithModel { question: q, prompt, grammar });
     }
 }
@@ -241,7 +240,7 @@ fn answer_card(s: &App, i: usize, a: &Answer, k: &Kit, c: &Colors) -> El {
                         Button::new("Copy SQL")
                             .variant(ButtonVariant::Ghost)
                             .control_size(ControlSize::Small)
-                            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                            .on_press(move |s: &mut App, tx: &mut Tx| {
                                 tx.copy(all_sql.clone());
                                 s.toast("Copied read-only SQL to clipboard.", ToastKind::Info);
                             })

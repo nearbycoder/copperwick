@@ -73,7 +73,7 @@ pub fn start(handle: AppHandle<App>) -> Option<Tray> {
         .tooltip("Copperwick")
         .icon_name("copperwick")
         .menu(vec![TrayItem::action("open", "Open Copperwick"), TrayItem::action("quit", "Quit Copperwick")]);
-    let h = handle.clone();
+    let h = handle;
     Tray::new(spec, move |event| match event {
         TrayEvent::Activate { token } => match token {
             Some(t) => h.activate(t),

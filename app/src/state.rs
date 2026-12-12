@@ -1,13 +1,14 @@
 //! The app's state and the logic that changes it. Views live in `ui/`.
 
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use cw_ask::Answer;
 use cw_core::categorize::Categorizer;
 use cw_core::model::*;
 use cw_core::reports::{self, Range};
-use cw_core::{Applied, Book, Command};
+use cw_core::{Applied, Book, Command, KeyMode};
 use cw_import::{Detection, Profile};
 use rune::TextEdit;
 use rune_kit::{PaneState, TableState};
@@ -130,6 +131,8 @@ pub struct TxnView {
     pub month: Option<Month>,
     /// Filtered, sorted ids.
     pub rows: Vec<Id>,
+    /// Cached sum of non-transfer `amount_base` across `rows`.
+    pub net_total: i64,
     pub sort: (String, rune_kit::SortDir),
 }
 
@@ -142,6 +145,7 @@ impl Default for TxnView {
             category: None,
             month: None,
             rows: vec![],
+            net_total: 0,
             sort: ("date".into(), rune_kit::SortDir::Descending),
         }
     }
@@ -282,11 +286,14 @@ pub struct AskView {
     pub fallback: Option<cw_ask::Parsed>,
 }
 
+pub type MappingPreview = Result<(usize, Vec<(NaiveDate, String, i64)>), String>;
+
 pub struct ImportWizard {
     pub step: ImportStep,
     pub path: std::path::PathBuf,
     pub bytes: Vec<u8>,
     pub detection: Detection,
+    pub mapping_preview: MappingPreview,
     pub profile_name: TextEdit,
     pub account: Option<Id>,
     pub new_account_name: TextEdit,
@@ -295,6 +302,27 @@ pub struct ImportWizard {
     pub error: Option<String>,
     pub done: Option<(usize, usize, usize)>,
     pub used_profile: bool,
+}
+
+impl ImportWizard {
+    pub fn compute_mapping_preview(bytes: &[u8], detection: &Detection) -> MappingPreview {
+        match cw_import::parse(bytes, detection) {
+            Ok(p) => {
+                let sample = p
+                    .txns
+                    .iter()
+                    .take(6)
+                    .map(|t| (t.date, cw_import::normalize_merchant(&t.payee), t.amount_minor))
+                    .collect();
+                Ok((p.txns.len(), sample))
+            }
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    pub fn refresh_mapping_preview(&mut self) {
+        self.mapping_preview = Self::compute_mapping_preview(&self.bytes, &self.detection);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -377,11 +405,11 @@ pub struct App {
     pub book: Book,
     pub cats: Categorizer,
     pub profiles: Vec<(Profile, Option<Id>)>,
-    pub undo: Vec<Applied>,
-    pub redo: Vec<Applied>,
+    pub undo: VecDeque<Applied>,
+    pub redo: VecDeque<Applied>,
     pub sidebar: PaneState,
     pub month: Month,
-    pub toasts: Vec<Toast>,
+    pub toasts: VecDeque<Toast>,
     pub next_toast: u64,
     pub dialog: Option<Dialog>,
     /// Which pop-up (kit Select or menu) is open, by key.
@@ -391,9 +419,12 @@ pub struct App {
     pub ask: AskView,
     pub report_tab: ReportTab,
     pub report_range: ReportRange,
+    pub report_cache: ReportCache,
     pub welcome: Welcome,
     pub unlock: Unlock,
     pub ai: AiStatus,
+    pub installed_models: HashSet<&'static str>,
+    pub key_mode: Option<KeyMode>,
     pub update: UpdateState,
     pub backups: Vec<cw_core::backup::BackupFile>,
     /// A budget cell being edited: (category, text).
@@ -412,10 +443,65 @@ pub struct App {
     pub tray: Option<rune::Tray>,
 }
 
+/// Cached aggregations for the active Reports tab and range.
+#[derive(Clone, Debug, Default)]
+pub struct ReportCache {
+    pub key: Option<(u64, ReportTab, ReportRange, NaiveDate)>,
+    pub range: Option<Range>,
+    pub spending_cats: Vec<reports::CategoryAmount>,
+    pub spending_total: i64,
+    pub spending_months: Vec<(Month, i64)>,
+    pub merchants: Vec<reports::MerchantAmount>,
+    pub trends_series: Vec<(Month, i64)>,
+    pub trends_avg: i64,
+    pub trends_list: Vec<reports::Trend>,
+    pub cash_flow: Vec<reports::MonthFlow>,
+}
+
+impl ReportCache {
+    pub fn compute(book: &Book, tab: ReportTab, report_range: ReportRange, today: NaiveDate) -> Self {
+        let range = report_range.range(today);
+        let mut cache =
+            Self { key: Some((book.version, tab, report_range, today)), range: Some(range), ..Self::default() };
+        match tab {
+            ReportTab::Spending => {
+                let cats = reports::spending_by_category(book, range);
+                cache.spending_total = cats.iter().map(|x| x.amount).sum();
+                if !cats.is_empty() {
+                    let last = Month::of(range.end);
+                    let months = range.month_list().len().clamp(2, 12) as i32;
+                    cache.spending_months = reports::spending_series(book, last, months, None);
+                }
+                cache.spending_cats = cats;
+            }
+            ReportTab::Merchants => {
+                cache.merchants = reports::spending_by_merchant(book, range, 15);
+            }
+            ReportTab::Trends => {
+                let last = Month::of(range.end);
+                let months = range.month_list().len().max(3) as i32;
+                let series = reports::spending_series(book, last, months, None);
+                cache.trends_avg =
+                    if series.is_empty() { 0 } else { series.iter().map(|x| x.1).sum::<i64>() / series.len() as i64 };
+                cache.trends_series = series;
+                cache.trends_list = reports::trends(book, last, 3);
+            }
+            ReportTab::CashFlow => {
+                let last = Month::of(range.end);
+                let months = range.month_list().len().max(3) as i32;
+                cache.cash_flow = reports::cash_flow(book, last, months);
+            }
+        }
+        cache
+    }
+}
+
 /// Numbers the views read, computed once per change instead of every frame.
 #[derive(Clone, Debug, Default)]
 pub struct Derived {
     pub version: u64,
+    pub version_computed: u64,
+    pub today_computed: Option<NaiveDate>,
     pub month: Option<Month>,
     pub this_month: reports::Totals,
     pub last_month: reports::Totals,
@@ -425,6 +511,123 @@ pub struct Derived {
     pub networth: Vec<cw_core::networth::NetWorthPoint>,
     pub balances: Vec<cw_core::networth::AccountBalance>,
     pub uncategorized: usize,
+    pub upcoming_31: Vec<(NaiveDate, Recurring)>,
+    pub upcoming_7_count: usize,
+    pub monthly_bill_cost: i64,
+    pub recurring_sorted: Vec<Recurring>,
+    pub goal_progress: Vec<(Id, i64, String)>,
+    pub cat_3m_spending: HashMap<Option<Id>, (i64, usize)>,
+    pub rule_matches: HashMap<Id, usize>,
+}
+
+fn contains_ci(haystack: &str, needle_lower: &str, needle_ascii: bool) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    if needle_ascii && haystack.is_ascii() {
+        let h = haystack.as_bytes();
+        let n = needle_lower.as_bytes();
+        h.len() >= n.len() && h.windows(n.len()).any(|w| w.eq_ignore_ascii_case(n))
+    } else {
+        haystack.to_lowercase().contains(needle_lower)
+    }
+}
+
+fn cmp_ci(a: &str, b: &str) -> std::cmp::Ordering {
+    if a.is_ascii() && b.is_ascii() {
+        for (&x, &y) in a.as_bytes().iter().zip(b.as_bytes()) {
+            let ord = x.to_ascii_lowercase().cmp(&y.to_ascii_lowercase());
+            if ord != std::cmp::Ordering::Equal {
+                return ord;
+            }
+        }
+        a.len().cmp(&b.len())
+    } else {
+        a.to_lowercase().cmp(&b.to_lowercase())
+    }
+}
+
+fn compute_goal_progress(
+    book: &Book,
+    balances: &[cw_core::networth::AccountBalance],
+    today: NaiveDate,
+) -> Vec<(Id, i64, String)> {
+    let cur = book.base_currency();
+    let live: Vec<&Goal> = book.goals.iter().filter(|g| !g.archived).collect();
+    if live.is_empty() {
+        return Vec::new();
+    }
+    let needs_cat = live.iter().any(|g| !matches!(g.kind, GoalKind::Balance) && g.category_id.is_some());
+    let mut spent_by_cat: HashMap<Id, i64> = HashMap::new();
+    let mut budgeted_by_cat: HashMap<Id, i64> = HashMap::new();
+    if needs_cat {
+        let year_start = NaiveDate::from_ymd_opt(today.year(), 1, 1).expect("date");
+        let first_m = Month::new(today.year(), 1);
+        let cur_m = Month::of(today);
+        for (&(_, c), &amt) in book.budgets.range((first_m, Id::MIN)..=(cur_m, Id::MAX)) {
+            *budgeted_by_cat.entry(c).or_insert(0) += amt;
+        }
+        for l in reports::lines(book, Range::new(year_start, today)) {
+            if let (Some(c), Some(amt)) = (l.category_id, l.amount_base) {
+                *spent_by_cat.entry(c).or_insert(0) -= amt;
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(live.len());
+    for g in live {
+        let (saved, note) = match g.kind {
+            GoalKind::Balance => {
+                let bal = g
+                    .account_id
+                    .map(|a| {
+                        balances
+                            .iter()
+                            .find(|x| x.account_id == a)
+                            .map(|x| x.balance)
+                            .unwrap_or_else(|| book.balance(a))
+                    })
+                    .unwrap_or(0);
+                (
+                    bal,
+                    format!(
+                        "{} of {} in {}",
+                        cw_core::format_minor(bal, cur),
+                        cw_core::format_minor(g.target, cur),
+                        g.account_id.and_then(|a| book.account(a)).map(|a| a.name.as_str()).unwrap_or("")
+                    ),
+                )
+            }
+            GoalKind::SaveByDate | GoalKind::Monthly => {
+                let saved = match g.category_id {
+                    Some(cat) => {
+                        let budgeted = budgeted_by_cat.get(&cat).copied().unwrap_or(0);
+                        let spent = spent_by_cat.get(&cat).copied().unwrap_or(0);
+                        (budgeted - spent).max(0)
+                    }
+                    None => 0,
+                };
+                let note = match (g.kind, g.target_date) {
+                    (GoalKind::SaveByDate, Some(d)) => {
+                        let months = ((d - today).num_days() as f64 / 30.44).ceil().max(1.0) as i64;
+                        let need = (g.target - saved).max(0);
+                        if need == 0 {
+                            "Reached. Nicely done.".to_string()
+                        } else {
+                            format!(
+                                "Put aside {} a month to reach it by {}",
+                                cw_core::format_minor(need / months, cur),
+                                d.format("%b %-d, %Y")
+                            )
+                        }
+                    }
+                    _ => format!("{} a month", cw_core::format_minor(g.target, cur)),
+                };
+                (saved, note)
+            }
+        };
+        out.push((g.id, saved, note));
+    }
+    out
 }
 
 impl App {
@@ -451,15 +654,15 @@ impl App {
     pub fn toast(&mut self, text: impl Into<String>, kind: ToastKind) {
         self.next_toast += 1;
         let until = self.clock + if kind == ToastKind::Error { 7.0 } else { 4.0 };
-        self.toasts.push(Toast { id: self.next_toast, text: text.into(), kind, until, undo: false });
+        self.toasts.push_back(Toast { id: self.next_toast, text: text.into(), kind, until, undo: false });
         if self.toasts.len() > 3 {
-            self.toasts.remove(0);
+            self.toasts.pop_front();
         }
     }
 
     fn toast_undo(&mut self, text: impl Into<String>) {
         self.toast(text, ToastKind::Info);
-        if let Some(t) = self.toasts.last_mut() {
+        if let Some(t) = self.toasts.back_mut() {
             t.undo = true;
         }
     }
@@ -472,11 +675,11 @@ impl App {
                 if learn {
                     self.learn_from(&applied);
                 }
-                self.worker.send(crate::worker::Job::Persist(applied.changes.clone()));
                 if !applied.changes.is_empty() {
-                    self.undo.push(applied);
+                    self.worker.send(crate::worker::Job::Persist(applied.changes.clone()));
+                    self.undo.push_back(applied);
                     if self.undo.len() > 100 {
-                        self.undo.remove(0);
+                        self.undo.pop_front();
                     }
                     self.redo.clear();
                 }
@@ -503,23 +706,23 @@ impl App {
     }
 
     pub fn undo(&mut self) {
-        if let Some(a) = self.undo.pop() {
+        if let Some(a) = self.undo.pop_back() {
             let redo_changes = self.book.inverse_of(&a.undo);
             self.book.apply_changes(&a.undo);
             self.worker.send(crate::worker::Job::Persist(a.undo.clone()));
             self.toast(format!("Undid: {}", a.label), ToastKind::Info);
-            self.redo.push(Applied { label: a.label, changes: a.undo, undo: redo_changes });
+            self.redo.push_back(Applied { label: a.label, changes: a.undo, undo: redo_changes });
             self.after_change();
         }
     }
 
     pub fn redo(&mut self) {
-        if let Some(a) = self.redo.pop() {
+        if let Some(a) = self.redo.pop_back() {
             let undo_changes = self.book.inverse_of(&a.undo);
             self.book.apply_changes(&a.undo);
             self.worker.send(crate::worker::Job::Persist(a.undo.clone()));
             self.toast(format!("Redid: {}", a.label), ToastKind::Info);
-            self.undo.push(Applied { label: a.label, changes: a.undo, undo: undo_changes });
+            self.undo.push_back(Applied { label: a.label, changes: a.undo, undo: undo_changes });
             self.after_change();
         }
     }
@@ -533,6 +736,23 @@ impl App {
         }
     }
 
+    pub fn set_report_tab(&mut self, tab: ReportTab) {
+        self.report_tab = tab;
+        self.refresh_report();
+    }
+
+    pub fn set_report_range(&mut self, range: ReportRange) {
+        self.report_range = range;
+        self.refresh_report();
+    }
+
+    pub fn refresh_report(&mut self) {
+        let want = (self.book.version, self.report_tab, self.report_range, self.today);
+        if self.report_cache.key != Some(want) {
+            self.report_cache = ReportCache::compute(&self.book, self.report_tab, self.report_range, self.today);
+        }
+    }
+
     pub fn after_change(&mut self) {
         self.refresh_txn_rows();
         self.recompute(true);
@@ -540,25 +760,66 @@ impl App {
 
     /// Recompute derived data when the ledger or the selected month changed.
     pub fn recompute(&mut self, force: bool) {
-        if !force && self.d.version == self.book.version && self.d.month == Some(self.month) {
+        let version_changed =
+            force || self.d.version_computed != self.book.version || self.d.today_computed != Some(self.today);
+        let month_changed = force || self.d.month != Some(self.month);
+        if !version_changed && !month_changed {
             return;
         }
         let b = &self.book;
         let m = self.month;
         let this_range =
             if m == Month::of(self.today) { Range::new(m.first_day(), self.today) } else { Range::month(m) };
-        self.d = Derived {
-            version: b.version,
-            month: Some(m),
-            this_month: reports::totals(b, this_range),
-            last_month: reports::totals(b, Range::month(m.prev())),
-            by_category: reports::spending_by_category(b, this_range),
-            flow: reports::cash_flow(b, m, 6),
-            budget: Some(cw_core::budget::month(b, m)),
-            networth: cw_core::networth::series(b, Month::of(self.today), 12, self.today),
-            balances: cw_core::networth::balances(b, self.today),
-            uncategorized: b.uncategorized_count(),
-        };
+
+        if version_changed {
+            let (networth, balances) =
+                cw_core::networth::series_with_balances(b, Month::of(self.today), 12, self.today);
+            let upcoming_31: Vec<(NaiveDate, Recurring)> =
+                cw_core::recurring::upcoming(b, self.today, 31).into_iter().map(|(d, r)| (d, r.clone())).collect();
+            let week_cutoff = self.today + Duration::days(7);
+            let upcoming_7_count = upcoming_31.iter().take_while(|(d, _)| *d <= week_cutoff).count();
+            let monthly_bill_cost = cw_core::recurring::monthly_cost(b, self.today);
+            let mut recurring_sorted = b.recurring.clone();
+            recurring_sorted.sort_by(|a, c| {
+                (a.status != RecurringStatus::Active)
+                    .cmp(&(c.status != RecurringStatus::Active))
+                    .then(a.name.cmp(&c.name))
+            });
+            let goal_progress = compute_goal_progress(b, &balances, self.today);
+            let range_3m = Range::new(Month::of(self.today).add(-2).first_day(), self.today);
+            let cat_3m_spending = reports::spending_by_category(b, range_3m)
+                .into_iter()
+                .map(|x| (x.category_id, (x.amount, x.count)))
+                .collect();
+            let mut rule_matches = HashMap::with_capacity(b.rules.len());
+            for r in &b.rules {
+                rule_matches.insert(r.id, cw_core::rules::preview(b, r, 0).0);
+            }
+            self.d.version_computed = b.version;
+            self.d.today_computed = Some(self.today);
+            self.d.networth = networth;
+            self.d.balances = balances;
+            self.d.uncategorized = b.uncategorized_count();
+            self.d.upcoming_31 = upcoming_31;
+            self.d.upcoming_7_count = upcoming_7_count;
+            self.d.monthly_bill_cost = monthly_bill_cost;
+            self.d.recurring_sorted = recurring_sorted;
+            self.d.goal_progress = goal_progress;
+            self.d.cat_3m_spending = cat_3m_spending;
+            self.d.rule_matches = rule_matches;
+        }
+
+        self.d.version = b.version;
+        self.d.month = Some(m);
+        self.d.this_month = reports::totals(b, this_range);
+        self.d.last_month = reports::totals(b, Range::month(m.prev()));
+        self.d.by_category = reports::spending_by_category(b, this_range);
+        self.d.flow = reports::cash_flow(b, m, 6);
+        self.d.budget = Some(cw_core::budget::month(b, m));
+
+        if self.screen == Screen::Reports {
+            self.refresh_report();
+        }
         if let Some(t) = &self.tray {
             t.set_menu(crate::tray::menu(self));
             t.set_tooltip(format!(
@@ -572,50 +833,83 @@ impl App {
     /// Filter and sort the transactions list.
     pub fn refresh_txn_rows(&mut self) {
         let q = self.txv.search.text.trim().to_lowercase();
+        let q_ascii = q.is_ascii();
+        let q_has_amt_char =
+            !q.is_empty() && q.bytes().any(|b| b.is_ascii_digit() || matches!(b, b'$' | b'-' | b'.' | b','));
         let b = &self.book;
-        let mut rows: Vec<&Transaction> = b
-            .txns
-            .iter()
-            .filter(|t| self.txv.account.is_none_or(|a| t.account_id == a))
-            .filter(|t| match self.txv.category {
+        let source: &[Transaction] = match self.txv.month {
+            Some(m) => b.txns_in_range(m.first_day(), m.last_day()),
+            None => &b.txns,
+        };
+        let mut rows: Vec<&Transaction> = Vec::with_capacity(source.len().min(512));
+        let mut net_total = 0i64;
+        for t in source {
+            if self.txv.account.is_some_and(|a| t.account_id != a) {
+                continue;
+            }
+            let cat_ok = match self.txv.category {
                 None => true,
                 Some(None) => t.category_id.is_none() && !t.is_transfer() && !t.is_split(),
                 Some(Some(c)) => t.category_id == Some(c) || t.splits.iter().any(|s| s.category_id == Some(c)),
-            })
-            .filter(|t| self.txv.month.is_none_or(|m| m.contains(t.date)))
-            .filter(|t| {
-                if q.is_empty() {
-                    return true;
-                }
-                b.payee_name(t).to_lowercase().contains(&q)
-                    || t.raw_payee.to_lowercase().contains(&q)
-                    || t.memo.to_lowercase().contains(&q)
-                    || b.category_name(t.category_id).to_lowercase().contains(&q)
-                    || cw_core::format_minor(t.amount, b.account_currency(t.account_id)).contains(&q)
-            })
-            .collect();
-        let (col, dir) = (&self.txv.sort.0, self.txv.sort.1);
-        rows.sort_by(|a, c| {
-            let o = match col.as_str() {
-                "payee" => b.payee_name(a).to_lowercase().cmp(&b.payee_name(c).to_lowercase()),
-                "category" => b.category_name(a.category_id).cmp(b.category_name(c.category_id)),
-                "account" => b
-                    .account(a.account_id)
-                    .map(|x| x.name.as_str())
-                    .cmp(&b.account(c.account_id).map(|x| x.name.as_str())),
-                "amount" => a.amount_base.unwrap_or(a.amount).cmp(&c.amount_base.unwrap_or(c.amount)),
-                _ => a.date.cmp(&c.date).then(a.id.cmp(&c.id)),
             };
-            dir.apply(o)
-        });
-        self.txv.rows = rows.into_iter().map(|t| t.id).collect();
+            if !cat_ok {
+                continue;
+            }
+            if !q.is_empty() {
+                let matched = contains_ci(b.payee_name(t), &q, q_ascii)
+                    || contains_ci(&t.raw_payee, &q, q_ascii)
+                    || contains_ci(&t.memo, &q, q_ascii)
+                    || contains_ci(b.category_name(t.category_id), &q, q_ascii)
+                    || (q_has_amt_char
+                        && cw_core::format_minor(t.amount, b.account_currency(t.account_id)).contains(&q));
+                if !matched {
+                    continue;
+                }
+            }
+            if !t.is_transfer()
+                && let Some(ab) = t.amount_base
+            {
+                net_total += ab;
+            }
+            rows.push(t);
+        }
+        let (col, dir) = (self.txv.sort.0.as_str(), self.txv.sort.1);
+        match (col, dir) {
+            // `b.txns` is already sorted `(date desc, id desc)`.
+            ("date", rune_kit::SortDir::Descending) => {}
+            ("date", rune_kit::SortDir::Ascending) => rows.reverse(),
+            _ => {
+                rows.sort_by(|a, c| {
+                    let o = match col {
+                        "payee" => cmp_ci(b.payee_name(a), b.payee_name(c)),
+                        "category" => b.category_name(a.category_id).cmp(b.category_name(c.category_id)),
+                        "account" => b
+                            .account(a.account_id)
+                            .map(|x| x.name.as_str())
+                            .cmp(&b.account(c.account_id).map(|x| x.name.as_str())),
+                        "amount" => a.amount_base.unwrap_or(a.amount).cmp(&c.amount_base.unwrap_or(c.amount)),
+                        _ => a.date.cmp(&c.date).then(a.id.cmp(&c.id)),
+                    };
+                    dir.apply(o)
+                });
+            }
+        }
+        self.txv.net_total = net_total;
+        self.txv.rows.clear();
+        self.txv.rows.reserve(rows.len());
+        self.txv.rows.extend(rows.into_iter().map(|t| t.id));
     }
 
     pub fn go(&mut self, screen: Screen) {
         self.screen = screen;
         self.open_popup = None;
-        if screen == Screen::Settings {
-            self.worker.send(crate::worker::Job::ListBackups { dir: self.paths.backups() });
+        match screen {
+            Screen::Reports => self.refresh_report(),
+            Screen::Settings => {
+                self.worker.send(crate::worker::Job::ListBackups { dir: self.paths.backups() });
+                self.worker.send(crate::worker::Job::RefreshModels { dir: self.paths.models() });
+            }
+            _ => {}
         }
     }
 

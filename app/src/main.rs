@@ -19,7 +19,7 @@ mod worker;
 #[cfg(test)]
 mod tests;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use rune::{AppSpec, Chord, Chrome, KeyEvent, MenuItem, Tx};
 
@@ -45,8 +45,40 @@ fn headless_args() -> bool {
     })
 }
 
-fn chord(s: &str) -> Chord {
-    Chord::parse(s).expect("valid chord")
+type ShortcutAction = fn(&mut App, &mut Tx);
+
+struct Shortcuts {
+    global: [(Chord, ShortcutAction); 12],
+    undo: Chord,
+    redo_win: Chord,
+}
+
+fn shortcuts() -> &'static Shortcuts {
+    static CACHE: OnceLock<Shortcuts> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let p = |s: &str| Chord::parse(s).expect("valid chord");
+        Shortcuts {
+            global: [
+                (p("mod+k"), |s, _| s.go(Screen::Ask)),
+                (p("mod+i"), |s, tx| actions::pick_import_file(s, tx)),
+                (p("mod+f"), |s, tx| {
+                    s.go(Screen::Transactions);
+                    tx.focus("txn-search", true);
+                }),
+                (p("mod+1"), |s, _| s.go(Screen::Overview)),
+                (p("mod+2"), |s, _| s.go(Screen::Transactions)),
+                (p("mod+3"), |s, _| s.go(Screen::Budget)),
+                (p("mod+4"), |s, _| s.go(Screen::Reports)),
+                (p("mod+5"), |s, _| s.go(Screen::Accounts)),
+                (p("mod+,"), |s, _| s.go(Screen::Settings)),
+                (p("mod+shift+z"), |s, _| s.redo()),
+                (p("mod+e"), |s, tx| actions::export(s, tx, false)),
+                (p("mod+n"), |s, _| ui::transactions::new_transaction(s)),
+            ],
+            undo: p("mod+z"),
+            redo_win: p("ctrl+y"),
+        }
+    })
 }
 
 fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -57,37 +89,20 @@ fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.sidebar.toggle();
         return true;
     }
-    type ShortcutAction = &'static dyn Fn(&mut App, &mut Tx);
-    let pairs: [(&str, ShortcutAction); 12] = [
-        ("mod+k", &|s, _| s.go(Screen::Ask)),
-        ("mod+i", &|s, tx| actions::pick_import_file(s, tx)),
-        ("mod+f", &|s, tx| {
-            s.go(Screen::Transactions);
-            tx.focus("txn-search", true);
-        }),
-        ("mod+1", &|s, _| s.go(Screen::Overview)),
-        ("mod+2", &|s, _| s.go(Screen::Transactions)),
-        ("mod+3", &|s, _| s.go(Screen::Budget)),
-        ("mod+4", &|s, _| s.go(Screen::Reports)),
-        ("mod+5", &|s, _| s.go(Screen::Accounts)),
-        ("mod+,", &|s, _| s.go(Screen::Settings)),
-        ("mod+shift+z", &|s, _| s.redo()),
-        ("mod+e", &|s, tx| actions::export(s, tx, false)),
-        ("mod+n", &|s, _| ui::transactions::new_transaction(s)),
-    ];
-    for (c, f) in pairs {
-        if chord(c).matches_tx(ev, tx) {
+    let sc = shortcuts();
+    for (c, f) in &sc.global {
+        if c.matches_tx(ev, tx) {
             f(s, tx);
             return true;
         }
     }
     // Undo/redo when no text field has focus (fields keep their own undo).
     if !tx.text_focused() {
-        if chord("mod+z").matches_tx(ev, tx) {
+        if sc.undo.matches_tx(ev, tx) {
             s.undo();
             return true;
         }
-        if chord("ctrl+y").matches_tx(ev, tx) && !cfg!(target_os = "macos") {
+        if sc.redo_win.matches_tx(ev, tx) && !cfg!(target_os = "macos") {
             s.redo();
             return true;
         }
@@ -187,7 +202,7 @@ fn main() {
         let h = handle.clone();
         handle.update(move |s: &mut App, tx: &mut Tx| {
             if s.settings.tray && s.tray.is_none() {
-                s.tray = tray::start(h.clone());
+                s.tray = tray::start(h);
             }
             boot::start(s, tx);
         });

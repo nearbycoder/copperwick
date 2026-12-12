@@ -4,51 +4,54 @@
 //! other element is a leaf whose value is the text after it. Closing tags are optional for leaves
 //! and matched loosely for aggregates, so SGML, XML and the mixtures banks produce all read the same.
 
+use std::borrow::Cow;
+
 use chrono::NaiveDate;
 
 use crate::amounts::parse_amount;
 use crate::text::{collapse_ws, digits_for, fold_key, mask_account};
 use crate::{AccountHint, DecimalStyle, FileFormat, ImportError, ImportWarning, ParsedFile, RawTxn};
 
+// Sorted alphabetically for O(log n) binary search on every OFX tag.
 const AGGREGATES: &[&str] = &[
-    "OFX",
-    "SIGNONMSGSRSV1",
-    "SONRS",
-    "STATUS",
-    "FI",
-    "BANKMSGSRSV1",
-    "STMTTRNRS",
-    "STMTRS",
+    "ACCTINFO",
+    "ACCTINFORS",
+    "ACCTINFOTRNRS",
+    "AVAILBAL",
+    "BAL",
+    "BALLIST",
     "BANKACCTFROM",
     "BANKACCTTO",
+    "BANKMSGSRSV1",
     "BANKTRANLIST",
-    "STMTTRN",
-    "LEDGERBAL",
-    "AVAILBAL",
-    "CREDITCARDMSGSRSV1",
-    "CCSTMTTRNRS",
-    "CCSTMTRS",
     "CCACCTFROM",
     "CCACCTTO",
-    "PAYEE",
+    "CCSTMTRS",
+    "CCSTMTTRNRS",
+    "CREDITCARDMSGSRSV1",
     "CURRENCY",
-    "ORIGCURRENCY",
-    "INVSTMTMSGSRSV1",
-    "INVSTMTTRNRS",
-    "INVSTMTRS",
+    "FI",
     "INVACCTFROM",
-    "INVTRANLIST",
-    "INVPOSLIST",
     "INVBAL",
-    "BALLIST",
-    "BAL",
+    "INVPOSLIST",
+    "INVSTMTMSGSRSV1",
+    "INVSTMTRS",
+    "INVSTMTTRNRS",
+    "INVTRANLIST",
+    "LEDGERBAL",
     "MKTGINFO",
-    "SIGNUPMSGSRSV1",
-    "ACCTINFOTRNRS",
-    "ACCTINFORS",
-    "ACCTINFO",
+    "OFX",
+    "ORIGCURRENCY",
+    "PAYEE",
     "PENDINGTRANLIST",
+    "SIGNONMSGSRSV1",
+    "SIGNUPMSGSRSV1",
+    "SONRS",
+    "STATUS",
+    "STMTRS",
+    "STMTTRN",
     "STMTTRNP",
+    "STMTTRNRS",
 ];
 const MAX_DEPTH: usize = 32;
 
@@ -83,9 +86,9 @@ impl Node {
     }
 }
 
-fn decode_entities(s: &str) -> String {
+fn decode_entities(s: &str) -> Cow<'_, str> {
     if !s.contains('&') {
-        return s.to_string();
+        return Cow::Borrowed(s);
     }
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
@@ -123,11 +126,22 @@ fn decode_entities(s: &str) -> String {
         }
     }
     out.push_str(rest);
-    out
+    Cow::Owned(out)
 }
 
+#[inline]
 fn is_aggregate(name: &str) -> bool {
-    AGGREGATES.contains(&name)
+    AGGREGATES.binary_search(&name).is_ok()
+}
+
+fn contains_ascii_ci(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    if haystack.len() < needle.len() {
+        return false;
+    }
+    haystack.windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle))
 }
 
 /// Close the top node and attach it to its parent.
@@ -201,13 +215,14 @@ fn build_tree(text: &str) -> Node {
 
 /// `20261005`, `20261005120000.000[-5:EST]` → 2026-10-05 (the bank's own calendar date).
 pub(crate) fn parse_ofx_date(s: &str) -> Option<NaiveDate> {
-    let digits: String = s.trim().chars().take_while(char::is_ascii_digit).take(8).collect();
-    if digits.len() < 8 {
+    let b = s.trim().as_bytes();
+    if b.len() < 8 || !b[..8].iter().all(u8::is_ascii_digit) {
         return None;
     }
-    let y = digits[0..4].parse().ok()?;
-    let m = digits[4..6].parse().ok()?;
-    let d = digits[6..8].parse().ok()?;
+    let d2 = |a: u8, c: u8| u32::from(a - b'0') * 10 + u32::from(c - b'0');
+    let y = (d2(b[0], b[1]) * 100 + d2(b[2], b[3])) as i32;
+    let m = d2(b[4], b[5]);
+    let d = d2(b[6], b[7]);
     NaiveDate::from_ymd_opt(y, m, d)
 }
 
@@ -219,13 +234,17 @@ fn parse_ofx_amount(s: &str, digits: u32) -> Option<i64> {
 
 /// Cheap checks used by format sniffing.
 pub(crate) fn looks_like_ofx(text: &str) -> bool {
-    let head: String = text.chars().take(4096).collect::<String>().to_ascii_uppercase();
-    head.contains("OFXHEADER") || head.contains("<OFX>") || head.contains("<OFX ") || head.contains("<?OFX")
+    let end = text.char_indices().nth(4096).map_or(text.len(), |(i, _)| i);
+    let head = &text.as_bytes()[..end];
+    contains_ascii_ci(head, b"OFXHEADER")
+        || contains_ascii_ci(head, b"<OFX>")
+        || contains_ascii_ci(head, b"<OFX ")
+        || contains_ascii_ci(head, b"<?OFX")
 }
 
 pub(crate) fn is_qfx(text: &str, file_name: Option<&str>) -> bool {
-    text.to_ascii_uppercase().contains("<INTU.BID>")
-        || file_name.is_some_and(|n| n.to_ascii_lowercase().ends_with(".qfx"))
+    contains_ascii_ci(text.as_bytes(), b"<INTU.BID>")
+        || file_name.is_some_and(|n| n.len() >= 4 && n.as_bytes()[n.len() - 4..].eq_ignore_ascii_case(b".qfx"))
 }
 
 fn account_kind(acct_type: Option<&str>, credit_card: bool) -> Option<String> {

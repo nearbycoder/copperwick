@@ -1,6 +1,8 @@
 //! Plan → parameterised, read-only SQL over the `qa_transactions` view. Only this module writes
 //! SQL, from a fixed set of fragments; every value from the plan is a bound parameter.
 
+use std::fmt::Write as _;
+
 use crate::{GroupBy, Measure, Period, Plan, Sort};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -23,13 +25,25 @@ pub struct CompiledQuery {
 impl CompiledQuery {
     /// The SQL with parameters written in, for display (never executed).
     pub fn display_sql(sql: &str, params: &[Param]) -> String {
-        let mut out = String::new();
+        let mut out = String::with_capacity(sql.len() + params.len() * 12);
         let mut it = params.iter();
         for ch in sql.chars() {
             if ch == '?' {
                 match it.next() {
-                    Some(Param::Text(t)) => out.push_str(&format!("'{}'", t.replace('\'', "''"))),
-                    Some(Param::Int(i)) => out.push_str(&i.to_string()),
+                    Some(Param::Text(t)) => {
+                        out.push('\'');
+                        for c in t.chars() {
+                            if c == '\'' {
+                                out.push_str("''");
+                            } else {
+                                out.push(c);
+                            }
+                        }
+                        out.push('\'');
+                    }
+                    Some(Param::Int(i)) => {
+                        let _ = write!(out, "{i}");
+                    }
                     None => out.push('?'),
                 }
             } else {
@@ -60,11 +74,17 @@ fn value_expr(m: Measure) -> &'static str {
 }
 
 fn in_list(column: &str, values: &[String], params: &mut Vec<Param>) -> String {
-    let marks = vec!["lower(?)"; values.len()].join(", ");
-    for v in values {
+    let mut out = String::with_capacity(column.len() + 14 + values.len() * 10);
+    let _ = write!(out, "lower({column}) IN (");
+    for (i, v) in values.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        out.push_str("lower(?)");
         params.push(Param::Text(v.clone()));
     }
-    format!("lower({column}) IN ({marks})")
+    out.push(')');
+    out
 }
 
 /// Build the WHERE clause for one period.
@@ -114,8 +134,22 @@ fn where_clause(plan: &Plan, period: &Period, minor_digits: u32) -> (String, Vec
 }
 
 fn like_pattern(s: &str) -> String {
-    let escaped = s.trim().to_lowercase().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
-    format!("%{escaped}%")
+    let trimmed = s.trim();
+    let mut out = String::with_capacity(trimmed.len() + 4);
+    out.push('%');
+    for ch in trimmed.chars() {
+        for lc in ch.to_lowercase() {
+            match lc {
+                '\\' | '%' | '_' => {
+                    out.push('\\');
+                    out.push(lc);
+                }
+                _ => out.push(lc),
+            }
+        }
+    }
+    out.push('%');
+    out
 }
 
 pub fn compile(plan: &Plan, minor_digits: u32) -> Vec<CompiledQuery> {

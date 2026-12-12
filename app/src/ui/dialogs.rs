@@ -277,7 +277,7 @@ fn about(k: &Kit, c: &Colors) -> El {
         .child(buttons(vec![
             Button::new("View source on GitHub")
                 .variant(ButtonVariant::Ghost)
-                .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::open_url(s, tx, crate::boot::SOURCE_URL))
+                .on_press(|s: &mut App, tx: &mut Tx| crate::actions::open_url(s, tx, crate::boot::SOURCE_URL))
                 .build(k)
                 .key("about-source"),
             Button::new("Close").variant(ButtonVariant::Neutral).on_press(close).build(k).key("about-close"),

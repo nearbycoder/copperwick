@@ -53,27 +53,43 @@ pub struct Line<'a> {
     pub amount_base: Option<i64>,
 }
 
-/// Every line in `range` that isn't a transfer.
-pub fn lines<'a>(book: &'a Book, range: Range) -> impl Iterator<Item = Line<'a>> + 'a {
-    book.txns.iter().filter(move |t| range.contains(t.date) && !t.is_transfer()).flat_map(|t| {
-        let v: Vec<Line<'a>> = if t.splits.is_empty() {
-            vec![Line { txn: t, category_id: t.category_id, amount: t.amount, amount_base: t.amount_base }]
-        } else {
-            t.splits
-                .iter()
-                .map(|s| Line {
-                    txn: t,
-                    category_id: s.category_id,
-                    amount: s.amount,
-                    amount_base: match (t.amount_base, t.amount) {
+/// Zero-allocation iterator over every categorised line in a date-sorted transaction slice.
+struct LinesIter<'a> {
+    txns: std::slice::Iter<'a, Transaction>,
+    current: Option<(&'a Transaction, usize)>,
+}
+
+impl<'a> Iterator for LinesIter<'a> {
+    type Item = Line<'a>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            if let Some((t, idx)) = self.current {
+                if let Some(s) = t.splits.get(idx) {
+                    self.current = Some((t, idx + 1));
+                    let amount_base = match (t.amount_base, t.amount) {
                         (Some(b), a) if a != 0 => Some(((s.amount as f64) * (b as f64) / (a as f64)).round() as i64),
                         _ => None,
-                    },
-                })
-                .collect()
-        };
-        v.into_iter()
-    })
+                    };
+                    return Some(Line { txn: t, category_id: s.category_id, amount: s.amount, amount_base });
+                }
+                self.current = None;
+            }
+            let t = self.txns.next()?;
+            if t.is_transfer() {
+                continue;
+            }
+            if t.splits.is_empty() {
+                return Some(Line { txn: t, category_id: t.category_id, amount: t.amount, amount_base: t.amount_base });
+            }
+            self.current = Some((t, 0));
+        }
+    }
+}
+
+/// Every line in `range` that isn't a transfer (zero heap allocations, binary-searched slice).
+pub fn lines<'a>(book: &'a Book, range: Range) -> impl Iterator<Item = Line<'a>> + 'a {
+    LinesIter { txns: book.txns_in_range(range.start, range.end).iter(), current: None }
 }
 
 fn is_income_cat(book: &Book, id: Option<Id>) -> bool {
@@ -163,7 +179,7 @@ pub struct MerchantAmount {
 }
 
 pub fn spending_by_merchant(book: &Book, range: Range, limit: usize) -> Vec<MerchantAmount> {
-    let mut sums: HashMap<String, (Option<Id>, i64, usize)> = HashMap::new();
+    let mut sums: HashMap<String, (Option<Id>, &str, i64, usize)> = HashMap::new();
     for l in lines(book, range) {
         if is_income_cat(book, l.category_id) {
             continue;
@@ -172,23 +188,28 @@ pub fn spending_by_merchant(book: &Book, range: Range, limit: usize) -> Vec<Merc
         if l.category_id.is_none() && b > 0 {
             continue;
         }
-        let name = book.payee_name(l.txn).to_string();
-        let e = sums.entry(name.to_lowercase()).or_insert((l.txn.payee_id, 0, 0));
-        e.1 -= b;
-        e.2 += 1;
+        let raw_name = book.payee_name(l.txn);
+        let key = raw_name.to_lowercase();
+        let e = sums.entry(key).or_insert((l.txn.payee_id, raw_name, 0, 0));
+        if e.0.is_none() && l.txn.payee_id.is_some() {
+            e.0 = l.txn.payee_id;
+        }
+        if e.1.is_empty() && !raw_name.is_empty() {
+            e.1 = raw_name;
+        }
+        e.2 -= b;
+        e.3 += 1;
     }
     let mut out: Vec<MerchantAmount> = sums
         .into_values()
-        .filter(|(_, a, _)| *a > 0)
-        .map(|(pid, amount, count)| {
-            let name = pid.and_then(|p| book.payee(p)).map(|p| p.name.clone()).unwrap_or_default();
+        .filter(|(_, _, a, _)| *a > 0)
+        .map(|(pid, fallback, amount, count)| {
+            let name =
+                pid.and_then(|p| book.payee(p)).map(|p| p.name.as_str()).filter(|n| !n.is_empty()).unwrap_or(fallback);
+            let name = if name.trim().is_empty() { "Unknown".into() } else { name.to_string() };
             MerchantAmount { payee_id: pid, name, amount, count }
         })
         .collect();
-    // Names for raw payees without a payee row.
-    for m in out.iter_mut().filter(|m| m.name.is_empty()) {
-        m.name = "Unknown".into();
-    }
     out.sort_by(|a, b| b.amount.cmp(&a.amount).then(a.name.cmp(&b.name)));
     out.truncate(limit);
     out
@@ -203,18 +224,37 @@ pub struct MonthFlow {
 }
 
 pub fn cash_flow(book: &Book, last: Month, months: i32) -> Vec<MonthFlow> {
-    (0..months)
-        .rev()
-        .map(|i| {
-            let m = last.add(-i);
-            let t = totals(book, Range::month(m));
-            MonthFlow { month: m, income: t.income, spending: t.spending, net: t.net }
-        })
-        .collect()
+    if months <= 0 {
+        return vec![];
+    }
+    let first = last.add(-(months - 1));
+    let mut out: Vec<MonthFlow> =
+        (0..months).rev().map(|i| MonthFlow { month: last.add(-i), income: 0, spending: 0, net: 0 }).collect();
+    let first_idx = first.year * 12 + first.month as i32 - 1;
+    let range = Range::new(first.first_day(), last.last_day());
+    for l in lines(book, range) {
+        let Some(b) = l.amount_base else { continue };
+        let m = Month::of(l.txn.date);
+        let idx = (m.year * 12 + m.month as i32 - 1) - first_idx;
+        if let Some(slot) = usize::try_from(idx).ok().and_then(|i| out.get_mut(i)) {
+            if is_income_cat(book, l.category_id) || (l.category_id.is_none() && b > 0) {
+                slot.income += b;
+            } else {
+                slot.spending -= b;
+            }
+        }
+    }
+    for f in &mut out {
+        f.net = f.income - f.spending;
+    }
+    out
 }
 
 /// Monthly spending for one category (or all spending with `None`), oldest first.
 pub fn spending_series(book: &Book, last: Month, months: i32, category: Option<Option<Id>>) -> Vec<(Month, i64)> {
+    if months <= 0 {
+        return vec![];
+    }
     let range = Range::months(last, months);
     let mut by_month: BTreeMap<Month, i64> = range.month_list().into_iter().map(|m| (m, 0)).collect();
     for l in lines(book, range) {
@@ -250,38 +290,44 @@ pub struct Trend {
 
 /// Categories whose spending in `month` differs most from their recent average.
 pub fn trends(book: &Book, month: Month, window: i32) -> Vec<Trend> {
-    let now = spending_by_category(book, Range::month(month));
-    let before = spending_by_category(book, Range::new(month.add(-window).first_day(), month.prev().last_day()));
-    let mut avg: HashMap<Option<Id>, i64> = HashMap::new();
-    for c in &before {
-        avg.insert(c.category_id, c.amount / window as i64);
+    if window <= 0 {
+        return vec![];
     }
-    let mut seen = std::collections::HashSet::new();
-    let mut out = vec![];
-    for c in &now {
-        seen.insert(c.category_id);
-        let a = avg.get(&c.category_id).copied().unwrap_or(0);
-        out.push(Trend {
-            category_id: c.category_id,
-            name: c.name.clone(),
-            this_month: c.amount,
-            average: a,
-            change: c.amount - a,
-            change_pct: if a != 0 { (c.amount - a) as f64 * 100.0 / a as f64 } else { 0.0 },
-        });
-    }
-    for c in &before {
-        if !seen.contains(&c.category_id) {
-            let a = c.amount / window as i64;
-            out.push(Trend {
-                category_id: c.category_id,
-                name: c.name.clone(),
-                this_month: 0,
-                average: a,
-                change: -a,
-                change_pct: -100.0,
-            });
+    let start = month.add(-window).first_day();
+    let end = month.last_day();
+    // Single pass accumulating `(this_month, prior_window_total)` per category.
+    let mut sums: HashMap<Option<Id>, (i64, i64)> = HashMap::new();
+    for l in lines(book, Range::new(start, end)) {
+        if is_income_cat(book, l.category_id) {
+            continue;
         }
+        let Some(b) = l.amount_base else { continue };
+        if l.category_id.is_none() && b > 0 {
+            continue;
+        }
+        let e = sums.entry(l.category_id).or_default();
+        if Month::of(l.txn.date) == month {
+            e.0 -= b;
+        } else {
+            e.1 -= b;
+        }
+    }
+    let mut out = Vec::with_capacity(sums.len());
+    for (cat_id, (now_amt, prev_amt)) in sums {
+        if now_amt == 0 && prev_amt == 0 {
+            continue;
+        }
+        let a = prev_amt / window as i64;
+        let name = book.category_name(cat_id).to_string();
+        let change = now_amt - a;
+        let change_pct = if a != 0 {
+            change as f64 * 100.0 / a as f64
+        } else if now_amt == 0 {
+            -100.0
+        } else {
+            0.0
+        };
+        out.push(Trend { category_id: cat_id, name, this_month: now_amt, average: a, change, change_pct });
     }
     out.sort_by_key(|a| std::cmp::Reverse(a.change.abs()));
     out
@@ -289,13 +335,19 @@ pub fn trends(book: &Book, month: Month, window: i32) -> Vec<Trend> {
 
 /// The largest single spending transactions in `range`.
 pub fn largest(book: &Book, range: Range, limit: usize) -> Vec<&Transaction> {
+    if limit == 0 {
+        return vec![];
+    }
     let mut v: Vec<&Transaction> = book
-        .txns
+        .txns_in_range(range.start, range.end)
         .iter()
-        .filter(|t| range.contains(t.date) && !t.is_transfer() && t.amount < 0 && !is_income_cat(book, t.category_id))
+        .filter(|t| !t.is_transfer() && t.amount < 0 && !is_income_cat(book, t.category_id))
         .collect();
+    if v.len() > limit {
+        v.select_nth_unstable_by_key(limit, |t| t.amount_base.unwrap_or(0));
+        v.truncate(limit);
+    }
     v.sort_by_key(|t| t.amount_base.unwrap_or(0));
-    v.truncate(limit);
     v
 }
 

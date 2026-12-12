@@ -218,13 +218,12 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         }
     }
 
-    // Bills coming up.
-    let upcoming = cw_core::recurring::upcoming(&s.book, s.today, 14);
+    // Bills coming up (from cached `Derived::upcoming_31`).
+    let cutoff = s.today + chrono::Duration::days(14);
     let mut bills = w::card(c).key("card-bills").child(w::label("Coming up · 14 days", c));
-    if upcoming.is_empty() {
-        bills = bills.child(w::body("No bills due in the next two weeks.", c));
-    }
-    for (date, r) in upcoming.iter().take(6) {
+    let mut shown_bills = 0usize;
+    for (date, r) in s.d.upcoming_31.iter().take_while(|(d, _)| *d <= cutoff).take(6) {
+        shown_bills += 1;
         let days = (*date - s.today).num_days();
         let when = match days {
             0 => "Today".to_string(),
@@ -239,6 +238,9 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
             text(format_minor(r.amount.abs(), &r.currency)).font(ty::MONEY).color(c.ink),
             c,
         ));
+    }
+    if shown_bills == 0 {
+        bills = bills.child(w::body("No bills due in the next two weeks.", c));
     }
 
     // Review queue.

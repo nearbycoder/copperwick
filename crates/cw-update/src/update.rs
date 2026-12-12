@@ -82,26 +82,31 @@ pub fn verify_manifest_with(json: &str, trusted: &[TrustedKey]) -> Result<Update
 }
 
 /// Compare `1.2.3`, `1.2.3-beta.1` style versions (semver precedence, numeric identifiers
-/// compared as numbers). A leading `v` is ignored.
+/// compared as numbers). A leading `v` is ignored; build metadata (`+...`) is ignored.
 pub fn compare_versions(a: &str, b: &str) -> Ordering {
-    fn split(v: &str) -> (Vec<u64>, Option<Vec<String>>) {
+    fn split(v: &str) -> (&str, Option<&str>) {
         let v = v.trim().trim_start_matches('v');
         let v = v.split('+').next().unwrap_or(v);
-        let (core, pre) = match v.split_once('-') {
-            Some((c, p)) => (c, Some(p.split('.').map(str::to_string).collect())),
+        match v.split_once('-') {
+            Some((c, p)) => (c, Some(p)),
             None => (v, None),
-        };
-        let nums = core.split('.').map(|p| p.parse().unwrap_or(0)).collect();
-        (nums, pre)
+        }
     }
-    let (an, ap) = split(a);
-    let (bn, bp) = split(b);
-    for i in 0..an.len().max(bn.len()) {
-        let x = an.get(i).copied().unwrap_or(0);
-        let y = bn.get(i).copied().unwrap_or(0);
-        match x.cmp(&y) {
-            Ordering::Equal => {}
-            o => return o,
+    let (ac, ap) = split(a);
+    let (bc, bp) = split(b);
+    let mut ai = ac.split('.');
+    let mut bi = bc.split('.');
+    loop {
+        match (ai.next(), bi.next()) {
+            (None, None) => break,
+            (x, y) => {
+                let xn = x.and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+                let yn = y.and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+                match xn.cmp(&yn) {
+                    Ordering::Equal => {}
+                    o => return o,
+                }
+            }
         }
     }
     match (ap, bp) {
@@ -109,8 +114,10 @@ pub fn compare_versions(a: &str, b: &str) -> Ordering {
         (None, Some(_)) => Ordering::Greater,
         (Some(_), None) => Ordering::Less,
         (Some(x), Some(y)) => {
-            for i in 0..x.len().max(y.len()) {
-                match (x.get(i), y.get(i)) {
+            let mut xi = x.split('.');
+            let mut yi = y.split('.');
+            loop {
+                match (xi.next(), yi.next()) {
                     (None, None) => return Ordering::Equal,
                     (None, Some(_)) => return Ordering::Less,
                     (Some(_), None) => return Ordering::Greater,
@@ -127,7 +134,6 @@ pub fn compare_versions(a: &str, b: &str) -> Ordering {
                     }
                 }
             }
-            Ordering::Equal
         }
     }
 }
@@ -173,9 +179,12 @@ mod tests {
     #[test]
     fn versions_compare_like_semver() {
         assert_eq!(compare_versions("1.0.0", "1.0.0"), Ordering::Equal);
+        assert_eq!(compare_versions("1.0.0+build.1", "1.0.0+build.2"), Ordering::Equal);
         assert_eq!(compare_versions("v1.1.0", "1.0.0"), Ordering::Greater);
         assert_eq!(compare_versions("1.0.0", "1.0.0-beta.2"), Ordering::Greater);
         assert_eq!(compare_versions("1.0.0-beta.10", "1.0.0-beta.2"), Ordering::Greater);
+        assert_eq!(compare_versions("1.0.0-alpha.1", "1.0.0-alpha"), Ordering::Greater);
+        assert_eq!(compare_versions("1.0.0-alpha.beta", "1.0.0-alpha.1"), Ordering::Greater);
         assert_eq!(compare_versions("1.10.0", "1.9.9"), Ordering::Greater);
         assert_eq!(compare_versions("2.0", "1.99.99"), Ordering::Greater);
     }

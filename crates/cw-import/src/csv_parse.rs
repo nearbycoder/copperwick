@@ -19,17 +19,36 @@ pub(crate) enum RowOutcome {
     Skip(String),
 }
 
-fn cell(rec: &Record, col: Option<usize>) -> &str {
+fn cell<'a>(rec: &'a Record<'_>, col: Option<usize>) -> &'a str {
     col.map_or("", |c| rec.get(c).trim())
 }
 
-fn text(rec: &Record, col: Option<usize>) -> Option<String> {
+fn text(rec: &Record<'_>, col: Option<usize>) -> Option<String> {
     let s = collapse_ws(cell(rec, col));
     (!s.is_empty()).then_some(s)
 }
 
 /// Convert one data row. `file_currency` applies when the row has no currency column.
-pub(crate) fn convert_row(rec: &Record, layout: &CsvLayout, file_currency: Option<&str>) -> RowOutcome {
+pub(crate) fn convert_row(rec: &Record<'_>, layout: &CsvLayout, file_currency: Option<&str>) -> RowOutcome {
+    let folded_debits = prefold_debits(&layout.sign);
+    convert_row_with_debits(rec, layout, file_currency, folded_debits.as_deref())
+}
+
+fn prefold_debits(sign: &SignConvention) -> Option<Vec<(&str, String)>> {
+    match sign {
+        SignConvention::TypeColumn { debit_values } => {
+            Some(debit_values.iter().map(|d| (d.trim(), fold_key(d.trim()))).collect())
+        }
+        _ => None,
+    }
+}
+
+fn convert_row_with_debits(
+    rec: &Record<'_>,
+    layout: &CsvLayout,
+    file_currency: Option<&str>,
+    folded_debits: Option<&[(&str, String)]>,
+) -> RowOutcome {
     if rec.is_blank() {
         return RowOutcome::Blank;
     }
@@ -47,7 +66,7 @@ pub(crate) fn convert_row(rec: &Record, layout: &CsvLayout, file_currency: Optio
     let row_currency = currency_static(cell(rec, m.currency));
     let currency = row_currency.or(file_currency.and_then(currency_static));
     let digits = digits_for(currency);
-    let amount = match row_amount(rec, layout, digits) {
+    let amount = match row_amount(rec, layout, digits, folded_debits) {
         Ok(a) => a,
         Err(msg) => return RowOutcome::Skip(msg),
     };
@@ -91,7 +110,12 @@ fn short(s: &str) -> String {
     out
 }
 
-fn row_amount(rec: &Record, layout: &CsvLayout, digits: u32) -> Result<i64, String> {
+fn row_amount(
+    rec: &Record<'_>,
+    layout: &CsvLayout,
+    digits: u32,
+    folded_debits: Option<&[(&str, String)]>,
+) -> Result<i64, String> {
     let m = &layout.mapping;
     let parse = |raw: &str| -> Result<Option<crate::amounts::Amount>, String> {
         if raw.is_empty() {
@@ -128,19 +152,26 @@ fn row_amount(rec: &Record, layout: &CsvLayout, digits: u32) -> Result<i64, Stri
                 return Ok(v);
             }
             let kind = cell(rec, m.kind);
-            let folded = fold_key(kind);
-            let key = if folded.is_empty() { kind.to_string() } else { folded };
-            let is_debit = debit_values.iter().any(|d| {
-                let d = d.trim();
-                d.eq_ignore_ascii_case(kind) || fold_key(d) == key && !key.is_empty()
-            });
+            let is_debit = if let Some(prefolded) = folded_debits {
+                prefolded.iter().any(|(raw, _)| raw.eq_ignore_ascii_case(kind)) || {
+                    let folded = fold_key(kind);
+                    !folded.is_empty() && prefolded.iter().any(|(_, fk)| fk == &folded)
+                }
+            } else {
+                let folded = fold_key(kind);
+                let key = if folded.is_empty() { kind } else { folded.as_str() };
+                debit_values.iter().any(|d| {
+                    let d = d.trim();
+                    d.eq_ignore_ascii_case(kind) || (!key.is_empty() && fold_key(d) == key)
+                })
+            };
             Ok(if is_debit { -a.minor.abs() } else { a.minor.abs() })
         }
     }
 }
 
 /// Index range of data records: after the preamble and header, before the footer lines.
-pub(crate) fn data_range(records: &[Record], layout: &CsvLayout) -> (usize, usize) {
+pub(crate) fn data_range(records: &[Record<'_>], layout: &CsvLayout) -> (usize, usize) {
     let start = (layout.skip_rows + usize::from(layout.has_header)).min(records.len());
     let mut end = records.len();
     let mut to_skip = layout.skip_footer_rows;
@@ -173,11 +204,12 @@ pub(crate) fn parse(text: &str, layout: &CsvLayout, file_name_hint: Option<&str>
     let records = split(text, layout.delimiter, usize::MAX);
     let (start, end) = data_range(&records, layout);
     let file_currency = layout.currency.as_deref();
-    let mut txns = Vec::new();
+    let folded_debits = prefold_debits(&layout.sign);
+    let mut txns = Vec::with_capacity(end.saturating_sub(start));
     let mut warnings = Vec::new();
     let mut skipped_beyond_cap = 0usize;
     for rec in &records[start..end] {
-        match convert_row(rec, layout, file_currency) {
+        match convert_row_with_debits(rec, layout, file_currency, folded_debits.as_deref()) {
             RowOutcome::Txn(t) => txns.push(t),
             RowOutcome::Blank => {}
             RowOutcome::Skip(message) => {
@@ -216,18 +248,38 @@ fn single_currency(txns: &[RawTxn]) -> Option<String> {
 
 /// The running balance on the latest date (for newest-first files, the first such row).
 fn latest_balance(txns: &[RawTxn]) -> Option<(i64, NaiveDate)> {
-    let with_balance: Vec<&RawTxn> = txns.iter().filter(|t| t.balance_minor.is_some()).collect();
-    let max_date = with_balance.iter().map(|t| t.date).max()?;
-    let newest_first = match (with_balance.first(), with_balance.last()) {
-        (Some(a), Some(b)) => a.date > b.date,
-        _ => false,
-    };
-    let pick = if newest_first {
-        with_balance.iter().find(|t| t.date == max_date)
-    } else {
-        with_balance.iter().rev().find(|t| t.date == max_date)
-    }?;
-    Some((pick.balance_minor?, max_date))
+    let mut first_date: Option<NaiveDate> = None;
+    let mut last_date: Option<NaiveDate> = None;
+    let mut max_date: Option<NaiveDate> = None;
+    let mut first_at_max: Option<i64> = None;
+    let mut last_at_max: Option<i64> = None;
+    for t in txns {
+        let Some(bal) = t.balance_minor else { continue };
+        if first_date.is_none() {
+            first_date = Some(t.date);
+        }
+        last_date = Some(t.date);
+        match max_date {
+            None => {
+                max_date = Some(t.date);
+                first_at_max = Some(bal);
+                last_at_max = Some(bal);
+            }
+            Some(m) if t.date > m => {
+                max_date = Some(t.date);
+                first_at_max = Some(bal);
+                last_at_max = Some(bal);
+            }
+            Some(m) if t.date == m => {
+                last_at_max = Some(bal);
+            }
+            _ => {}
+        }
+    }
+    let max_date = max_date?;
+    let newest_first = first_date > last_date;
+    let bal = if newest_first { first_at_max? } else { last_at_max? };
+    Some((bal, max_date))
 }
 
 const CARD_WORDS: &[&str] = &[
@@ -342,11 +394,11 @@ fn name_in(rec: &Record) -> Option<String> {
 }
 
 /// What the preamble lines (and file name) say about the account.
-pub(crate) fn account_hint(preamble: &[Record], file_name: Option<&str>) -> AccountHint {
+pub(crate) fn account_hint(preamble: &[Record<'_>], file_name: Option<&str>) -> AccountHint {
     let mut hint = AccountHint::default();
     let mut all_text = file_name.map(fold_key).unwrap_or_default();
     for rec in preamble {
-        let line = rec.fields.join(" ");
+        let line: String = rec.fields.iter().map(|f| f.as_ref()).collect::<Vec<_>>().join(" ");
         let folded = fold_key(&line);
         all_text.push(' ');
         all_text.push_str(&folded);

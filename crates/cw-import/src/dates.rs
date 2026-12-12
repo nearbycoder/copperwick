@@ -90,51 +90,131 @@ fn is_filler_word(w: &str) -> bool {
     )
 }
 
-fn tokenize(s: &str) -> Option<Vec<Tok>> {
-    let mut toks = Vec::with_capacity(4);
-    let mut chars = s.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        if c.is_ascii_digit() {
-            let mut end = i + 1;
-            while let Some(&(j, n)) = chars.peek() {
-                if !n.is_ascii_digit() {
-                    break;
+struct Tokens {
+    buf: [Tok; 4],
+    len: usize,
+}
+
+impl Tokens {
+    fn new() -> Self {
+        Self { buf: [Tok::Num(0, 0); 4], len: 0 }
+    }
+    fn push(&mut self, tok: Tok) -> bool {
+        if self.len >= 4 {
+            return false;
+        }
+        self.buf[self.len] = tok;
+        self.len += 1;
+        true
+    }
+    fn as_slice(&self) -> &[Tok] {
+        &self.buf[..self.len]
+    }
+}
+
+fn tokenize(s: &str) -> Option<Tokens> {
+    let mut toks = Tokens::new();
+    let bytes = s.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i < len {
+        let b = bytes[i];
+        if b.is_ascii_digit() {
+            let start = i;
+            let mut val: u32 = 0;
+            while i < len && bytes[i].is_ascii_digit() {
+                if i - start >= 8 {
+                    return None;
                 }
-                end = j + 1;
-                chars.next();
+                val = val * 10 + u32::from(bytes[i] - b'0');
+                i += 1;
             }
-            let digits = &s[i..end];
-            if digits.len() > 8 {
+            if !toks.push(Tok::Num(val, i - start)) {
                 return None;
             }
-            toks.push(Tok::Num(digits.parse().ok()?, digits.len()));
-        } else if c.is_alphabetic() {
-            let mut end = i + c.len_utf8();
-            while let Some(&(j, n)) = chars.peek() {
-                if !n.is_alphabetic() {
-                    break;
+        } else if b.is_ascii_alphabetic() {
+            let start = i;
+            while i < len && bytes[i].is_ascii_alphabetic() {
+                i += 1;
+            }
+            // If immediately followed by a non-ASCII alphabetic char (e.g. `Mär`, `déc`), extend through it.
+            let mut has_non_ascii = false;
+            if i < len && !bytes[i].is_ascii() {
+                for c in s[i..].chars() {
+                    if !c.is_alphabetic() {
+                        break;
+                    }
+                    has_non_ascii = true;
+                    i += c.len_utf8();
                 }
-                end = j + n.len_utf8();
-                chars.next();
             }
-            let word = fold_key(&s[i..end]);
-            if let Some(m) = month_from_word(&word) {
-                toks.push(Tok::Month(m));
-            } else if !is_filler_word(&word) {
-                return None;
+            let slice = &s[start..i];
+            let matched = if !has_non_ascii && slice.len() <= 16 {
+                let mut low = [0u8; 16];
+                for (d, &ch) in low.iter_mut().zip(slice.as_bytes()) {
+                    *d = ch.to_ascii_lowercase();
+                }
+                let word = std::str::from_utf8(&low[..slice.len()]).ok()?;
+                if let Some(m) = month_from_word(word) {
+                    Some(Some(m))
+                } else if is_filler_word(word) {
+                    Some(None)
+                } else {
+                    None
+                }
+            } else {
+                let word = fold_key(slice);
+                if let Some(m) = month_from_word(&word) {
+                    Some(Some(m))
+                } else if is_filler_word(&word) {
+                    Some(None)
+                } else {
+                    None
+                }
+            };
+            match matched {
+                Some(Some(m)) => {
+                    if !toks.push(Tok::Month(m)) {
+                        return None;
+                    }
+                }
+                Some(None) => {}
+                None => return None,
             }
-        } else if c == ':' {
+        } else if b == b':' {
             // A time: drop its hour and ignore the rest.
-            if matches!(toks.last(), Some(Tok::Num(_, len)) if *len <= 2) {
-                toks.pop();
+            if toks.len > 0 && matches!(toks.buf[toks.len - 1], Tok::Num(_, l) if l <= 2) {
+                toks.len -= 1;
             }
             break;
-        } else if c == '+' && toks.len() >= 3 {
+        } else if b == b'+' && toks.len >= 3 {
             break; // time-zone offset
-        } else if !matches!(c, '/' | '.' | '-' | ' ' | ',' | '\'' | '\t' | '\u{a0}') {
-            return None;
-        }
-        if toks.len() > 4 {
+        } else if matches!(b, b'/' | b'.' | b'-' | b' ' | b',' | b'\'' | b'\t') {
+            i += 1;
+        } else if !b.is_ascii() {
+            let c = s[i..].chars().next()?;
+            if c == '\u{a0}' {
+                i += c.len_utf8();
+            } else if c.is_alphabetic() {
+                let start = i;
+                for ch in s[i..].chars() {
+                    if !ch.is_alphabetic() {
+                        break;
+                    }
+                    i += ch.len_utf8();
+                }
+                let word = fold_key(&s[start..i]);
+                if let Some(m) = month_from_word(&word) {
+                    if !toks.push(Tok::Month(m)) {
+                        return None;
+                    }
+                } else if !is_filler_word(&word) {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+        } else {
             return None;
         }
     }
@@ -164,16 +244,30 @@ pub(crate) fn shape(s: &str) -> Option<Shape> {
         return None;
     }
     let toks = tokenize(s)?;
-    let months: Vec<u32> = toks.iter().filter_map(|t| if let Tok::Month(m) = t { Some(*m) } else { None }).collect();
-    let nums: Vec<(u32, usize)> =
-        toks.iter().filter_map(|t| if let Tok::Num(v, l) = t { Some((*v, *l)) } else { None }).collect();
-    let shape = match (months.as_slice(), nums.as_slice()) {
-        ([m], [a, b]) => {
+    let mut month: Option<u32> = None;
+    let mut nums = [(0u32, 0usize); 4];
+    let mut nlen = 0usize;
+    for &t in toks.as_slice() {
+        match t {
+            Tok::Month(m) => {
+                if month.is_some() {
+                    return None;
+                }
+                month = Some(m);
+            }
+            Tok::Num(v, l) => {
+                nums[nlen] = (v, l);
+                nlen += 1;
+            }
+        }
+    }
+    let shape = match (month, &nums[..nlen]) {
+        (Some(m), &[a, b]) => {
             // `Oct 5, 2026`, `05-Oct-26`, `2026-Oct-05`.
             let (day, year) = if a.1 == 4 { (b.0, expand_year(a.0, a.1)?) } else { (a.0, expand_year(b.0, b.1)?) };
-            Shape::Named(year, *m, day)
+            Shape::Named(year, m, day)
         }
-        ([], [a, b, c]) => {
+        (None, &[a, b, c]) => {
             if a.1 == 4 && b.1 <= 2 && c.1 <= 2 {
                 Shape::Ymd(expand_year(a.0, 4)?, b.0, c.0)
             } else if a.1 <= 2 && b.1 <= 2 && (c.1 == 4 || c.1 == 2) {
@@ -182,7 +276,7 @@ pub(crate) fn shape(s: &str) -> Option<Shape> {
                 return None;
             }
         }
-        ([], [a]) if a.1 == 8 => {
+        (None, &[a]) if a.1 == 8 => {
             let (hi, lo) = (a.0 / 10_000, a.0 % 10_000);
             if (1970..=2100).contains(&hi) {
                 Shape::Ymd(i32::try_from(hi).ok()?, lo / 100, lo % 100)

@@ -40,9 +40,9 @@ fn edit_rule(s: &mut App, id: Id) {
         id: Some(id),
         field: r.field,
         op: r.op,
-        value: TextEdit::new(r.value.clone()),
+        value: TextEdit::new(r.value),
         category: r.set_category_id,
-        rename: TextEdit::new(r.set_payee.clone().unwrap_or_default()),
+        rename: TextEdit::new(r.set_payee.unwrap_or_default()),
         apply_existing: false,
         error: None,
     }));
@@ -78,7 +78,7 @@ fn save_rule(s: &mut App) {
     if f.category.is_none() && f.rename.text.trim().is_empty() {
         return err(s, "Choose a category to set, or a new payee name.");
     }
-    if f.op == MatchOp::Regex && regex_check(&f.value.text).is_err() {
+    if f.op == MatchOp::Regex && cw_core::rules::validate_regex(&f.value.text).is_err() {
         return err(s, "That pattern isn't valid.");
     }
     let rule = form_rule(&f, f.id.unwrap_or(0));
@@ -96,24 +96,6 @@ fn save_rule(s: &mut App) {
         }
     }
     close(s);
-}
-
-fn regex_check(p: &str) -> Result<(), ()> {
-    // A tiny check without pulling regex into the app: unbalanced parentheses or brackets.
-    let (mut paren, mut brack) = (0i32, 0i32);
-    for ch in p.chars() {
-        match ch {
-            '(' => paren += 1,
-            ')' => paren -= 1,
-            '[' => brack += 1,
-            ']' => brack -= 1,
-            _ => {}
-        }
-        if paren < 0 || brack < 0 {
-            return Err(());
-        }
-    }
-    if paren == 0 && brack == 0 { Ok(()) } else { Err(()) }
 }
 
 fn rule_edit(s: &mut App, which: u8) -> &mut TextEdit {
@@ -363,13 +345,8 @@ pub fn category_form(s: &App, f: &NameForm, k: &Kit, c: &Colors, sub: &mut Vec<E
 }
 
 pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
-    // Categories by group, with how much each has in the last 3 months.
-    let range = cw_core::reports::Range::new(cw_core::Month::of(s.today).add(-2).first_day(), s.today);
-    let spent: std::collections::HashMap<Option<Id>, (i64, usize)> =
-        cw_core::reports::spending_by_category(&s.book, range)
-            .into_iter()
-            .map(|x| (x.category_id, (x.amount, x.count)))
-            .collect();
+    // Categories by group, with cached 3-month spending from `Derived`.
+    let spent = &s.d.cat_3m_spending;
     let mut cats = w::card(c).key("categories-card").child(
         row()
             .w_full()
@@ -470,7 +447,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         if let Some(p) = &r.set_payee {
             then.push(format!("rename to {p}"));
         }
-        let (n, _) = cw_core::rules::preview(&s.book, r, 0);
+        let n = s.d.rule_matches.get(&id).copied().unwrap_or(0);
         rules = rules.child(w::ledger_line(
             col()
                 .gap(3.0)
@@ -498,10 +475,50 @@ pub fn view(s: &App, k: &Kit, c: &Colors, _layer: &mut Vec<El>) -> El {
         .child(row().gap(10.0).child(Button::new("Re-check uncategorized").variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(|s: &mut App| {
             let ids: Vec<Id> = s.book.txns.iter().filter(|t| t.category_id.is_none()).map(|t| t.id).collect();
             let mut cs = cw_core::rules::apply(&s.book, &ids, false);
-            let mut tmp = s.book.clone();
-            tmp.apply_changes(&cs);
-            cs.extend(s.cats.categorize(&tmp, &ids, cw_core::categorize::AUTO_THRESHOLD));
-            let n = cs.len();
+            // Track any transactions updated by rules without cloning the entire Book.
+            let mut new_payees: std::collections::HashMap<Id, String> = std::collections::HashMap::new();
+            let mut rule_categorized: std::collections::HashSet<Id> = std::collections::HashSet::new();
+            let mut rule_renamed_slot: std::collections::HashMap<Id, usize> = std::collections::HashMap::new();
+            for (idx, c) in cs.0.iter().enumerate() {
+                match c {
+                    cw_core::Change::Payee(p) => {
+                        new_payees.insert(p.id, p.name.clone());
+                    }
+                    cw_core::Change::Txn(t) => {
+                        if t.category_id.is_some() {
+                            rule_categorized.insert(t.id);
+                        } else {
+                            rule_renamed_slot.insert(t.id, idx);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let remaining: Vec<Id> = ids
+                .into_iter()
+                .filter(|id| !rule_categorized.contains(id) && !rule_renamed_slot.contains_key(id))
+                .collect();
+            cs.extend(s.cats.categorize(&s.book, &remaining, cw_core::categorize::AUTO_THRESHOLD));
+            for slot in rule_renamed_slot.into_values() {
+                if let Some(cw_core::Change::Txn(t)) = cs.0.get_mut(slot)
+                    && !t.is_transfer()
+                    && !t.is_split()
+                {
+                    let payee = t
+                        .payee_id
+                        .and_then(|pid| new_payees.get(&pid).map(String::as_str).or_else(|| s.book.payee(pid).map(|p| p.name.as_str())))
+                        .unwrap_or(t.raw_payee.as_str());
+                    if let Some(p) = s.cats.predict(payee, &t.raw_payee, &t.memo, t.amount)
+                        && p.confidence >= cw_core::categorize::AUTO_THRESHOLD
+                        && s.book.category(p.category_id).is_some()
+                    {
+                        t.category_id = Some(p.category_id);
+                        t.category_source = CategorySource::Ai;
+                        t.category_confidence = Some(p.confidence);
+                    }
+                }
+            }
+            let n = cs.0.iter().filter(|c| matches!(c, cw_core::Change::Txn(_))).count();
             if s.exec(Command::Raw { label: "Categorize".into(), changes: cs }) {
                 s.toast(format!("Categorized {n} transaction{}", if n == 1 { "" } else { "s" }), ToastKind::Success);
             }

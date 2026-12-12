@@ -1,5 +1,7 @@
 //! Copperwick's look: warm paper, ink and copper, with a serif for figures and titles.
 
+use std::sync::OnceLock;
+
 use rune::tok::{Family, TextStyle};
 use rune::{Color, oklch};
 use rune_kit::{Kit, PaletteSeed};
@@ -41,8 +43,10 @@ pub struct Colors {
 }
 
 pub fn colors(dark: bool) -> Colors {
+    static LIGHT: OnceLock<Colors> = OnceLock::new();
+    static DARK: OnceLock<Colors> = OnceLock::new();
     if dark {
-        Colors {
+        *DARK.get_or_init(|| Colors {
             dark: true,
             paper: oklch(0.180, 0.011, 58.0),
             card: oklch(0.228, 0.013, 58.0),
@@ -71,9 +75,9 @@ pub fn colors(dark: bool) -> Colors {
                 oklch(0.69, 0.11, 25.0),
                 oklch(0.62, 0.02, 70.0),
             ],
-        }
+        })
     } else {
-        Colors {
+        *LIGHT.get_or_init(|| Colors {
             dark: false,
             paper: oklch(0.960, 0.016, 84.0),
             card: oklch(0.994, 0.005, 84.0),
@@ -102,19 +106,24 @@ pub fn colors(dark: bool) -> Colors {
                 oklch(0.56, 0.13, 25.0),
                 oklch(0.66, 0.02, 70.0),
             ],
-        }
+        })
     }
 }
 
-/// The rune-kit theme derived from the palette.
+/// The rune-kit theme derived from the palette (cached per color scheme).
 pub fn kit(dark: bool) -> Kit {
-    let c = colors(dark);
-    let mut k = Kit::from_palette(PaletteSeed { bg: c.paper, fg: c.ink, accent: c.copper });
-    k.radius.sm = 6.0;
-    k.radius.md = 9.0;
-    k.radius.lg = 13.0;
-    k.c.border_focus = c.copper;
-    k
+    static LIGHT: OnceLock<Kit> = OnceLock::new();
+    static DARK: OnceLock<Kit> = OnceLock::new();
+    let build = |d: bool| {
+        let c = colors(d);
+        let mut k = Kit::from_palette(PaletteSeed { bg: c.paper, fg: c.ink, accent: c.copper });
+        k.radius.sm = 6.0;
+        k.radius.md = 9.0;
+        k.radius.lg = 13.0;
+        k.c.border_focus = c.copper;
+        k
+    };
+    if dark { DARK.get_or_init(|| build(true)).clone() } else { LIGHT.get_or_init(|| build(false)).clone() }
 }
 
 const fn serif(size: f32, weight: f32) -> TextStyle {

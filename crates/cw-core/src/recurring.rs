@@ -66,7 +66,11 @@ pub struct Detected {
 pub fn detect(book: &Book, today: NaiveDate) -> Vec<Detected> {
     let since = today - Duration::days(400);
     let mut groups: HashMap<(String, Id), Vec<&Transaction>> = HashMap::new();
-    for t in book.txns.iter().filter(|t| t.date >= since && t.date <= today && t.amount < 0 && !t.is_transfer()) {
+    // `txns_in_range` is newest-first; pushing gives descending date order.
+    for t in book.txns_in_range(since, today) {
+        if t.amount >= 0 || t.is_transfer() {
+            continue;
+        }
         let key = book.payee_name(t).to_lowercase();
         groups.entry((key, t.account_id)).or_default().push(t);
     }
@@ -75,21 +79,22 @@ pub fn detect(book: &Book, today: NaiveDate) -> Vec<Detected> {
         if ts.len() < 3 {
             continue;
         }
-        ts.sort_by_key(|t| t.date);
+        ts.reverse(); // ascending by date in O(k)
         // Amounts must be steady: within 15% (or one unit) of the median.
         let mut amounts: Vec<f64> = ts.iter().map(|t| t.amount as f64).collect();
         let med_amount = median(&mut amounts);
         let tol = (med_amount.abs() * 0.15).max(100.0);
-        let steady: Vec<&&Transaction> = ts.iter().filter(|t| ((t.amount as f64) - med_amount).abs() <= tol).collect();
+        let steady: Vec<&Transaction> =
+            ts.iter().copied().filter(|t| ((t.amount as f64) - med_amount).abs() <= tol).collect();
         if steady.len() < 3 || steady.len() * 10 < ts.len() * 7 {
             continue;
         }
-        let gaps: Vec<f64> =
+        let mut gaps: Vec<f64> =
             steady.windows(2).map(|w| (w[1].date - w[0].date).num_days() as f64).filter(|g| *g > 0.0).collect();
         if gaps.len() < 2 {
             continue;
         }
-        let med_gap = median(&mut gaps.clone());
+        let med_gap = median(&mut gaps);
         let Some(cadence) = classify(med_gap) else { continue };
         let fitting = gaps.iter().filter(|g| classify(**g) == Some(cadence)).count();
         if fitting * 10 < gaps.len() * 7 {
@@ -100,10 +105,7 @@ pub fn detect(book: &Book, today: NaiveDate) -> Vec<Detected> {
         if (today - last.date).num_days() > cadence.days() * 2 + 5 {
             continue;
         }
-        let mut next = add_cadence(last.date, cadence);
-        while next < today {
-            next = add_cadence(next, cadence);
-        }
+        let next = advance_to_at_least(add_cadence(last.date, cadence), today, cadence);
         out.push(Detected {
             name: book.payee_name(last).to_string(),
             payee_id: last.payee_id,
@@ -173,15 +175,63 @@ pub fn refresh(book: &Book, today: NaiveDate) -> ChangeSet {
     cs
 }
 
+fn advance_to_at_least(mut d: NaiveDate, target: NaiveDate, cadence: Cadence) -> NaiveDate {
+    if d >= target {
+        return d;
+    }
+    match cadence {
+        Cadence::Weekly | Cadence::Biweekly => {
+            let step = cadence.days();
+            let diff = (target - d).num_days();
+            let skips = (diff + step - 1) / step;
+            d + Duration::days(skips * step)
+        }
+        Cadence::Monthly | Cadence::Quarterly | Cadence::Yearly => {
+            let step_months: i32 = match cadence {
+                Cadence::Monthly => 1,
+                Cadence::Quarterly => 3,
+                Cadence::Yearly => 12,
+                _ => unreachable!(),
+            };
+            let month_diff = (target.year() - d.year()) * 12 + (target.month() as i32 - d.month() as i32);
+            if month_diff > step_months {
+                // Step in chunks of `step_months`, stopping just before `target`'s month so
+                // clamping behavior on month-end dates matches iterative stepping.
+                let jumps = (month_diff - 1) / step_months;
+                if jumps > 0 {
+                    // Notice: once a month-end date clamps (e.g., Jan 31 -> Feb 28), subsequent
+                    // `add_months(d, 1)` stays on day 28. Perform the first step individually if
+                    // day > 28, then jump directly.
+                    if d.day() > 28 {
+                        d = add_months(d, step_months);
+                        if d >= target {
+                            return d;
+                        }
+                    }
+                    let rem = (target.year() - d.year()) * 12 + (target.month() as i32 - d.month() as i32);
+                    let more = (rem - 1).max(0) / step_months;
+                    if more > 0 {
+                        d = add_months(d, more * step_months);
+                    }
+                }
+            }
+            while d < target {
+                d = add_cadence(d, cadence);
+            }
+            d
+        }
+    }
+}
+
 /// Active bills due from `today` through `today + days`, soonest first, with each due date.
 pub fn upcoming(book: &Book, today: NaiveDate, days: i64) -> Vec<(NaiveDate, &Recurring)> {
+    if days < 0 {
+        return vec![];
+    }
     let until = today + Duration::days(days);
     let mut out = vec![];
     for r in book.recurring.iter().filter(|r| r.status == RecurringStatus::Active) {
-        let mut d = r.next_date;
-        while d < today {
-            d = add_cadence(d, r.cadence);
-        }
+        let mut d = advance_to_at_least(r.next_date, today, r.cadence);
         while d <= until {
             out.push((d, r));
             d = add_cadence(d, r.cadence);

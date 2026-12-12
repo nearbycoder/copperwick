@@ -44,20 +44,21 @@ impl DbKey {
         &self.0
     }
     pub fn hex(&self) -> Zeroizing<String> {
-        let mut s = String::with_capacity(64);
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut s = Zeroizing::new(String::with_capacity(64));
         for b in self.0 {
-            s.push_str(&format!("{b:02x}"));
+            s.push(HEX[(b >> 4) as usize] as char);
+            s.push(HEX[(b & 0x0f) as usize] as char);
         }
-        Zeroizing::new(s)
+        s
     }
     /// base64 for storing in a credential store or key file.
     pub fn encode(&self) -> Zeroizing<String> {
         Zeroizing::new(STANDARD_NO_PAD.encode(self.0))
     }
     pub fn decode(s: &str) -> Option<DbKey> {
-        let mut bytes = STANDARD_NO_PAD.decode(s.trim().trim_end_matches('=')).ok()?;
+        let bytes = Zeroizing::new(STANDARD_NO_PAD.decode(s.trim().trim_end_matches('=')).ok()?);
         let arr: [u8; 32] = bytes.as_slice().try_into().ok()?;
-        bytes.zeroize();
         Some(DbKey(arr))
     }
 
@@ -133,17 +134,30 @@ pub fn key_check(key: &DbKey) -> String {
 
 /// Write `bytes` to `path` via a temporary file and rename, optionally readable by the owner only.
 pub fn write_atomic(path: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {
+    use std::io::Write;
     let dir = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir)?;
     let tmp = dir.join(format!(".{}.tmp", path.file_name().and_then(|n| n.to_str()).unwrap_or("file")));
-    std::fs::write(&tmp, bytes)?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.create(true).write(true).truncate(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::OpenOptionsExt;
+        // Remove any stale tmp file first so O_CREAT applies mode 0600 before any secret is written.
+        let _ = std::fs::remove_file(&tmp);
+        opts.mode(0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    let mut file = opts.open(&tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
     #[cfg(unix)]
     if private {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
     }
-    #[cfg(not(unix))]
-    let _ = private;
     std::fs::rename(&tmp, path)
 }
 

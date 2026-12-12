@@ -6,7 +6,7 @@
 //! model instead when it understood too little.
 
 use chrono::{Datelike, Duration, NaiveDate};
-use cw_core::{Book, MONTH_NAMES, Month};
+use cw_core::{Book, Month};
 
 use crate::{Filters, GroupBy, Measure, Period, Plan, Sort};
 
@@ -50,338 +50,339 @@ pub struct Parsed {
     pub unknown: Vec<String>,
 }
 
+// Sorted alphabetically for O(log n) binary search.
 const STOP: &[&str] = &[
     "a",
-    "an",
-    "the",
-    "i",
-    "me",
-    "my",
-    "we",
-    "our",
-    "us",
-    "you",
-    "your",
-    "did",
-    "do",
-    "does",
-    "have",
-    "has",
-    "had",
-    "was",
-    "were",
-    "is",
-    "are",
-    "be",
-    "been",
-    "what",
-    "whats",
-    "what's",
-    "how",
-    "much",
-    "many",
-    "in",
-    "on",
-    "at",
-    "for",
-    "of",
-    "to",
-    "from",
-    "with",
-    "by",
-    "and",
-    "or",
-    "vs",
-    "versus",
-    "compared",
-    "compare",
-    "comparison",
-    "against",
-    "than",
-    "this",
-    "that",
-    "these",
-    "those",
-    "spend",
-    "spent",
-    "spending",
-    "pay",
-    "paid",
-    "paying",
-    "cost",
-    "costs",
-    "money",
-    "total",
-    "totals",
-    "amount",
-    "show",
-    "list",
-    "give",
-    "tell",
-    "please",
-    "can",
-    "could",
-    "would",
-    "all",
-    "each",
-    "every",
-    "per",
-    "month",
-    "months",
-    "monthly",
-    "year",
-    "years",
-    "week",
-    "weeks",
-    "day",
-    "days",
-    "last",
-    "past",
-    "previous",
-    "prior",
-    "since",
-    "during",
-    "so",
-    "far",
-    "between",
-    "up",
-    "until",
-    "till",
-    "it",
-    "its",
-    "there",
-    "any",
-    "some",
     "about",
-    "around",
-    "out",
-    "go",
-    "went",
-    "transactions",
-    "transaction",
-    "purchases",
-    "purchase",
-    "charges",
-    "charge",
-    "where",
-    "which",
-    "who",
-    "when",
-    "top",
-    "biggest",
-    "largest",
-    "most",
-    "average",
-    "avg",
-    "typical",
-    "usually",
-    "number",
-    "count",
-    "times",
-    "income",
-    "earn",
-    "earned",
-    "make",
-    "made",
-    "net",
-    "save",
-    "saved",
-    "savings",
-    "rate",
-    "cash",
-    "flow",
-    "by",
-    "category",
-    "categories",
-    "merchant",
-    "merchants",
-    "store",
-    "stores",
-    "shop",
-    "shops",
+    "above",
     "account",
     "accounts",
-    "over",
-    "under",
-    "above",
-    "below",
-    "more",
-    "less",
-    "greater",
+    "actually",
+    "after",
+    "again",
+    "against",
+    "ago",
+    "all",
+    "also",
+    "amount",
+    "an",
+    "and",
+    "any",
+    "anything",
+    "approximately",
+    "are",
+    "around",
+    "at",
     "at least",
-    "least",
-    "ytd",
-    "today",
-    "yesterday",
+    "average",
+    "avg",
+    "be",
+    "been",
+    "before",
+    "being",
+    "below",
+    "between",
+    "biggest",
+    "bill",
+    "bills",
+    "blew",
+    "blow",
+    "both",
+    "bought",
+    "break",
+    "breakdown",
+    "bring",
+    "brought",
+    "buy",
+    "buying",
+    "by",
+    "came",
+    "can",
+    "cash",
+    "categories",
+    "category",
+    "change",
+    "changed",
+    "charge",
+    "charges",
+    "come",
+    "coming",
+    "compare",
+    "compared",
+    "comparison",
+    "cost",
+    "costs",
+    "could",
+    "count",
+    "current",
+    "currently",
     "date",
+    "day",
+    "days",
+    "decrease",
+    "decreased",
+    "did",
+    "differ",
+    "difference",
+    "do",
+    "does",
+    "down",
+    "dropped",
+    "during",
+    "each",
+    "earlier",
+    "earn",
+    "earned",
+    "either",
+    "entire",
+    "every",
+    "everything",
+    "exactly",
+    "expense",
+    "expenses",
+    "family",
+    "far",
+    "fell",
+    "flow",
+    "for",
+    "from",
+    "get",
+    "getting",
+    "give",
+    "go",
+    "goes",
+    "going",
+    "got",
+    "habits",
+    "had",
+    "happen",
+    "happened",
+    "has",
+    "have",
+    "higher",
+    "history",
+    "household",
+    "how",
+    "i",
+    "in",
+    "income",
+    "increase",
+    "increased",
+    "into",
+    "is",
+    "it",
+    "its",
+    "just",
+    "know",
+    "largest",
+    "last",
+    "lately",
+    "later",
+    "least",
+    "less",
+    "like",
+    "list",
+    "look",
+    "looking",
+    "lot",
+    "lots",
+    "lower",
+    "made",
+    "make",
+    "many",
+    "me",
+    "merchant",
+    "merchants",
+    "money",
+    "month",
+    "monthly",
+    "months",
+    "more",
+    "most",
+    "much",
+    "my",
+    "net",
+    "now",
+    "number",
+    "of",
+    "on",
+    "only",
+    "or",
+    "our",
+    "out",
+    "outgoings",
+    "over",
+    "overall",
+    "paid",
+    "past",
+    "pattern",
+    "pay",
+    "paying",
+    "per",
+    "please",
+    "previous",
+    "prior",
+    "purchase",
+    "purchases",
+    "put",
     "q1",
     "q2",
     "q3",
     "q4",
     "quarter",
-    "spend?",
-    "get",
-    "got",
-    "bring",
-    "brought",
-    "breakdown",
-    "break",
-    "down",
-    "trend",
-    "trends",
-    "overall",
-    "biggest?",
-    "expenses",
-    "expense",
-    "outgoings",
-    "bills",
-    "bill",
-    "same",
-    "time",
-    "versus?",
-    "ago",
-    "these",
+    "rate",
+    "really",
     "recent",
     "recently",
-    "lately",
-    "then",
-    "now",
-    "current",
-    "currently",
-    "so far",
-    "were",
-    "being",
-    "via",
-    "into",
-    "out?",
-    "like",
-    "just",
-    "only",
-    "buy",
-    "bought",
-    "buying",
-    "everything",
-    "anything",
-    "stuff",
-    "things",
-    "thing",
-    "blow",
-    "blew",
-    "spend?",
-    "dropped",
-    "went",
-    "goes",
-    "going",
-    "come",
-    "came",
-    "coming",
-    "got",
-    "getting",
-    "put",
-    "much?",
-    "lot",
-    "lots",
-    "whole",
-    "entire",
-    "really",
-    "actually",
-    "roughly",
-    "approximately",
-    "exactly",
-    "think",
-    "know",
-    "see",
-    "look",
-    "looking",
-    "happen",
-    "happened",
-    "both",
-    "either",
-    "also",
-    "too",
-    "again",
-    "earlier",
-    "later",
-    "before",
-    "after",
-    "since?",
-    "season",
-    "quarter?",
-    "weekend",
-    "spent?",
-    "costs?",
-    "did?",
-    "much",
-    "compare?",
-    "differ",
-    "difference",
-    "change",
-    "changed",
-    "increase",
-    "increased",
-    "decrease",
-    "decreased",
     "rise",
     "rose",
-    "fall?",
-    "fell",
-    "higher",
-    "lower",
-    "less?",
-    "more?",
-    "up?",
-    "down?",
-    "go?",
+    "roughly",
+    "same",
+    "save",
+    "saved",
+    "savings",
+    "season",
+    "see",
+    "shop",
+    "shops",
+    "show",
+    "since",
+    "so",
+    "so far",
+    "some",
+    "spend",
+    "spending",
+    "spent",
+    "store",
+    "stores",
+    "stuff",
+    "tell",
+    "than",
+    "that",
+    "the",
+    "then",
+    "there",
+    "these",
+    "thing",
+    "things",
+    "think",
+    "this",
+    "those",
+    "till",
+    "time",
+    "times",
+    "to",
+    "today",
+    "too",
+    "top",
+    "total",
+    "totals",
+    "transaction",
+    "transactions",
+    "trend",
+    "trends",
+    "typical",
+    "under",
+    "until",
+    "up",
+    "us",
+    "usually",
+    "versus",
+    "via",
+    "vs",
+    "was",
     "we",
-    "us?",
-    "our?",
-    "household",
-    "family",
-    "trend?",
-    "pattern",
-    "history",
-    "habits",
-    "budget?",
-    "much?",
+    "week",
+    "weekend",
+    "weeks",
+    "went",
+    "were",
+    "what",
+    "what's",
+    "whats",
+    "when",
+    "where",
+    "which",
+    "who",
+    "whole",
+    "with",
+    "would",
+    "year",
+    "years",
+    "yesterday",
+    "you",
+    "your",
+    "ytd",
 ];
 
+#[inline]
+fn is_stop(w: &str) -> bool {
+    STOP.binary_search(&w).is_ok()
+}
+
 pub(crate) fn norm(q: &str) -> String {
-    let mut s = String::with_capacity(q.len() + 2);
-    s.push(' ');
-    for ch in q.to_lowercase().chars() {
+    let mut out = String::with_capacity(q.len() + 2);
+    out.push(' ');
+    let mut prev_space = true;
+    let push_char = |out: &mut String, prev_space: &mut bool, ch: char| {
         let c = match ch {
             '’' | '‘' => '\'',
             '“' | '”' => '"',
             c if c.is_alphanumeric() || matches!(c, '&' | '\'' | '$' | '.' | '"' | '-' | '£' | '€' | '%') => c,
             _ => ' ',
         };
-        s.push(c);
-    }
-    s.push(' ');
-    // Collapse whitespace; strip sentence-final dots.
-    let mut out = String::with_capacity(s.len());
-    let mut prev_space = false;
-    for c in s.chars() {
-        if c.is_whitespace() {
-            if !prev_space {
+        if c == ' ' {
+            if !*prev_space {
+                if out.ends_with('.') {
+                    out.pop();
+                }
                 out.push(' ');
+                *prev_space = true;
             }
-            prev_space = true;
         } else {
             out.push(c);
-            prev_space = false;
+            *prev_space = false;
+        }
+    };
+    for ch in q.chars() {
+        if ch.is_ascii() {
+            push_char(&mut out, &mut prev_space, ch.to_ascii_lowercase());
+        } else {
+            for lc in ch.to_lowercase() {
+                push_char(&mut out, &mut prev_space, lc);
+            }
         }
     }
-    out.replace(". ", " ").replace(" vs. ", " vs ")
+    if !prev_space {
+        if out.ends_with('.') {
+            out.pop();
+        }
+        out.push(' ');
+    }
+    out
 }
 
-/// Find `phrase` (normalised) as whole words in `hay`; returns the byte range.
+/// Find `phrase` (normalised) as whole words in `hay`; returns the byte range including surrounding spaces.
 pub(crate) fn find_words(hay: &str, phrase: &str) -> Option<(usize, usize)> {
-    if phrase.trim().is_empty() {
+    let p = phrase.trim();
+    if p.is_empty() || hay.len() < p.len() + 2 {
         return None;
     }
-    let needle = format!(" {} ", phrase.trim());
-    hay.find(&needle).map(|i| (i, i + needle.len()))
+    let bytes = hay.as_bytes();
+    let mut from = 1usize;
+    while from + p.len() < hay.len() {
+        let rel = hay[from..].find(p)?;
+        let pos = from + rel;
+        let end = pos + p.len();
+        if bytes[pos - 1] == b' ' && end < bytes.len() && bytes[end] == b' ' {
+            return Some((pos - 1, end + 1));
+        }
+        from = pos + 1;
+        while from < hay.len() && !hay.is_char_boundary(from) {
+            from += 1;
+        }
+    }
+    None
 }
 
 /// Blank out a matched span so it isn't matched twice (keeps lengths).
@@ -402,15 +403,28 @@ fn consume(s: &mut String, (a, b): (usize, usize)) {
     }
 }
 
+const MONTHS_LOWER: [&str; 12] = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+];
+
 fn month_index(word: &str) -> Option<u32> {
     let w = word.trim_end_matches('.');
     if w.len() < 3 {
         return None;
     }
-    for (i, name) in MONTH_NAMES.iter().enumerate() {
-        let n = name.to_lowercase();
-        if n == w || (w.len() >= 3 && n.starts_with(w) && (w.len() <= n.len())) || (w == "sept" && i == 8) {
-            // "mar" vs "march", "sep"/"sept"; but avoid "may" matching as a verb in "may i".
+    for (i, &n) in MONTHS_LOWER.iter().enumerate() {
+        if n == w || n.starts_with(w) || (w == "sept" && i == 8) {
             return Some(i as u32 + 1);
         }
     }
@@ -643,8 +657,7 @@ fn periods(s: &mut String, today: NaiveDate) -> (Vec<Period>, Vec<String>) {
             let is_may_verb = w == "may"
                 && year_of(next).is_none()
                 && !matches!(prev, "in" | "for" | "during" | "since" | "vs" | "and" | "to");
-            let is_march_verb = w == "march" && false;
-            if !is_may_verb && !is_march_verb {
+            if !is_may_verb {
                 let (m, span) = if let Some(y) = year_of(next) {
                     (Month::new(y, mi), 2)
                 } else if next == "of" && year_of(next2).is_some() {
@@ -810,14 +823,21 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
         (&["under", "less than", "below", "at most", "smaller than", "cheaper than"][..], false),
     ] {
         for w in words {
-            let pat = format!(" {w} ");
-            if let Some(i) = s.find(&pat) {
-                let rest = &s[i + pat.len()..];
-                let tok: String = rest.split(' ').next().unwrap_or("").to_string();
-                let cleaned: String = tok.trim_start_matches(['$', '£', '€']).replace(',', "");
+            if let Some((i, pat_end)) = find_words(&s, w) {
+                let rest = &s[pat_end..];
+                let tok = rest.split(' ').next().unwrap_or("");
+                let tok_len = tok.len();
+                let cleaned_raw = tok.trim_start_matches(['$', '£', '€']);
+                let owned;
+                let cleaned = if cleaned_raw.contains(',') {
+                    owned = cleaned_raw.replace(',', "");
+                    owned.as_str()
+                } else {
+                    cleaned_raw
+                };
                 let (num, mult) = match cleaned.strip_suffix('k') {
-                    Some(n) => (n.to_string(), 1000.0),
-                    None => (cleaned.clone(), 1.0),
+                    Some(n) => (n, 1000.0),
+                    None => (cleaned, 1.0),
                 };
                 if let Ok(v) = num.parse::<f64>() {
                     if is_min {
@@ -825,7 +845,7 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
                     } else {
                         filters.max_amount = Some(v * mult);
                     }
-                    let end = (i + pat.len() + tok.len() + 1).min(s.len());
+                    let end = (pat_end + tok_len + 1).min(s.len());
                     consume(&mut s, (i, end));
                 }
             }
@@ -835,24 +855,24 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
     // Top N.
     let mut limit = None;
     for w in ["top", "biggest", "largest", "first"] {
-        let pat = format!(" {w} ");
-        if let Some(i) = s.find(&pat) {
-            let after = s[i + pat.len()..].split(' ').next().unwrap_or("").to_string();
-            if let Some(n) = number_word(&after).filter(|n| *n <= 100) {
+        if let Some((i, pat_end)) = find_words(&s, w) {
+            let after = s[pat_end..].split(' ').next().unwrap_or("");
+            let after_len = after.len();
+            if let Some(n) = number_word(after).filter(|n| *n <= 100) {
                 limit = Some(n as u32);
-                consume(&mut s, (i, i + pat.len() + after.len() + 1));
+                consume(&mut s, (i, pat_end + after_len + 1));
             }
         }
     }
     // "5 biggest"
     for w in ["biggest", "largest", "top"] {
-        let pat = format!(" {w} ");
-        if let Some(i) = s.find(&pat) {
+        if let Some((i, pat_end)) = find_words(&s, w) {
             let before = s[..i].split(' ').next_back().unwrap_or("");
+            let before_len = before.len();
             if let Some(n) = number_word(before).filter(|n| *n <= 100) {
                 limit = Some(n as u32);
-                let start = i - before.len();
-                consume(&mut s, (start.saturating_sub(1), i + pat.len()));
+                let start = i - before_len;
+                consume(&mut s, (start.saturating_sub(1), pat_end));
             }
         }
     }
@@ -861,7 +881,7 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
     notes.extend(pnotes);
 
     // Measures and grouping (from the original text, so dates don't hide them).
-    let has = |w: &str| original.contains(&format!(" {w} "));
+    let has = |w: &str| find_words(&original, w).is_some();
     let mut measure = Measure::Spending;
     if has("how many") || has("number of") || has("count") || has("how often") {
         measure = Measure::Count;
@@ -956,17 +976,23 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
     phrases.sort_by_key(|a| std::cmp::Reverse(a.0.len()));
 
     // Merchants: whole names first (longest first), then "at <word>" prefixes.
-    let mut merchant_phrases: Vec<(String, String)> =
-        ctx.merchants.iter().map(|m| (m.to_lowercase().replace(['.', ','], ""), m.clone())).collect();
+    let mut merchant_phrases: Vec<(String, String, &str)> = ctx
+        .merchants
+        .iter()
+        .map(|m| {
+            let cleaned = m.to_lowercase().replace(['.', ','], "");
+            let normed = norm(&cleaned).trim().to_string();
+            (cleaned, normed, m.as_str())
+        })
+        .collect();
     merchant_phrases.sort_by_key(|a| std::cmp::Reverse(a.0.len()));
-    for (p, name) in &merchant_phrases {
+    for (p, normed, name) in &merchant_phrases {
         if p.len() < 3 {
             continue;
         }
-        let p = norm(p).trim().to_string();
-        if let Some(span) = find_words(&s, &p) {
-            if !filters.merchants.contains(name) {
-                filters.merchants.push(name.clone());
+        if let Some(span) = find_words(&s, normed) {
+            if !filters.merchants.iter().any(|m| m == name) {
+                filters.merchants.push((*name).to_string());
             }
             consume(&mut s, span);
         }
@@ -989,14 +1015,14 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
             let rest: Vec<&str> = s[i + prep.len()..].split(' ').filter(|w| !w.is_empty()).take(3).collect();
             for take in (1..=rest.len()).rev() {
                 let cand = rest[..take].join(" ");
-                if cand.len() < 3 || STOP.contains(&cand.as_str()) || cand.contains('\u{1}') {
+                if cand.len() < 3 || is_stop(&cand) || cand.contains('\u{1}') {
                     continue;
                 }
-                if let Some((_, name)) =
-                    merchant_phrases.iter().find(|(p, _)| p.starts_with(&cand) || p.split(' ').any(|w| w == cand))
+                if let Some((_, _, name)) =
+                    merchant_phrases.iter().find(|(p, _, _)| p.starts_with(&cand) || p.split(' ').any(|w| w == cand))
                 {
-                    if !filters.merchants.contains(name) {
-                        filters.merchants.push(name.clone());
+                    if !filters.merchants.iter().any(|m| m == name) {
+                        filters.merchants.push((*name).to_string());
                     }
                     let start = i + prep.len();
                     consume(&mut s, (i, start + cand.len() + 1));
@@ -1065,11 +1091,12 @@ pub fn parse(question: &str, ctx: &Context) -> Parsed {
     let unknown: Vec<String> = s
         .split(' ')
         .filter(|w| !w.is_empty() && !w.contains('\u{1}'))
-        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string())
-        .filter(|w| w.len() >= 3 && !STOP.contains(&w.as_str()) && w.parse::<f64>().is_err())
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|w| w.len() >= 3 && !is_stop(w) && w.parse::<f64>().is_err())
+        .map(str::to_string)
         .collect();
     let content =
-        original.split(' ').filter(|w| w.len() >= 3 && !STOP.contains(w) && w.parse::<f64>().is_err()).count().max(1);
+        original.split(' ').filter(|w| w.len() >= 3 && !is_stop(w) && w.parse::<f64>().is_err()).count().max(1);
     let confidence = (1.0 - unknown.len() as f32 / content as f32).clamp(0.0, 1.0);
     if !unknown.is_empty() {
         notes.push(format!("I didn't use: {}.", unknown.join(", ")));
@@ -1113,6 +1140,11 @@ mod tests {
 
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    }
+
+    #[test]
+    fn stop_words_are_strictly_sorted() {
+        assert!(STOP.windows(2).all(|w| w[0] < w[1]), "STOP must stay strictly sorted for binary_search");
     }
 
     #[test]

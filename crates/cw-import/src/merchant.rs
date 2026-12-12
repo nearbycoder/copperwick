@@ -7,6 +7,8 @@
 //! and `&` names such as `PG&E` stay upper-case). A small table gives well-known chains their usual
 //! spelling.
 
+use std::borrow::Cow;
+
 use crate::text::collapse_ws;
 
 const MAX_INPUT_CHARS: usize = 512;
@@ -291,14 +293,17 @@ const CANONICAL: &[(&str, &str)] = &[
 /// A short, human-readable merchant name from a raw bank description, used as the payee name and
 /// as the key the categoriser learns from. Deterministic and pure.
 pub fn normalize_merchant(raw: &str) -> String {
-    let trimmed = collapse_ws(raw);
-    if trimmed.is_empty() {
-        return trimmed;
+    if raw.trim().is_empty() {
+        return String::new();
     }
     // Descriptors are short; a runaway field (an unterminated quote) shouldn't cost more.
-    let head = raw.char_indices().nth(MAX_INPUT_CHARS).map_or(raw, |(i, _)| &raw[..i]);
+    let head = if raw.len() <= MAX_INPUT_CHARS {
+        raw
+    } else {
+        raw.char_indices().nth(MAX_INPUT_CHARS).map_or(raw, |(i, _)| &raw[..i])
+    };
     let cleaned = clean(head);
-    if cleaned.trim().is_empty() { trimmed } else { cleaned }
+    if cleaned.trim().is_empty() { collapse_ws(raw) } else { cleaned }
 }
 
 fn is_numberish(t: &str) -> bool {
@@ -323,22 +328,32 @@ fn is_punct(t: &str) -> bool {
 }
 
 /// `NETFLIX.COM` → `NETFLIX`, `HELP.UBER.COM` → `UBER`, `AMZN.COM/BILL` → `AMZN`.
-fn domain_name(t: &str) -> Option<String> {
+fn domain_name(t: &str) -> Option<&str> {
+    if !t.contains('.') {
+        return None;
+    }
     let host = t.split('/').next().unwrap_or(t).trim_end_matches('.');
     if !host.contains('.') {
         return None;
     }
-    let labels: Vec<&str> = host.split('.').filter(|l| !l.is_empty()).collect();
-    let has_tld = labels.len() >= 2 && labels.last().is_some_and(|l| TLDS.contains(l));
-    if !has_tld {
+    let mut parts = host.rsplit('.').filter(|l| !l.is_empty());
+    let last = parts.next()?;
+    if !TLDS.contains(&last) {
         return None;
     }
-    let name = labels.iter().rev().find(|l| !TLDS.contains(l) && l.len() > 1)?;
-    Some((*name).to_string())
+    let mut count = 1usize;
+    let mut found = None;
+    for l in parts {
+        count += 1;
+        if found.is_none() && !TLDS.contains(&l) && l.len() > 1 {
+            found = Some(l);
+        }
+    }
+    (count >= 2).then_some(found).flatten()
 }
 
 fn tokenize(s: &str) -> Vec<String> {
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(8);
     for raw in s.split(' ').filter(|t| !t.is_empty()) {
         if raw == "|" {
             out.push(raw.to_string());
@@ -349,7 +364,7 @@ fn tokenize(s: &str) -> Vec<String> {
             continue;
         }
         if let Some(name) = domain_name(t) {
-            out.push(name);
+            out.push(name.to_string());
             continue;
         }
         if is_numberish(t) {
@@ -370,20 +385,38 @@ fn tokenize(s: &str) -> Vec<String> {
     out
 }
 
+fn matches_prefix(tokens: &[String], prefix: &str) -> Option<usize> {
+    let mut n = 0usize;
+    for w in prefix.split(' ') {
+        if tokens.get(n).is_none_or(|t| t != w) {
+            return None;
+        }
+        n += 1;
+    }
+    (tokens.len() > n).then_some(n)
+}
+
 fn strip_prefixes(tokens: &mut Vec<String>) {
     loop {
         let mut changed = false;
-        for p in PREFIXES {
-            let words: Vec<&str> = p.split(' ').collect();
-            if tokens.len() > words.len() && tokens.iter().zip(&words).all(|(t, w)| t == w) {
-                tokens.drain(..words.len());
-                changed = true;
-                break;
+        if let Some(first_byte) = tokens.first().and_then(|t| t.as_bytes().first().copied()) {
+            for &p in PREFIXES {
+                if p.as_bytes()[0] == first_byte
+                    && let Some(n) = matches_prefix(tokens, p)
+                {
+                    tokens.drain(..n);
+                    changed = true;
+                    break;
+                }
             }
         }
         // Leading dates, numbers, card masks and separators.
-        while tokens.first().is_some_and(|t| is_numberish(t) || is_reference(t) || is_punct(t) || t == "ON") {
-            tokens.remove(0);
+        let drop_leading = tokens
+            .iter()
+            .take_while(|t| is_numberish(t) || is_reference(t) || is_punct(t) || t.as_str() == "ON")
+            .count();
+        if drop_leading > 0 {
+            tokens.drain(..drop_leading);
             changed = true;
         }
         if !changed {
@@ -393,43 +426,59 @@ fn strip_prefixes(tokens: &mut Vec<String>) {
 }
 
 /// `SQ *NAME` → `NAME`; `NAME*REF` → `NAME`.
-fn split_star(s: &str) -> String {
-    let mut s = s.trim().to_string();
+fn split_star(s: &str) -> Cow<'_, str> {
+    let trimmed = s.trim();
+    if !trimmed.contains('*') {
+        return Cow::Borrowed(trimmed);
+    }
+    let mut s = trimmed.to_string();
     for _ in 0..4 {
         let Some(pos) = s.find('*') else { break };
         let left = s[..pos].trim();
         let right = s[pos + 1..].trim_start_matches('*').trim();
         let left_last = left.rsplit(' ').next().unwrap_or("");
         if PROCESSORS.contains(&left) || (left.split(' ').count() <= 3 && PROCESSORS.contains(&left_last)) {
-            let keep: Vec<&str> = left.split(' ').collect();
-            let before = keep[..keep.len().saturating_sub(1)].join(" ");
-            s = if PROCESSORS.contains(&left) { right.to_string() } else { format!("{before} {right}") };
+            if PROCESSORS.contains(&left) {
+                s = right.to_string();
+            } else {
+                let before = left.rsplit_once(' ').map_or("", |(b, _)| b);
+                s = format!("{before} {right}");
+            }
         } else if left.chars().filter(|c| c.is_alphabetic()).count() >= 2 {
             s = left.to_string();
         } else {
             s = right.to_string();
         }
     }
-    s
+    Cow::Owned(s)
 }
 
 fn canonical(tokens: &[String]) -> Option<&'static str> {
+    if tokens.is_empty() {
+        return None;
+    }
     let joined = tokens.join(" ");
-    let squeezed = joined.replace('\'', "");
-    CANONICAL
-        .iter()
-        .find(|(key, _)| {
-            let starts = |s: &str| s == *key || s.starts_with(key) && s.as_bytes().get(key.len()) == Some(&b' ');
-            starts(&joined) || starts(&squeezed)
-        })
-        .map(|(_, name)| *name)
+    let first = joined.as_bytes().first().copied()?;
+    let squeezed = joined.contains('\'').then(|| joined.replace('\'', ""));
+    let starts = |s: &str, key: &str| s == key || (s.starts_with(key) && s.as_bytes().get(key.len()) == Some(&b' '));
+    for &(key, name) in CANONICAL {
+        if key.as_bytes()[0] != first {
+            continue;
+        }
+        if starts(&joined, key) || squeezed.as_deref().is_some_and(|sq| starts(sq, key)) {
+            return Some(name);
+        }
+    }
+    None
 }
 
 fn clean(raw: &str) -> String {
     // In fixed-width layouts (name, city, state) runs of 2+ spaces separate the fields: mark them
     // when the text ends with a state or country code.
-    let fixed_width =
-        raw.split_whitespace().next_back().is_some_and(|last| STATES.contains(&last.to_uppercase().as_str()));
+    let fixed_width = raw
+        .split_whitespace()
+        .next_back()
+        .is_some_and(|last| last.len() <= 3 && STATES.iter().any(|s| s.eq_ignore_ascii_case(last)));
     let mut marked = String::with_capacity(raw.len());
     let mut spaces = 0;
     for c in raw.trim().chars() {
@@ -458,14 +507,15 @@ fn clean(raw: &str) -> String {
     let mut tokens = tokenize(&split_star(&upper));
     strip_prefixes(&mut tokens);
     if tokens.iter().any(|t| t.contains('*')) {
-        tokens = tokenize(&split_star(&tokens.join(" ")));
+        let joined = tokens.join(" ");
+        tokens = tokenize(&split_star(&joined));
         strip_prefixes(&mut tokens);
     }
     strip_check_number(&mut tokens);
     if let Some(name) = canonical(&tokens) {
         return name.to_string();
     }
-    let mut name: Vec<String> = Vec::new();
+    let mut name: Vec<String> = Vec::with_capacity(tokens.len());
     let mut cut = false;
     for t in tokens {
         if t == "|" || is_numberish(&t) || is_reference(&t) {
@@ -479,19 +529,21 @@ fn clean(raw: &str) -> String {
             name.push(t);
         }
     }
-    let before_trim = name.clone();
+    let orig_len = name.len();
+    let mut end = orig_len;
     let mut location_done = cut;
-    while let Some(last) = name.last().map(String::as_str) {
-        if name.len() > 1 && (NOISE.contains(&last) || LEGAL.contains(&last)) {
-            name.pop();
+    while end > 0 {
+        let last = name[end - 1].as_str();
+        if end > 1 && (NOISE.contains(&last) || LEGAL.contains(&last)) {
+            end -= 1;
             continue;
         }
-        if !location_done && name.len() >= 2 && STATES.contains(&last) {
-            name.pop();
-            if name.len() >= 2 {
-                name.pop();
-                if name.len() >= 2 && name.last().is_some_and(|t| CITY_PREFIXES.contains(&t.as_str())) {
-                    name.pop();
+        if !location_done && end >= 2 && STATES.contains(&last) {
+            end -= 1;
+            if end >= 2 {
+                end -= 1;
+                if end >= 2 && CITY_PREFIXES.contains(&name[end - 1].as_str()) {
+                    end -= 1;
                 }
             }
             location_done = true;
@@ -499,13 +551,11 @@ fn clean(raw: &str) -> String {
         }
         break;
     }
-    if name.len() == 1 && NOISE.contains(&name[0].as_str()) && before_trim.len() > 1 {
-        name = before_trim;
-    }
-    if let Some(found) = canonical(&name) {
+    let slice = if end == 1 && NOISE.contains(&name[0].as_str()) && orig_len > 1 { &name[..] } else { &name[..end] };
+    if let Some(found) = canonical(slice) {
         return found.to_string();
     }
-    title_case(&name)
+    title_case(slice)
 }
 
 /// `CHECK #1042, LINDEN DENTAL` → `LINDEN DENTAL`. A check with no payee written after its
@@ -529,27 +579,39 @@ fn strip_check_number(tokens: &mut Vec<String>) {
 }
 
 fn title_case(tokens: &[String]) -> String {
-    let mut out = String::new();
+    let cap: usize = tokens.iter().map(|t| t.len() + 1).sum();
+    let mut out = String::with_capacity(cap);
     for (i, t) in tokens.iter().enumerate() {
         if !out.is_empty() {
             out.push(' ');
         }
-        let letters: Vec<char> = t.chars().filter(|c| c.is_alphabetic()).collect();
-        let vowel_less = !letters.is_empty()
-            && letters.len() <= 4
-            && letters.len() == t.chars().count()
-            && letters.len() >= 2
-            && !letters.iter().any(|c| "AEIOUYÄÖÜÉÈÀ".contains(*c));
+        let mut char_count = 0usize;
+        let mut letter_count = 0usize;
+        let mut has_vowel = false;
+        for c in t.chars() {
+            char_count += 1;
+            if c.is_alphabetic() {
+                letter_count += 1;
+                if matches!(c, 'A' | 'E' | 'I' | 'O' | 'U' | 'Y' | 'Ä' | 'Ö' | 'Ü' | 'É' | 'È' | 'À') {
+                    has_vowel = true;
+                }
+            }
+        }
+        let vowel_less = (2..=4).contains(&letter_count) && letter_count == char_count && !has_vowel;
         if (t.contains('&') && t.len() <= 5) || vowel_less {
             out.push_str(t);
         } else if i > 0 && SMALL_WORDS.contains(&t.as_str()) {
-            out.push_str(&t.to_lowercase());
+            for b in t.bytes() {
+                out.push(char::from(b.to_ascii_lowercase()));
+            }
         } else {
             let mut start = true;
             let mut prev = ' ';
             for c in t.chars() {
                 if start || (matches!(prev, '-' | '.' | '/' | '+') && c.is_alphabetic()) {
                     out.extend(c.to_uppercase());
+                } else if c.is_ascii() {
+                    out.push(c.to_ascii_lowercase());
                 } else {
                     out.extend(c.to_lowercase());
                 }

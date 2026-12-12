@@ -1,5 +1,7 @@
 //! First run and unlocking.
 
+use std::sync::OnceLock;
+
 use cw_core::money::CURRENCIES;
 use rune::{Align, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Field, Kit, Select, Switch, TextInput};
@@ -290,13 +292,15 @@ pub fn vault_dial(c: &Colors, size: f32) -> El {
         let cx = w / 2.0;
         let cy = h / 2.0;
         let r = w.min(h) / 2.0 - 2.0;
-        let circle = |rr: f32, x: f32, y: f32| {
-            (0..48)
-                .map(|i| {
-                    let a = i as f32 / 48.0 * std::f32::consts::TAU;
-                    [x + a.cos() * rr, y + a.sin() * rr]
-                })
-                .collect::<Vec<_>>()
+        static UNIT48: OnceLock<[[f32; 2]; 48]> = OnceLock::new();
+        let unit = UNIT48.get_or_init(|| {
+            std::array::from_fn(|i| {
+                let (s, c) = (i as f32 / 48.0 * std::f32::consts::TAU).sin_cos();
+                [c, s]
+            })
+        });
+        let circle = |rr: f32, x: f32, y: f32| -> Vec<[f32; 2]> {
+            unit.iter().map(|&[ux, uy]| [x + ux * rr, y + uy * rr]).collect()
         };
         let mut shape = rune::Shape::new()
             .fill(circle(r, cx, cy), rim)
@@ -347,7 +351,7 @@ pub fn failed(msg: &str, k: &Kit, c: &Colors) -> El {
             Button::new("Quit")
                 .variant(ButtonVariant::Neutral)
                 .control_size(ControlSize::Small)
-                .on_press_tx(|_: &mut App, tx: &mut Tx| tx.quit())
+                .on_press(|_: &mut App, tx: &mut Tx| tx.quit())
                 .build(k),
         );
     col().key("failed").w_full().h_full().center().padding(40.0).fill(c.paper).child(card)

@@ -16,6 +16,8 @@ pub mod settings;
 pub mod transactions;
 pub mod widgets;
 
+use std::sync::OnceLock;
+
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 use rune_kit::shell::{Sidebar, SidebarRow, SidebarToggle, SplitView, Toolbar};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
@@ -79,11 +81,8 @@ fn sidebar(s: &App, k: &Kit, c: &Colors) -> El {
         if sc == Screen::Transactions && s.d.uncategorized > 0 {
             r = r.badge(s.d.uncategorized.to_string());
         }
-        if sc == Screen::Bills {
-            let soon = cw_core::recurring::upcoming(&s.book, s.today, 7).len();
-            if soon > 0 {
-                r = r.detail(format!("{soon} due"));
-            }
+        if sc == Screen::Bills && s.d.upcoming_7_count > 0 {
+            r = r.detail(format!("{} due", s.d.upcoming_7_count));
         }
         sb = sb.child(r.build(k).key(format!("nav-{}", sc.key())));
     }
@@ -129,12 +128,14 @@ pub fn coin(c: &Colors, size: f32) -> El {
 }
 
 fn widgets_circle(center: [f32; 2], r: f32) -> Vec<[f32; 2]> {
-    (0..40)
-        .map(|i| {
-            let a = i as f32 / 40.0 * std::f32::consts::TAU;
-            [center[0] + a.cos() * r, center[1] + a.sin() * r]
+    static UNIT: OnceLock<[[f32; 2]; 40]> = OnceLock::new();
+    let unit = UNIT.get_or_init(|| {
+        std::array::from_fn(|i| {
+            let (s, c) = (i as f32 / 40.0 * std::f32::consts::TAU).sin_cos();
+            [c, s]
         })
-        .collect()
+    });
+    unit.iter().map(|&[ux, uy]| [center[0] + ux * r, center[1] + uy * r]).collect()
 }
 
 fn toolbar_actions(s: &App, k: &Kit) -> El {
@@ -143,7 +144,7 @@ fn toolbar_actions(s: &App, k: &Kit) -> El {
         r = r.child(
             IconButton::new(&icons::UNDO)
                 .variant(IconButtonVariant::GhostMuted)
-                .help(format!("Undo {}", s.undo.last().map(|a| a.label.as_str()).unwrap_or("")))
+                .help(format!("Undo {}", s.undo.back().map(|a| a.label.as_str()).unwrap_or("")))
                 .on_press(|s: &mut App| s.undo())
                 .build(k)
                 .key("tb-undo"),
@@ -162,7 +163,7 @@ fn toolbar_actions(s: &App, k: &Kit) -> El {
         Button::new("Import")
             .variant(ButtonVariant::Neutral)
             .control_size(ControlSize::Small)
-            .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::pick_import_file(s, tx))
+            .on_press(|s: &mut App, tx: &mut Tx| crate::actions::pick_import_file(s, tx))
             .build(k)
             .key("tb-import"),
     );
@@ -170,7 +171,7 @@ fn toolbar_actions(s: &App, k: &Kit) -> El {
         IconButton::new(&icons::MORE)
             .variant(IconButtonVariant::GhostMuted)
             .label("More")
-            .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::more_menu(s, tx))
+            .on_press(|s: &mut App, tx: &mut Tx| crate::actions::more_menu(s, tx))
             .build(k)
             .key("tb-more"),
     );

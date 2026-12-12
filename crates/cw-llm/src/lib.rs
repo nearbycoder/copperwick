@@ -11,8 +11,19 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use sha2::{Digest, Sha256};
+
+fn hex_sha256(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ModelSpec {
@@ -87,15 +98,16 @@ pub fn spec(id: &str) -> Option<&'static ModelSpec> {
     MODELS.iter().find(|m| m.id == id)
 }
 
-/// Total physical memory in bytes.
+/// Total physical memory in bytes (cached for the lifetime of the process).
 pub fn total_ram() -> u64 {
-    match sysinfo::System::new() {
+    static RAM: OnceLock<u64> = OnceLock::new();
+    *RAM.get_or_init(|| match sysinfo::System::new() {
         Ok(mut sys) => {
             sys.refresh_memory();
             sys.total_memory()
         }
         Err(_) => 0,
-    }
+    })
 }
 
 fn ram_gib(ram_bytes: u64) -> u64 {
@@ -176,8 +188,7 @@ impl Progress {
     }
 }
 
-/// SHA-256 of a file, hex.
-pub fn sha256_file(path: &Path, mut on_progress: impl FnMut(u64)) -> std::io::Result<String> {
+fn sha256_file_cancellable(path: &Path, mut on_progress: impl FnMut(u64) -> bool) -> std::io::Result<Option<String>> {
     let mut f = std::fs::File::open(path)?;
     let mut h = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
@@ -189,9 +200,20 @@ pub fn sha256_file(path: &Path, mut on_progress: impl FnMut(u64)) -> std::io::Re
         }
         h.update(&buf[..n]);
         done += n as u64;
-        on_progress(done);
+        if !on_progress(done) {
+            return Ok(None);
+        }
     }
-    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(Some(hex_sha256(&h.finalize())))
+}
+
+/// SHA-256 of a file, hex.
+pub fn sha256_file(path: &Path, mut on_progress: impl FnMut(u64)) -> std::io::Result<String> {
+    sha256_file_cancellable(path, |done| {
+        on_progress(done);
+        true
+    })
+    .map(|opt| opt.expect("unconditional sha256_file never cancels"))
 }
 
 /// Use a model file the person already has (an air-gapped machine): copied in only if its
@@ -205,7 +227,15 @@ pub fn import_file(src: &Path, dir: &Path) -> Result<&'static ModelSpec, Downloa
     }
     std::fs::create_dir_all(dir).map_err(|e| DownloadError::Io(e.to_string()))?;
     let dst = model_path(dir, spec);
-    std::fs::copy(src, &dst).map_err(|e| DownloadError::Io(e.to_string()))?;
+    let tmp = dir.join(format!("{}.importing", spec.file));
+    if let Err(e) = std::fs::copy(src, &tmp) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(DownloadError::Io(e.to_string()));
+    }
+    if let Err(e) = std::fs::rename(&tmp, &dst) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(DownloadError::Io(e.to_string()));
+    }
     std::fs::write(verified_marker(dir, spec), spec.sha256).map_err(|e| DownloadError::Io(e.to_string()))?;
     Ok(spec)
 }
@@ -227,16 +257,17 @@ pub fn download_from(
     progress: &mut dyn FnMut(Progress) -> bool,
 ) -> Result<PathBuf, DownloadError> {
     std::fs::create_dir_all(dir).map_err(|e| DownloadError::Io(e.to_string()))?;
-    if let Some(free) = free_space(dir)
-        && free < spec.size + 200_000_000
-    {
-        return Err(DownloadError::NoSpace(spec.size_label()));
-    }
     let part = part_path(dir, spec);
     let mut have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     if have > spec.size {
         let _ = std::fs::remove_file(&part);
         have = 0;
+    }
+    let remaining = spec.size.saturating_sub(have);
+    if let Some(free) = free_space(dir)
+        && free < remaining.saturating_add(200_000_000)
+    {
+        return Err(DownloadError::NoSpace(spec.size_label()));
     }
     if have < spec.size {
         let agent = ureq::Agent::new_with_config(
@@ -273,8 +304,9 @@ pub fn download_from(
             }
             file.write_all(&buf[..n]).map_err(|e| DownloadError::Io(e.to_string()))?;
             have += n as u64;
-            if last.elapsed().as_millis() >= 100 {
-                let rate = (have - last_done) as f64 / last.elapsed().as_secs_f64();
+            let elapsed = last.elapsed();
+            if elapsed.as_millis() >= 100 {
+                let rate = (have - last_done) as f64 / elapsed.as_secs_f64().max(1e-6);
                 last = std::time::Instant::now();
                 last_done = have;
                 if !progress(Progress { done: have, total: spec.size, rate, verifying: false }) {
@@ -285,18 +317,15 @@ pub fn download_from(
         }
         file.flush().map_err(|e| DownloadError::Io(e.to_string()))?;
     }
-    // Verify the whole file before trusting it.
+    // Verify the whole file before trusting it, aborting immediately if cancelled.
     let total = spec.size;
-    let mut cancelled = false;
-    let sum = sha256_file(&part, |done| {
-        if !progress(Progress { done, total, rate: 0.0, verifying: true }) {
-            cancelled = true;
-        }
-    })
-    .map_err(|e| DownloadError::Io(e.to_string()))?;
-    if cancelled {
-        return Err(DownloadError::Cancelled);
-    }
+    let sum =
+        match sha256_file_cancellable(&part, |done| progress(Progress { done, total, rate: 0.0, verifying: true }))
+            .map_err(|e| DownloadError::Io(e.to_string()))?
+        {
+            Some(sum) => sum,
+            None => return Err(DownloadError::Cancelled),
+        };
     if sum != spec.sha256 {
         let _ = std::fs::remove_file(&part);
         return Err(DownloadError::Checksum);
@@ -421,5 +450,20 @@ mod tests {
         std::fs::write(part_path(dir.path(), &bad), corrupt).unwrap();
         assert!(matches!(download_from(&url, &bad, dir.path(), &mut |_| true), Err(DownloadError::Checksum)));
         assert!(!part_path(dir.path(), &bad).exists());
+    }
+
+    #[test]
+    fn sha256_cancel_stops_on_first_chunk() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("big.bin");
+        std::fs::write(&p, vec![7u8; (2 << 20) + 123]).unwrap();
+        let mut chunks = 0usize;
+        let res = sha256_file_cancellable(&p, |_| {
+            chunks += 1;
+            false
+        })
+        .unwrap();
+        assert!(res.is_none());
+        assert_eq!(chunks, 1);
     }
 }

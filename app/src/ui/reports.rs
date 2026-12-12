@@ -1,7 +1,6 @@
 //! Reports: where the money goes, who gets it, how it changes, and what comes in.
 
 use cw_core::model::Month;
-use cw_core::reports::{self, Range};
 use cw_core::{format_compact, format_minor};
 use rune::{El, Tx, col, el, row, text};
 use rune_kit::{Kit, SegmentedControl, Select};
@@ -13,18 +12,27 @@ use crate::theme::{Colors, ty};
 
 pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
     let cur = s.currency().to_string();
-    let range = s.report_range.range(s.today);
+    let want_key = (s.book.version, s.report_tab, s.report_range, s.today);
+    let fallback;
+    let rc = if s.report_cache.key == Some(want_key) {
+        &s.report_cache
+    } else {
+        fallback = ReportCache::compute(&s.book, s.report_tab, s.report_range, s.today);
+        &fallback
+    };
+    let range = rc.range.unwrap_or_else(|| s.report_range.range(s.today));
     let tabs = SegmentedControl::new(&["Spending", "Merchants", "Trends", "Cash flow"], Some(s.report_tab as usize))
         .as_tabs()
         .fit()
         .label("Report")
         .on_pick(|s: &mut App, i: usize, _: &mut Tx| {
-            s.report_tab = match i {
+            let tab = match i {
                 1 => ReportTab::Merchants,
                 2 => ReportTab::Trends,
                 3 => ReportTab::CashFlow,
                 _ => ReportTab::Spending,
-            }
+            };
+            s.set_report_tab(tab);
         })
         .build(k);
     let labels: Vec<&str> = ReportRange::ALL.iter().map(|r| r.label()).collect();
@@ -40,7 +48,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
         .on_close(|s: &mut App| s.open_popup = None)
         .on_choose(|s: &mut App, v: &str, _: &mut Tx| {
             if let Some(r) = ReportRange::ALL.iter().find(|r| r.label() == v) {
-                s.report_range = *r;
+                s.set_report_range(*r);
             }
             s.open_popup = None;
         })
@@ -52,8 +60,8 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
 
     let body = match s.report_tab {
         ReportTab::Spending => {
-            let cats = reports::spending_by_category(&s.book, range);
-            let total: i64 = cats.iter().map(|x| x.amount).sum();
+            let cats = &rc.spending_cats;
+            let total = rc.spending_total;
             if cats.is_empty() {
                 w::empty("Nothing spent in this period", "Pick a longer period, or import more history.", None, c)
             } else {
@@ -117,9 +125,9 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                     );
                 }
                 // Spending per month beside the breakdown, so the period's shape is visible too.
-                let last = Month::of(range.end);
-                let months = range.month_list().len().clamp(2, 12) as i32;
-                let bars: Vec<Bar> = reports::spending_series(&s.book, last, months, None)
+                let months = rc.spending_months.len();
+                let bars: Vec<Bar> = rc
+                    .spending_months
                     .iter()
                     .map(|(m, v)| Bar {
                         label: if months > 6 { m.short()[..1].to_string() } else { m.short().to_string() },
@@ -160,7 +168,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
             }
         }
         ReportTab::Merchants => {
-            let merchants = reports::spending_by_merchant(&s.book, range, 15);
+            let merchants = &rc.merchants;
             if merchants.is_empty() {
                 w::empty("No merchants in this period", "Pick a longer period.", None, c)
             } else {
@@ -174,25 +182,19 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
         }
         ReportTab::Trends => {
             let last = Month::of(range.end);
-            let months = range.month_list().len().max(3) as i32;
-            let series = reports::spending_series(&s.book, last, months, None);
-            let avg = if series.is_empty() { 0 } else { series.iter().map(|x| x.1).sum::<i64>() / series.len() as i64 };
-            let bars: Vec<Bar> = series
+            let avg = rc.trends_avg;
+            let bars: Vec<Bar> = rc
+                .trends_series
                 .iter()
                 .map(|(m, v)| Bar {
-                    label: if months > 8 {
-                        m.short()[..1].to_string() + &m.short()[1..]
-                    } else {
-                        m.short().to_string()
-                    },
+                    label: m.short().to_string(),
                     value: *v,
                     color: if *v > avg { c.copper } else { c.sage },
                     ghost: Some(avg),
                 })
                 .collect();
-            let trends = reports::trends(&s.book, last, 3);
             let mut changes = col().key("trend-list").w_full();
-            for (i, t) in trends.iter().take(8).enumerate() {
+            for (i, t) in rc.trends_list.iter().take(8).enumerate() {
                 let up = t.change > 0;
                 changes = changes.child(w::ledger_line(
                     col()
@@ -257,9 +259,8 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                 )
         }
         ReportTab::CashFlow => {
-            let last = Month::of(range.end);
-            let months = range.month_list().len().max(3) as i32;
-            let flow = reports::cash_flow(&s.book, last, months);
+            let flow = &rc.cash_flow;
+            let months = flow.len();
             let items: Vec<(String, i64, i64)> =
                 flow.iter().map(|f| (f.month.short().to_string(), f.income, f.spending)).collect();
             let mut table = col().key("flow-table").w_full().child(
@@ -349,6 +350,5 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                 .child(w::card(c).key("cf-table").child(w::label("Month by month", c)).child(table))
         }
     };
-    let _ = Range::new;
     col().key("reports").w_full().gap(16.0).child(header).child(body)
 }

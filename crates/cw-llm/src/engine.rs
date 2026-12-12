@@ -1,7 +1,5 @@
 //! The llama.cpp engine. One per process (llama.cpp's backend is global).
 
-use std::path::Path;
-
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
     #[error("This build of Copperwick doesn't include the on-device model.")]
@@ -105,6 +103,9 @@ mod imp {
             let vocab = self.model.vocab();
             let tokens = vocab.tokenize(prompt.as_bytes(), true, true);
             let n_prompt = tokens.len();
+            if n_prompt == 0 {
+                return Err(EngineError::Generate("empty prompt".into()));
+            }
             let n_ctx = (n_prompt + max_tokens + 64).next_power_of_two().clamp(2048, 8192) as u32;
             if n_prompt + max_tokens > n_ctx as usize {
                 return Err(EngineError::Generate("the question and context are too long".into()));
@@ -132,7 +133,7 @@ mod imp {
             let grammar_sampler = LlamaSampler::grammar(&self.model, grammar, "root")
                 .map_err(|e| EngineError::Generate(format!("grammar: {e:?}")))?;
             let mut sampler = LlamaSampler::chain_simple([grammar_sampler, LlamaSampler::greedy()]);
-            let mut out = Vec::new();
+            let mut out = Vec::with_capacity(max_tokens.saturating_mul(4));
             let mut last_idx = batch.n_tokens() - 1;
             for pos in (n_prompt as i32..).take(max_tokens) {
                 let token = sampler.sample(&ctx, last_idx);
@@ -145,7 +146,15 @@ mod imp {
                 ctx.decode(&mut batch).map_err(|e| EngineError::Generate(e.to_string()))?;
                 last_idx = 0;
             }
-            String::from_utf8(out).map_err(|e| EngineError::Generate(e.to_string()))
+            Ok(match String::from_utf8(out) {
+                Ok(s) => s,
+                Err(e) => {
+                    let valid = e.utf8_error().valid_up_to();
+                    let mut bytes = e.into_bytes();
+                    bytes.truncate(valid);
+                    String::from_utf8(bytes).unwrap_or_default()
+                }
+            })
         }
     }
 }
@@ -158,7 +167,7 @@ pub struct Engine;
 
 #[cfg(not(feature = "llama"))]
 impl Engine {
-    pub fn load(_path: &Path, _gpu: GpuChoice) -> Result<Engine, EngineError> {
+    pub fn load(_path: &std::path::Path, _gpu: GpuChoice) -> Result<Engine, EngineError> {
         Err(EngineError::Unavailable)
     }
     pub fn uses_gpu(&self) -> bool {
@@ -171,6 +180,3 @@ impl Engine {
         Err(EngineError::Unavailable)
     }
 }
-
-#[allow(dead_code)]
-fn _unused(_: &Path) {}

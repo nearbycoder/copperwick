@@ -56,7 +56,7 @@ pub fn category_menu(s: &mut App, ids: Vec<Id>, anchor: String, tx: &mut Tx) {
                 None => return, // not one of ours: change nothing
             }
         };
-        s.set_category(ids.clone(), cat);
+        s.set_category(ids, cat);
     });
 }
 
@@ -156,7 +156,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                 Button::new("Categorize…")
                     .variant(ButtonVariant::Neutral)
                     .control_size(ControlSize::Small)
-                    .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                    .on_press(move |s: &mut App, tx: &mut Tx| {
                         category_menu(s, ids.clone(), "bulk-categorize".into(), tx)
                     })
                     .build(k)
@@ -194,8 +194,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
     };
 
     let n = s.txv.rows.len();
-    let total: i64 =
-        s.txv.rows.iter().filter_map(|id| b.txn(*id)).filter(|t| !t.is_transfer()).filter_map(|t| t.amount_base).sum();
+    let total = s.txv.net_total;
     let cur = s.currency().to_string();
     let kc = k.clone();
     let cc = *c;
@@ -256,7 +255,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                     chip = chip.child(m);
                 }
                 if !t.is_transfer() && !t.is_split() {
-                    chip = chip.on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                    chip = chip.on_press(move |s: &mut App, tx: &mut Tx| {
                         category_menu(s, vec![id], format!("cat-chip-{id}"), tx)
                     });
                 }
@@ -307,7 +306,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                     Some(
                         Button::new("Import a file")
                             .variant(ButtonVariant::Contrast)
-                            .on_press_tx(|s: &mut App, tx: &mut Tx| crate::actions::pick_import_file(s, tx))
+                            .on_press(|s: &mut App, tx: &mut Tx| crate::actions::pick_import_file(s, tx))
                             .build(k)
                             .key("empty-import"),
                     )
