@@ -7,6 +7,8 @@
 //! cw-keygen verify-manifest <update-manifest.json>   # checks a signed manifest as the app does
 //! ```
 
+use std::io::Read;
+use std::path::Path;
 use std::process::ExitCode;
 
 use base64::Engine;
@@ -14,6 +16,33 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use cw_update::{PRODUCT, UpdateArtifact, UpdateManifest, decode_signing_seed, sign_manifest};
 use ed25519_dalek::SigningKey;
 use sha2::{Digest, Sha256};
+use zeroize::Zeroize;
+
+fn hex_sha256(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn sha256_and_size(path: &Path) -> Result<(String, u64), String> {
+    let mut f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    let mut size = 0u64;
+    loop {
+        let n = f.read(&mut buf).map_err(|e| format!("{}: {e}", path.display()))?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+        size += n as u64;
+    }
+    Ok((hex_sha256(&h.finalize()), size))
+}
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
@@ -21,8 +50,10 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 
 fn seed_from(args: &[String]) -> Result<SigningKey, String> {
     let path = arg(args, "--seed-file").ok_or("--seed-file is required")?;
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
-    decode_signing_seed(&text).ok_or_else(|| format!("{path}: not a base64url 32-byte Ed25519 seed"))
+    let mut text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+    let key = decode_signing_seed(&text);
+    text.zeroize();
+    key.ok_or_else(|| format!("{path}: not a base64url 32-byte Ed25519 seed"))
 }
 
 fn run(args: Vec<String>) -> Result<(), String> {
@@ -32,7 +63,10 @@ fn run(args: Vec<String>) -> Result<(), String> {
             rand::TryRng::try_fill_bytes(&mut rand::rngs::SysRng, &mut seed)
                 .map_err(|e| format!("OS RNG failed: {e}"))?;
             let key = SigningKey::from_bytes(&seed);
-            println!("private seed (keep secret): {}", URL_SAFE_NO_PAD.encode(key.to_bytes()));
+            let mut seed_b64 = URL_SAFE_NO_PAD.encode(seed);
+            seed.zeroize();
+            println!("private seed (keep secret): {seed_b64}");
+            seed_b64.zeroize();
             println!("public key:                 {}", URL_SAFE_NO_PAD.encode(key.verifying_key().to_bytes()));
             Ok(())
         }
@@ -83,13 +117,12 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 } else {
                     continue;
                 };
-                let bytes = std::fs::read(e.path()).map_err(|e| e.to_string())?;
-                let sha256: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+                let (sha256, size) = sha256_and_size(&e.path())?;
                 artifacts.push(UpdateArtifact {
                     platform: platform.into(),
                     url: format!("{}/{}", base.trim_end_matches('/'), name),
                     sha256,
-                    size: bytes.len() as u64,
+                    size,
                 });
             }
             let m = UpdateManifest {
@@ -115,5 +148,44 @@ fn main() -> ExitCode {
             eprintln!("cw-keygen: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn streaming_sha256_matches_single_shot() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Copperwick-macos-universal.dmg");
+        let data: Vec<u8> = (0..1_500_000u32).map(|i| (i.wrapping_mul(31) & 0xff) as u8).collect();
+        std::fs::write(&file, &data).unwrap();
+        let (got, size) = sha256_and_size(&file).unwrap();
+        let expected = hex_sha256(&Sha256::digest(&data));
+        assert_eq!(got, expected);
+        assert_eq!(size, data.len() as u64);
+    }
+
+    #[test]
+    fn sign_and_verify_manifest_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let seed_path = dir.path().join("seed.key");
+        let seed = include_str!("../../../crates/cw-update/testdata/test_update_signing.key");
+        std::fs::write(&seed_path, seed).unwrap();
+        let key = seed_from(&["--seed-file".into(), seed_path.display().to_string()]).unwrap();
+        let manifest = UpdateManifest {
+            product: PRODUCT.into(),
+            version: "1.2.0".into(),
+            published: "2026-12-12".into(),
+            notes: "Test".into(),
+            notes_url: String::new(),
+            download_page: String::new(),
+            artifacts: vec![],
+        };
+        let signed = sign_manifest(&manifest, &key);
+        let signed_path = dir.path().join("update-manifest.json");
+        std::fs::write(&signed_path, signed).unwrap();
+        run(vec!["verify-manifest".into(), signed_path.display().to_string()]).unwrap();
     }
 }

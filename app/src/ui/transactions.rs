@@ -56,7 +56,7 @@ pub fn category_menu(s: &mut App, ids: Vec<Id>, anchor: String, tx: &mut Tx) {
                 None => return, // not one of ours: change nothing
             }
         };
-        s.set_category(ids.clone(), cat);
+        s.set_category(ids, cat);
     });
 }
 

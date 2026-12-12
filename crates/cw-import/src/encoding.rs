@@ -178,7 +178,7 @@ mod tests {
         assert_eq!(detect(&be), TextEncoding::Utf16Be);
         assert_eq!(decode(&be, TextEncoding::Utf16Be), text);
         // An odd trailing byte (truncated file) is dropped, not a panic.
-        let mut odd = with.clone();
+        let mut odd = with;
         odd.push(0x41);
         assert_eq!(decode(&odd, TextEncoding::Utf16Le), text);
     }

@@ -1,6 +1,7 @@
 //! Large-file performance. The 100,000-row timing runs in release builds:
 //! `cargo test -p cw-import --release --test perf -- --nocapture`.
 
+use std::fmt::Write;
 use std::time::{Duration, Instant};
 
 use cw_import::{SignConvention, detect, parse};
@@ -25,15 +26,16 @@ fn generate(rows: usize) -> String {
         let amount: i64 = if i % 7 == 3 { 250_000 } else { -((i as i64 * 7919) % 25_000 + 1) };
         balance += amount;
         let sign = if amount < 0 { "-" } else { "" };
-        out.push_str(&format!(
-            "{},{},{sign}{}.{:02},{}.{:02}\n",
+        let _ = writeln!(
+            out,
+            "{},{},{sign}{}.{:02},{}.{:02}",
             date.format("%m/%d/%Y"),
             PAYEES[i % PAYEES.len()],
             amount.abs() / 100,
             amount.abs() % 100,
             balance / 100,
             balance.abs() % 100
-        ));
+        );
     }
     out.push_str("\nTotal,,,\n");
     out

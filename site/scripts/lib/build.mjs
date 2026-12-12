@@ -91,11 +91,124 @@ export function expandDark(css) {
 }
 
 export function minifyCss(css) {
+  // Split around quoted strings so url("data:...") and content:"..." are never altered.
   return css
-    .replace(/\s+/g, ' ')
-    .replace(/\s*([{};,>])\s*/g, '$1')
-    .replace(/;}/g, '}')
+    .split(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/g)
+    .map((part, i) => {
+      if (i % 2 === 1) return part;
+      return part
+        .replace(/\s+/g, ' ')
+        .replace(/\s*([{};,>])\s*/g, '$1')
+        .replace(/:\s+/g, ':')
+        .replace(/;}/g, '}');
+    })
+    .join('')
     .trim();
+}
+
+export function minifyJs(src) {
+  let out = '';
+  let i = 0;
+  let prevSig = '';
+  let prevWord = '';
+  const n = src.length;
+  const regexAllowedBefore = new Set(['', '(', ',', '=', ':', '[', '!', '&', '|', '?', '{', '}', ';', '\n', '+', '-', '*', '%', '^', '~', '<', '>']);
+  const regexAllowedWords = new Set(['return', 'case', 'throw', 'in', 'of', 'typeof', 'void', 'delete', 'new', 'else', 'do']);
+
+  while (i < n) {
+    const ch = src[i];
+    const next = src[i + 1];
+    // String or template literal
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      out += ch;
+      i++;
+      while (i < n) {
+        const c = src[i];
+        out += c;
+        i++;
+        if (c === '\\' && i < n) {
+          out += src[i++];
+        } else if (c === quote) {
+          break;
+        }
+      }
+      prevSig = quote;
+      prevWord = '';
+      continue;
+    }
+    // Line comment
+    if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < n && src[i] !== '\n') i++;
+      continue;
+    }
+    // Block comment
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) i++;
+      i += 2;
+      out += ' ';
+      continue;
+    }
+    // Regex literal
+    if (ch === '/' && (regexAllowedBefore.has(prevSig) || regexAllowedWords.has(prevWord))) {
+      out += ch;
+      i++;
+      let inClass = false;
+      while (i < n) {
+        const c = src[i];
+        out += c;
+        i++;
+        if (c === '\\' && i < n) {
+          out += src[i++];
+        } else if (c === '[') {
+          inClass = true;
+        } else if (c === ']') {
+          inClass = false;
+        } else if (c === '/' && !inClass) {
+          break;
+        }
+      }
+      prevSig = '/';
+      prevWord = '';
+      continue;
+    }
+    if (/[a-zA-Z0-9_$]/.test(ch)) {
+      let start = i;
+      while (i < n && /[a-zA-Z0-9_$]/.test(src[i])) i++;
+      const word = src.slice(start, i);
+      out += word;
+      prevWord = word;
+      prevSig = word[word.length - 1];
+      continue;
+    }
+    out += ch;
+    if (ch !== ' ' && ch !== '\t' && ch !== '\r') {
+      prevSig = ch;
+      prevWord = '';
+    }
+    i++;
+  }
+  return out
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\n') + '\n';
+}
+
+export function minifyHtml(html) {
+  // Preserve <pre>, <code>, <script>, <style>, <textarea> verbatim (keeps inline CSP hashes intact).
+  return html
+    .split(/(<(?:pre|code|script|style|textarea)\b[^>]*>[\s\S]*?<\/(?:pre|code|script|style|textarea)>)/gi)
+    .map((part, i) => {
+      if (i % 2 === 1) return part;
+      return part
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/[ \t]*\n+[ \t]*/g, '\n')
+        .replace(/[ \t]{2,}/g, ' ');
+    })
+    .join('');
 }
 
 // ---------- build ----------
@@ -117,14 +230,16 @@ export async function build(config, { log = console.log, quiet = false } = {}) {
 
   // Hashed assets: fonts and scripts
   const assets = new Map();
-  const copyHashed = (logical) => {
-    const src = path.join(srcDir, logical);
-    const buffer = fs.readFileSync(src);
+  const writeHashed = (logical, buffer) => {
     const ext = path.extname(logical);
     const outRel = `${logical.slice(0, -ext.length)}.${hashOf(buffer)}${ext}`;
     fs.mkdirSync(path.dirname(path.join(outDir, outRel)), { recursive: true });
     fs.writeFileSync(path.join(outDir, outRel), buffer);
     assets.set(logical, basePath + outRel);
+  };
+  const copyHashed = (logical) => {
+    const src = path.join(srcDir, logical);
+    writeHashed(logical, fs.readFileSync(src));
   };
   for (const font of fs.readdirSync(path.join(srcDir, 'fonts'))) {
     if (font.endsWith('.woff2')) copyHashed(`fonts/${font}`);
@@ -133,7 +248,10 @@ export async function build(config, { log = console.log, quiet = false } = {}) {
     fs.copyFileSync(path.join(srcDir, 'fonts', file), path.join(outDir, 'fonts', file));
   }
   for (const js of fs.readdirSync(path.join(srcDir, 'js'))) {
-    if (js.endsWith('.js')) copyHashed(`js/${js}`);
+    if (js.endsWith('.js')) {
+      const source = fs.readFileSync(path.join(srcDir, 'js', js), 'utf8');
+      writeHashed(`js/${js}`, Buffer.from(minifyJs(source), 'utf8'));
+    }
   }
   const asset = (logical) => {
     const url = assets.get(logical);
@@ -256,7 +374,7 @@ export async function build(config, { log = console.log, quiet = false } = {}) {
     const mod = await import(pathToFileURL(path.join(srcDir, 'pages', page.file)).href);
     const rendered = mod.render(ctx);
     const meta = { ...mod.meta, ...rendered };
-    const html = layout(ctx, meta);
+    const html = minifyHtml(layout(ctx, meta));
     const outFile = path.join(outDir, page.out);
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
     fs.writeFileSync(outFile, html);

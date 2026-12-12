@@ -110,7 +110,7 @@ fn fresh_ledger_with_passphrase_locks_and_unlocks() {
         assert_eq!(h.state().phase, Phase::Ready, "{}", h.text());
         assert!(!h.state().book.is_sample());
         assert_eq!(h.state().book.base_currency(), h.state().welcome.currency);
-        let info = cw_core::KeyInfo::read(&Paths::at(root.clone()).keyinfo()).unwrap();
+        let info = cw_core::KeyInfo::read(&Paths::at(root).keyinfo()).unwrap();
         assert_eq!(info.mode, cw_core::KeyMode::Passphrase);
     }
     // A second launch: locked.
@@ -485,7 +485,7 @@ fn update_check_trusts_only_signed_manifests() {
     // The same manifest with its version changed after signing: refused.
     let tampered = {
         let mut env: serde_json::Value = serde_json::from_str(&signed).unwrap();
-        let mut m = manifest.clone();
+        let mut m = manifest;
         m.version = "9.9.9".into();
         env["payload"] = serde_json::Value::String(base64_url(&serde_json::to_vec(&m).unwrap()));
         env.to_string()

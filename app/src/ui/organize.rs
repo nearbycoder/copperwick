@@ -40,9 +40,9 @@ fn edit_rule(s: &mut App, id: Id) {
         id: Some(id),
         field: r.field,
         op: r.op,
-        value: TextEdit::new(r.value.clone()),
+        value: TextEdit::new(r.value),
         category: r.set_category_id,
-        rename: TextEdit::new(r.set_payee.clone().unwrap_or_default()),
+        rename: TextEdit::new(r.set_payee.unwrap_or_default()),
         apply_existing: false,
         error: None,
     }));

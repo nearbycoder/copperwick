@@ -154,15 +154,16 @@ fn hostile_structures_never_panic() {
     let mut runaway = b"Date,Description,Amount\n10/05/2026,\"".to_vec();
     runaway.extend(b"10/06/2026,Coffee,-1.00 ".repeat(100_000));
     cases.push(("runaway quote".into(), runaway));
+    use std::fmt::Write;
     let mut huge_row = String::from("Date,Description,Amount\n10/05/2026,Coffee,-1.00");
     huge_row.push_str(&",x".repeat(1_000_000));
     for i in 0..300 {
-        huge_row.push_str(&format!("\n10/{:02}/2026,Shop {i},-2.00", 1 + i % 28));
+        let _ = write!(huge_row, "\n10/{:02}/2026,Shop {i},-2.00", 1 + i % 28);
     }
     cases.push(("one row with a million fields".into(), huge_row.into_bytes()));
     let mut wide = String::from("Date");
     for i in 0..3000 {
-        wide.push_str(&format!(",C{i}"));
+        let _ = write!(wide, ",C{i}");
     }
     wide.push_str("\n10/05/2026");
     wide.push_str(&",1.00".repeat(3000));
@@ -201,7 +202,7 @@ fn edited_detections_never_panic() {
         l.sign = sign;
         variants.push(l);
     }
-    let mut l = layout.clone();
+    let mut l = layout;
     l.skip_rows = 1_000;
     l.skip_footer_rows = 1_000;
     l.date_format = DateFormat::Named;

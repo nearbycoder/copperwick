@@ -333,7 +333,7 @@ pub fn view(s: &App, k: &Kit, c: &Colors, layer: &mut Vec<El>) -> El {
                 .w_full()
                 .justify_between()
                 .center_y()
-                .child(col().gap(2.0).child(text(file.clone()).font(ty::TITLE).color(c.ink)).child(w::small(
+                .child(col().gap(2.0).child(text(file).font(ty::TITLE).color(c.ink)).child(w::small(
                     format!(
                         "{} · {}{}",
                         det.format.label(),

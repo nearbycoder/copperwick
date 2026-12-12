@@ -9,6 +9,7 @@
 use std::sync::OnceLock;
 
 use ed25519_dalek::{SigningKey, VerifyingKey};
+use zeroize::Zeroize;
 
 use crate::decode_b64;
 
@@ -36,9 +37,18 @@ pub fn decode_public_key(b64: &str) -> Option<VerifyingKey> {
 
 /// A 32-byte Ed25519 seed, base64url.
 pub fn decode_signing_seed(b64: &str) -> Option<SigningKey> {
-    let bytes = decode_b64(b64.trim())?;
-    let arr: [u8; 32] = bytes.as_slice().try_into().ok()?;
-    Some(SigningKey::from_bytes(&arr))
+    let mut bytes = decode_b64(b64.trim())?;
+    let mut arr: [u8; 32] = match bytes.as_slice().try_into() {
+        Ok(arr) => arr,
+        Err(_) => {
+            bytes.zeroize();
+            return None;
+        }
+    };
+    bytes.zeroize();
+    let key = SigningKey::from_bytes(&arr);
+    arr.zeroize();
+    Some(key)
 }
 
 fn parse_list(spec: Option<&'static str>, fallback: &'static str, test: &'static str) -> Vec<TrustedKey> {

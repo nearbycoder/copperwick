@@ -202,7 +202,7 @@ fn main() {
         let h = handle.clone();
         handle.update(move |s: &mut App, tx: &mut Tx| {
             if s.settings.tray && s.tray.is_none() {
-                s.tray = tray::start(h.clone());
+                s.tray = tray::start(h);
             }
             boot::start(s, tx);
         });

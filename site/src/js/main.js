@@ -19,10 +19,12 @@ const PLATFORM_NAMES = { macos: 'macOS', windows: 'Windows', linux: 'Linux' };
 // ---------- Utilities ----------
 
 let liveRegion;
+let announceTimer;
 function announce(message) {
   if (!liveRegion) return;
+  clearTimeout(announceTimer);
   liveRegion.textContent = '';
-  setTimeout(() => {
+  announceTimer = setTimeout(() => {
     liveRegion.textContent = message;
   }, 60);
 }
@@ -34,10 +36,13 @@ function onVisible(elements, callback, options = { threshold: 0.3 }) {
     list.forEach(callback);
     return;
   }
+  let remaining = list.length;
   const io = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (entry.isIntersecting) {
         io.unobserve(entry.target);
+        remaining -= 1;
+        if (remaining <= 0) io.disconnect();
         callback(entry.target);
       }
     }
@@ -164,30 +169,65 @@ function initDownloads() {
   }
 }
 
+let tipParts;
 function downloadTip(platform) {
   const page = release.downloadPage ?? '/';
   const tips = {
-    macos: 'Unsigned build: drag Copperwick to Applications, open once, then go to System Settings → Privacy &amp; Security → Open Anyway.',
+    macos: 'Unsigned build: drag Copperwick to Applications, open once, then go to System Settings → Privacy & Security → Open Anyway.',
     windows: 'Unsigned build: if SmartScreen says “Windows protected your PC”, click More info, then Run anyway.',
     linux: 'Make the AppImage executable (chmod +x) and run it, or install the .deb package with apt.',
   };
-  if (!tips[platform]) return;
-  let tip = document.querySelector('[data-download-tip]');
-  if (!tip) {
-    tip = document.createElement('section');
+  if (!Object.hasOwn(tips, platform)) return;
+  if (!tipParts) {
+    const tip = document.createElement('section');
     tip.className = 'download-tip';
     tip.dataset.downloadTip = '';
     tip.setAttribute('aria-labelledby', 'download-tip-title');
+
+    const heading = document.createElement('h2');
+    heading.id = 'download-tip-title';
+    heading.textContent = 'Your download is starting';
+
+    const body = document.createElement('p');
+    const linkWrap = document.createElement('p');
+    const guideLink = document.createElement('a');
+    guideLink.textContent = 'Step-by-step first-launch guide';
+    linkWrap.append(guideLink);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'icon-btn';
+    closeBtn.type = 'button';
+    closeBtn.dataset.closeTip = '';
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNs, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.75');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const pathEl = document.createElementNS(svgNs, 'path');
+    pathEl.setAttribute('d', 'M6 6l12 12M18 6 6 18');
+    svg.append(pathEl);
+    const sr = document.createElement('span');
+    sr.className = 'sr-only';
+    sr.textContent = 'Close';
+    closeBtn.append(svg, sr);
+    closeBtn.addEventListener('click', () => {
+      tip.hidden = true;
+    });
+
+    tip.append(heading, body, linkWrap, closeBtn);
     document.body.append(tip);
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !tip.hidden) tip.hidden = true;
+    });
+    tipParts = { tip, body, guideLink };
   }
-  tip.innerHTML = `<h2 id="download-tip-title">Your download is starting</h2>
-    <p>${tips[platform]}</p>
-    <p><a href="${page}#first-launch-${platform}">Step-by-step first-launch guide</a></p>
-    <button class="icon-btn" type="button" data-close-tip><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="sr-only">Close</span></button>`;
-  tip.hidden = false;
-  tip.querySelector('[data-close-tip]').addEventListener('click', () => {
-    tip.hidden = true;
-  });
+  tipParts.body.textContent = tips[platform];
+  tipParts.guideLink.href = `${page}#first-launch-${platform}`;
+  tipParts.tip.hidden = false;
   announce('Your download is starting. Unsigned builds take one extra step on first launch.');
 }
 
@@ -267,9 +307,16 @@ function initAsk() {
   const tabs = [...document.querySelectorAll('[data-ask-tab]')];
   const panels = [...demo.querySelectorAll('[data-ask-panel]')];
   let typingTimer;
+  let stampTimer;
+  const typed = demo.querySelector('[data-typed]');
 
   const activatePanel = (id, immediate = false) => {
     clearTimeout(typingTimer);
+    clearTimeout(stampTimer);
+    if (typed) {
+      typed.classList.remove('is-typing');
+      if (typed.dataset.typed) typed.textContent = typed.dataset.typed;
+    }
     for (const tab of tabs) {
       const active = tab.dataset.askTab === id;
       tab.classList.toggle('is-active', active);
@@ -299,11 +346,13 @@ function initAsk() {
     tab.addEventListener('click', () => activatePanel(tab.dataset.askTab, false));
   }
 
-  const typed = demo.querySelector('[data-typed]');
   const firstStamp = panels[0]?.querySelector('[data-reveal="manual"]');
   const finish = () => {
     demo.classList.add('is-answered');
-    if (firstStamp) setTimeout(() => firstStamp.classList.add('is-in'), reduceMotion.matches ? 0 : 900);
+    if (firstStamp) {
+      clearTimeout(stampTimer);
+      stampTimer = setTimeout(() => firstStamp.classList.add('is-in'), reduceMotion.matches ? 0 : 900);
+    }
   };
   if (reduceMotion.matches || !typed) {
     finish();
@@ -365,12 +414,18 @@ function initHeroVideo() {
     }
   });
 
+  let inViewport = true;
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting && !video.paused) video.pause();
-      else if (entry.isIntersecting && video.paused && video.classList.contains('is-playing') && !userPaused) play();
+      inViewport = entry.isIntersecting;
+      if (!inViewport && !video.paused) video.pause();
+      else if (inViewport && !document.hidden && video.paused && video.classList.contains('is-playing') && !userPaused) play();
     }, { threshold: 0.15 }).observe(wrap);
   }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && !video.paused) video.pause();
+    else if (!document.hidden && inViewport && video.paused && video.classList.contains('is-playing') && !userPaused) play();
+  });
 
   // Keep dark-mode hero showing the real dark-mode Overview still by default; let visitors press Play anytime.
   const autoplay = !reduceMotion.matches && currentTheme() !== 'dark' && matchMedia('(min-width: 900px)').matches && !navigator.connection?.saveData;

@@ -1,9 +1,9 @@
 # GitHub Pages deployment for the public site repository (nearbycoder/copperwick-site).
 # That repository holds only the built site at its root (copied there by site/scripts/publish.sh
-# from the private source repo), plus this workflow at .github/workflows/pages.yml.
+# from nearbycoder/copperwick), plus this workflow at .github/workflows/pages.yml.
 #
 # One-time setup in the public repo: Settings → Pages → Build and deployment → Source: "GitHub Actions".
-# Installers are attached to GitHub Releases in the same repo; this workflow doesn't touch them.
+# Installers are attached to GitHub Releases in nearbycoder/copperwick; this workflow doesn't touch them.
 
 name: Deploy site to GitHub Pages
 
