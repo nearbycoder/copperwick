@@ -6,6 +6,9 @@ cd "$(dirname "$0")/.."
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 TARGET=x86_64-unknown-linux-gnu
 if [[ "${1:-}" != "--skip-build" ]]; then
+  # Clear broken shared-library symlinks (e.g. left by rust-cache GC) so llama-cpp-sys-2's
+  # build.rs does not panic with EEXIST when hard-linking newly built .so symlinks.
+  find "target/$TARGET/dist" -maxdepth 2 -xtype l -delete 2>/dev/null || true
   RUSTFLAGS="${RUSTFLAGS:-} -C link-args=-Wl,-rpath,\$ORIGIN" cargo build --profile dist -p copperwick --target "$TARGET" --features "${COPPERWICK_FEATURES:-}"
 fi
 BIN=target/$TARGET/dist

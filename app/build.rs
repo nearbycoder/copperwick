@@ -14,6 +14,13 @@ fn main() {
             println!("cargo:warning=couldn't embed the Windows icon: {e}");
         }
     }
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+    {
+        // Match macOS/Linux's 8 MiB main-thread stack (MSVC defaults to 1 MiB, which debug
+        // headless smoke renders can exceed).
+        println!("cargo:rustc-link-arg=/STACK:8388608");
+    }
     // llama.cpp's Metal code checks `@available(macOS …)` above our deployment target. Some Apple
     // clangs compile that to a call to `__isPlatformVersionAtLeast` in compiler-rt, which rustc's
     // link line (`-nodefaultlibs`) leaves out. Link clang's builtins archive so either toolchain

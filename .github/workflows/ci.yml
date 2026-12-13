@@ -83,6 +83,8 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
             /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          # Drop broken symlinks restored from rust-cache (llama-cpp-sys-2 hard_link panics with EEXIST on them).
+          find target -maxdepth 4 -xtype l -delete 2>/dev/null || true
           df -h /
 
       - name: Linux libraries & appimagetool
