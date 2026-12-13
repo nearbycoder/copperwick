@@ -40,7 +40,8 @@ if grep -q "still placeholders" "$build_log" && [[ "$allow_placeholders" != true
 fi
 
 # Mirror dist/ into the target, keeping the target's own repository files.
-rsync -a --delete \
+# --checksum ensures equal-size files (e.g. update-manifest.json) always update regardless of mtime.
+rsync -a --checksum --delete \
   --exclude '.git/' --exclude '.github/' \
   --exclude 'README.md' --exclude 'LICENSE*' --exclude 'CNAME' \
   dist/ "$target/"
